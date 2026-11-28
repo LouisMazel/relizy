@@ -186,7 +186,7 @@ Time, in milliseconds, after which the authentication check is aborted, so a reg
 - **Default:** `false`
 - **CLI:** `--skip-existing-versions`
 
-Skip a package, per registry, when its version is already published, instead of failing: a rerun of a release (a [canary](./../guide/prereleases.md#canary-releases) on the same commit, a partial publish) only publishes what is missing. Relizy queries the registry metadata before each publish (`view` with npm and pnpm, an HTTPS request otherwise) and, when the answer is inconclusive, publishes and still catches the "version already exists" error. Never queried in dry-run. Disabled, an existing version fails the release with an explicit message.
+Skip a package, per registry, when its version is already published, instead of failing: a rerun of a release (a [canary](./../guide/prereleases.md#canary-releases) on the same commit, a partial publish) only publishes what is missing. Relizy queries the registry metadata before each publish (`view` with npm and pnpm, an HTTPS request otherwise) and, when the answer is inconclusive, publishes and still catches the "version already exists" error. Never queried in dry-run. Disabled, an existing version fails the release with an explicit message. Only for a re-run of the same commit: see [Resume a Release](./../guide/resume-a-release.md).
 
 ## checkWorkspaceDependencies
 

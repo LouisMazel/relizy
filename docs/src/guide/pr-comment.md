@@ -22,7 +22,7 @@ Before the merge, [`relizy merge-preview`](./merge-preview.md) posts its own com
 
 ## Finding the Pull Request
 
-A release made at the merge of a pull request comments the pull request it merged:
+A release started by the merge of a pull request comments this pull request:
 
 - on the push to the target branch (`main`), the pull request merged into this branch by the commit the release started from (before its release commit), even when an open pull request leaves from this branch (the one syncing `main` into `develop`);
 - in a GitHub Actions workflow triggered by the merge (`on: pull_request: types: [closed]` with `if: github.event.pull_request.merged`), the pull request of the event.
