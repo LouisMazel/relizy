@@ -280,7 +280,7 @@ async function generateAIReleaseBody({ config, target, rawBody, subject, context
 
   if (rewritten !== undefined) {
     logger.info(`✨ The AI rewrite of the same changes is reused for ${subject}`)
-    reportStepNote(`${upperFirst(subject)}: same text as the changelog, no AI call`, { ai: true })
+    reportStepNote(`${upperFirst(subject)}: AI rewrite of the same changes reused, no AI call`, { ai: true })
     return rewritten
   }
 
