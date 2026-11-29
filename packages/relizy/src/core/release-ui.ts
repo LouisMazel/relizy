@@ -552,7 +552,7 @@ abstract class StepUi implements ReleaseUi {
       const text = content.replace(/^## .*\n+/, '')
       const same = this.shownPreviews.get(text)
 
-      if (same && text.split('\n').length > REPEATED_PREVIEW_MIN_LINES) {
+      if (same && same !== preview.title && text.split('\n').length > REPEATED_PREVIEW_MIN_LINES) {
         return { ...preview, content: `Same text as "${same}"` }
       }
       if (!same) {
@@ -904,7 +904,7 @@ class CiUi extends StepUi {
 
   progress(message: string, { ai }: ProgressOptions): void {
     // In the group of the step, with the logs
-    if (message !== this.lastProgress && !this.lastLog.endsWith(message)) {
+    if (message !== this.lastProgress && this.lastLog.replace(/^✨ /, '') !== message) {
       this.lastProgress = message
       this.write(`  ${ai
         ? AI_SYMBOL

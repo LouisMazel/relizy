@@ -27,6 +27,30 @@ function isGroupedByPr(config: ResolvedRelizyConfig): boolean {
     : Boolean(config.changelog?.groupByPr)
 }
 
+/** The lines of the changelogs: the commits when they cannot be grouped, a release never fails for a count */
+async function getChangelogLines(commits: GitCommit[], config: ResolvedRelizyConfig): Promise<GitCommit[]> {
+  if (!isGroupedByPr(config)) {
+    return commits
+  }
+
+  try {
+    return await groupChangelogCommits({
+      commits,
+      config: {
+        ...config,
+        changelog: { ...config.changelog, groupByPr: true },
+      },
+      packagePath: config.cwd,
+      // The packages have their own previous release
+      from: NEW_PACKAGE_MARKER,
+      to: 'HEAD',
+    })
+  }
+  catch {
+    return commits
+  }
+}
+
 /**
  * The changes of the release (each counted once), by kind, and their
  * contributors: its commits, or the lines of its changelogs with `changelog.groupByPr`
@@ -49,19 +73,7 @@ export async function getReleaseContent({ bumpResult, config }: { bumpResult: Bu
     ...commits.values(),
   ]
 
-  const lines = isGroupedByPr(config)
-    ? await groupChangelogCommits({
-        commits: list,
-        config: {
-          ...config,
-          changelog: { ...config.changelog, groupByPr: true },
-        },
-        packagePath: config.cwd,
-        // The packages have their own previous release
-        from: NEW_PACKAGE_MARKER,
-        to: 'HEAD',
-      })
-    : list
+  const lines = await getChangelogLines(list, config)
 
   return {
     commits: list.length,

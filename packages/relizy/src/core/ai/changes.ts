@@ -60,8 +60,10 @@ function cut(text: string, maxSize: number): string {
 
 /** The element of a line keeps its size */
 function cutTitle(title: string): string {
-  return title.length > 120
-    ? `${title.slice(0, 120)}…`
+  const characters = [...title]
+
+  return characters.length > 120
+    ? `${characters.slice(0, 120).join('')}…`
     : title
 }
 

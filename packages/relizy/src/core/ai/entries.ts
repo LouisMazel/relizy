@@ -133,12 +133,13 @@ const ENTRY_OUTPUT_REGEX = /<change\s+id="(\d+)"[^>]*>([\s\S]*?)<\/change>/g
  * without text keeps its raw one, `missing` tells how many.
  */
 export function renderEntries({ output, lines, config }: { output: string, lines: GitCommit[], config: ResolvedRelizyConfig }): { body: string, missing: number } {
-  const texts = new Map([
-    ...output.matchAll(ENTRY_OUTPUT_REGEX),
-  ].map(([, id, text]) => [
-    Number(id),
-    text!,
-  ]))
+  const texts = new Map<number, string>()
+  for (const [, id, text] of output.matchAll(ENTRY_OUTPUT_REGEX)) {
+    // The first text of a change is the one asked
+    if (!texts.has(Number(id))) {
+      texts.set(Number(id), text!)
+    }
+  }
   let missing = 0
 
   const commits = lines.map((line, index) => {
