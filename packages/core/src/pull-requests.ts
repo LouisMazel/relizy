@@ -276,10 +276,10 @@ function getScope(title: GitCommit | null, commits: GitCommit[], isPackage?: boo
   const scope = title?.scope ?? ''
   const [first] = commits
 
-  return !isPackage || commits.some(commit => commit.scope === scope)
+  return !isPackage || !first || commits.some(commit => commit.scope === scope)
     ? scope
-    : commits.every(commit => commit.scope === first!.scope)
-      ? first!.scope
+    : commits.every(commit => commit.scope === first.scope)
+      ? first.scope
       : ''
 }
 
