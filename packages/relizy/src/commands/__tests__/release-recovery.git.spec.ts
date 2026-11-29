@@ -84,6 +84,29 @@ describe('Given a release that failed after its packages were published', () => 
     })
   })
 
+  describe('When git refuses the commit once the files are staged (a pre-commit hook), on a laptop with a file of its own', () => {
+    it('Then the cleanup of the resume hint drops the files of the release and keeps this file, and the re-run releases the same version', async () => {
+      const hook = join(repository.cwd, '.git', 'hooks', 'pre-commit')
+      writeFileSync(hook, '#!/bin/sh\nexit 1\n')
+      chmodSync(hook, 0o755)
+      writeFileSync(join(repository.cwd, 'my-notes.txt'), 'mine')
+
+      await expect(release({ yes: true, clean: false })).rejects.toThrow()
+
+      expect(repository.git('status', '--porcelain').split('\n')).toEqual(expect.arrayContaining(['A  CHANGELOG.md', 'M  package.json', '?? my-notes.txt']))
+      // The command of describeResumeHint: `git restore .` alone keeps the staged files
+      repository.git('restore', '--staged', '--worktree', '.')
+      expect(repository.git('status', '--porcelain')).toBe('?? my-notes.txt')
+
+      // Not executable: git ignores the hook
+      chmodSync(hook, 0o644)
+      const report = await release({ yes: true, clean: false, skipExistingVersions: true })
+
+      expect(report).toMatchObject({ status: 'released', version: '1.1.0' })
+      expect(repository.git('status', '--porcelain')).toBe('?? my-notes.txt')
+    })
+  })
+
   describe('When the push is refused after the local commit and tag (W4), then the release is run again', () => {
     it('Then the re-run finds nothing to release, and pushing the commit with its tags ends the release', async () => {
       const hook = join(remote, 'hooks', 'pre-receive')
