@@ -135,7 +135,8 @@ export function getDefaultConfig(cwd = process.cwd()) {
       social: true,
       prComment: true,
       sync: true,
-      report: { github: true, status: false },
+      // No `status`: an `auto` flag must tell a project that says nothing from one that says `false`
+      report: { github: true },
     } as Required<Omit<ReleaseConfig, 'report'>> & Pick<ReleaseConfig, 'report'>,
     commitlint: {
       packages: [],

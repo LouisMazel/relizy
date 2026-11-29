@@ -329,6 +329,41 @@ describe('Given the commit status of a release in CI', () => {
     })
   })
 
+  describe('When the status is auto and cannot be set', () => {
+    it.each([
+      {
+        name: 'without the permission',
+        cfg: () => config('github'),
+        env: GITHUB_ENV,
+        posts: 1,
+      },
+      {
+        name: 'with the job token of GitLab',
+        cfg: () => config('gitlab', { token: 'job-token' }),
+        env: { ...GITLAB_ENV, CI_JOB_TOKEN: 'job-token' },
+        posts: 0,
+      },
+    ])('Then nothing is said $name', async ({ cfg, env, posts }) => {
+      fetch.mockImplementation(() => Promise.resolve(new Response('{}', { status: 403 })))
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      const auto = cfg()
+      auto.release.report = { github: true, status: 'auto' }
+
+      await run(auto, env, () => {
+        emitEvent({
+          type: 'command:start',
+          command: 'release',
+          title: 'relizy release',
+          dryRun: false,
+        })
+        emitEvent({ type: 'release:finish', report: released })
+      })
+
+      expect(fetch).toHaveBeenCalledTimes(posts)
+      expect(warn).not.toHaveBeenCalled()
+    })
+  })
+
   describe('When the status is not to post', () => {
     it.each([
       {

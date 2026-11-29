@@ -77,7 +77,8 @@ function getSkipReason(dryRun: boolean, env: NodeJS.ProcessEnv): string | undefi
  * each step of the release (`release.report.status`), so that the forge, a
  * program or a teammate follows a CI release while it runs. Only in GitHub
  * Actions and GitLab CI, never in dry-run nor on a pull request run. A post
- * that fails warns once and stops the next ones: it never fails the release.
+ * that fails stops the next ones, with one warning (none with `auto`): it
+ * never fails the release.
  * Started before the first event of the release, closed by `closeReleaseStatus()`.
  */
 export function startReleaseStatus({ config, dryRun, sha, env = process.env }: {
@@ -87,9 +88,14 @@ export function startReleaseStatus({ config, dryRun, sha, env = process.env }: {
   sha: string | undefined
   env?: NodeJS.ProcessEnv
 }): void {
-  if (!config.release.report?.status) {
+  const status = config.release.report?.status
+  if (!status) {
     return
   }
+  // Nobody asked for `auto`: what cannot be set is not a problem
+  const tell = (message: string) => status === 'auto'
+    ? logger.debug(message)
+    : logger.warn(message)
   const skipped = getSkipReason(dryRun, env)
   const provider = config.repo?.provider
   if (skipped || !sha) {
@@ -97,7 +103,7 @@ export function startReleaseStatus({ config, dryRun, sha, env = process.env }: {
     return
   }
   if (provider !== 'github' && provider !== 'gitlab') {
-    logger.warn(`The commit status relizy/release needs GitHub or GitLab, not ${provider ?? 'an unknown forge'}: set repo.provider`)
+    tell(`The commit status relizy/release needs GitHub or GitLab, not ${provider ?? 'an unknown forge'}: set repo.provider`)
     return
   }
 
@@ -106,7 +112,7 @@ export function startReleaseStatus({ config, dryRun, sha, env = process.env }: {
     : config.tokens.gitlab
   const api = getProviderApi(config, provider)
   if (!api || (provider === 'gitlab' && isGitlabJobToken(token ?? '', env))) {
-    logger.warn(`The commit status relizy/release is not posted: no usable token - ${getFixHint(provider)}`)
+    tell(`The commit status relizy/release is not posted: no usable token - ${getFixHint(provider)}`)
     return
   }
 
@@ -180,7 +186,7 @@ export function startReleaseStatus({ config, dryRun, sha, env = process.env }: {
       }
       catch (error) {
         stopped = true
-        logger.warn(`The commit status relizy/release could not be set, the next ones are not posted: ${error instanceof Error
+        tell(`The commit status relizy/release could not be set, the next ones are not posted: ${error instanceof Error
           ? error.message
           : String(error)} - ${getFixHint(provider)}`)
       }

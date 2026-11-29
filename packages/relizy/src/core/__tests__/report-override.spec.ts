@@ -21,6 +21,10 @@ describe('Given the report flags of the CLI', () => {
     })
   })
 
+  it('When --report-status auto is given, Then it is passed as is', () => {
+    expect(getReportOverride({}, { status: 'auto' })).toMatchObject({ status: 'auto' })
+  })
+
   it('When a file flag is empty, as an unset variable of the CI, Then it is no override', () => {
     expect(getReportOverride({ reportJson: '' })).toBeUndefined()
   })

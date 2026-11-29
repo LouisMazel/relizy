@@ -102,6 +102,29 @@ describe('Given a release in GitHub Actions with release.report.status', () => {
     })
   })
 
+  describe('When the run gives auto, as the GitHub action', () => {
+    it.each([
+      { inConfig: 'status: true', posted: true },
+      { inConfig: 'status: false', posted: false },
+      { inConfig: '', posted: true },
+    ])('Then the config decides ({ $inConfig }), and the status is set when it says nothing', async ({ inConfig, posted }) => {
+      writeFileSync(join(repository.cwd, 'relizy.config.mjs'), `export default {
+  logLevel: 'silent',
+  noAuthors: true,
+  repo: { provider: 'github', domain: 'github.com', repo: 'acme/app' },
+  release: { publish: false, providerRelease: false, social: false, prComment: false, report: { github: false, ${inConfig} } },
+}\n`)
+      repository.git('commit', '--quiet', '--allow-empty', '-a', '-m', 'chore: change the config')
+
+      await release({
+        yes: true,
+        report: { status: 'auto' },
+      })
+
+      expect(posts().length > 0).toBe(posted)
+    })
+  })
+
   describe('When the release is a dry run', () => {
     it('Then nothing is posted', async () => {
       await release({ yes: true, dryRun: true })

@@ -1,5 +1,5 @@
 /** The report flags of the run, `undefined` without one: the config then decides (`status: undefined` stays `undefined`) */
-export function getReportOverride(options: { reportJson?: string, reportDotenv?: string, reportMarkdown?: string }, { status }: { status?: boolean } = {}) {
+export function getReportOverride(options: { reportJson?: string, reportDotenv?: string, reportMarkdown?: string }, { status }: { status?: boolean | 'auto' } = {}) {
   const report = {
     json: options.reportJson,
     dotenv: options.reportDotenv,

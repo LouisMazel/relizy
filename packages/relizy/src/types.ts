@@ -1240,10 +1240,10 @@ export interface ReleaseReportConfig {
    */
   markdown?: string
   /**
-   * Set the commit status `relizy/release` on the commit being released and update it while it runs (at each step on GitHub, the first step and the end on GitLab), so that the forge, a program or a teammate follows a CI release while it runs: the log of a CI job is not readable by a program while it runs. Needs `statuses: write` on GitHub, a token with the `api` scope on GitLab (the job token cannot set statuses). Only in GitHub Actions and GitLab CI, never in dry-run nor on a pull request run. A failure to set it only warns.
+   * Set the commit status `relizy/release` on the commit being released and update it while it runs (at each step on GitHub, the first step and the end on GitLab), so that the forge, a program or a teammate follows a CI release while it runs: the log of a CI job is not readable by a program while it runs. Needs `statuses: write` on GitHub, a token with the `api` scope on GitLab (the job token cannot set statuses). Only in GitHub Actions and GitLab CI, never in dry-run nor on a pull request run. It never fails a release: `true` warns once when it cannot be set, `'auto'` says nothing (the default of the GitHub action). Given as a flag or an option of `release()`, `'auto'` keeps the value of the config file.
    * @default false
    */
-  status?: boolean
+  status?: boolean | 'auto'
 }
 
 export interface ReleaseConfig {

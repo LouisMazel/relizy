@@ -106,6 +106,11 @@ export function applyCanaryMode(config: ResolvedRelizyConfig, options: Pick<Rele
 export async function getReleaseConfig(options: Partial<ReleaseOptions> = {}): Promise<ResolvedRelizyConfig> {
   const config = await loadReleaseConfig(options)
 
+  // An `auto` of the run keeps what the config says
+  if (options.report?.status === 'auto') {
+    config.release.report = { ...config.release.report, status: config.release.report?.status ?? 'auto' }
+  }
+
   if (config.release.canary) {
     applyCanaryMode(config, options)
   }
@@ -171,7 +176,9 @@ function loadReleaseConfig(options: Partial<ReleaseOptions>) {
         social: options.social,
         prComment: options.prComment,
         sync: options.sync,
-        report: options.report,
+        report: options.report?.status === 'auto'
+          ? { ...options.report, status: undefined }
+          : options.report,
       },
       monorepo: options.privatePackages !== undefined
         ? { privatePackages: options.privatePackages }

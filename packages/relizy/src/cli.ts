@@ -826,7 +826,7 @@ program
   .option('--report-json <file>', 'Write the report of the release to this JSON file')
   .option('--report-dotenv <file>', 'Write the outputs of the release to this dotenv file (RELIZY_RELEASED=true...), for the artifacts:reports:dotenv of GitLab CI')
   .option('--report-markdown <file>', 'Write the summary of the release to this markdown file, e.g. for an artifact of GitLab CI')
-  .option('--report-status', 'Set the commit status relizy/release while the release runs, in GitHub Actions and GitLab CI (default: release.report.status)')
+  .addOption(new Option('--report-status [mode]', 'Set the commit status relizy/release while the release runs, in GitHub Actions and GitLab CI; auto: unless the config says otherwise, and without warning when it cannot be set (default: release.report.status)').choices(['auto']))
   .option('--no-report-status', 'Do not set the commit status relizy/release')
   .addOption(slackFormatOption())
   .action(async (options) => {
@@ -909,7 +909,9 @@ program
             : undefined,
         slackFormat: options.slackFormat,
         report: getReportOverride(options, {
-          status: getCliSwitch('report-status'),
+          status: hasCliFlag('--no-report-status')
+            ? false
+            : options.reportStatus,
         }),
       })
     }
