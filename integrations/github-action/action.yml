@@ -24,6 +24,10 @@ inputs:
     description: 'More arguments for the command, e.g. "--tag beta --preid beta" or "--config standalone" for relizy release, "--quiet" for relizy commitlint'
     required: false
     default: ''
+  report-status:
+    description: 'Set the commit status relizy/release on the released commit at each step of a release, to follow it while it runs (release command only). The job needs statuses: write, else one warning. Skipped, with a notice, when the relizy run does not know --report-status. "false" turns it off'
+    required: false
+    default: 'true'
   merge-preview:
     description: 'Deprecated: use command: merge-preview'
     required: false
@@ -241,6 +245,7 @@ runs:
         RELEASE_TYPE: ${{ inputs.release-type }}
         RELIZY_PROFILE: ${{ inputs.profile }}
         RELIZY_ARGS: ${{ inputs.args }}
+        RELIZY_REPORT_STATUS: ${{ inputs.report-status }}
         MERGE_PREVIEW: ${{ inputs.merge-preview }}
         PACKAGE_MANAGER: ${{ steps.detect.outputs.package-manager }}
         RELIZY_VERSION: ${{ inputs.relizy-version }}
@@ -303,5 +308,50 @@ runs:
         else
           relizy="npx --yes relizy@latest"
         fi
+        # The commit status relizy/release, when the relizy run knows the flag (an older one would fail on it)
+        if [ "$command" = release ] && [ "$RELIZY_REPORT_STATUS" = "true" ]; then
+          help=$($relizy release --help 2> /dev/null || true)
+          # No pipe: grep -q ending a pipe early would fail it with pipefail
+          case "$help" in
+            *--report-status*) flag="$flag --report-status" ;;
+            *) echo "::notice::report-status skipped: this relizy does not know --report-status, upgrade it to follow the release with the commit status relizy/release" ;;
+          esac
+        fi
+        # The commit of the commit status, for a cancelled job (HEAD moves to the release commit)
+        git rev-parse HEAD > "$RUNNER_TEMP/relizy-release-sha" 2> /dev/null || true
         # shellcheck disable=SC2086
         $relizy "$command" $flag $RELIZY_ARGS
+
+    # GitHub only signals the entry process of a step: through pnpm exec or npx, relizy never knows that the job is cancelled
+    - if: cancelled() && inputs.command == 'release' && inputs.report-status == 'true'
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        node --input-type=module -e '
+          import { readFileSync } from "node:fs"
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_TOKEN, RUNNER_TEMP } = process.env
+          try {
+            const sha = readFileSync(`${RUNNER_TEMP}/relizy-release-sha`, "utf8").trim()
+            const request = async (path, body) => {
+              const response = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/${path}`, {
+                method: body ? "POST" : "GET",
+                headers: { authorization: `Bearer ${GITHUB_TOKEN}`, accept: "application/vnd.github+json" },
+                body: body && JSON.stringify(body),
+                signal: AbortSignal.timeout(5000),
+              })
+              if (!response.ok) throw new Error(`${path}: ${response.status}`)
+              return response.json()
+            }
+            const statuses = await request(`commits/${sha}/statuses?per_page=100`)
+            const last = statuses.find(status => status.context === "relizy/release")
+            // Left running by this run only: relizy may have ended, or said it itself
+            if (last?.state === "pending" && last.target_url?.endsWith(`/actions/runs/${GITHUB_RUN_ID}`)) {
+              const step = /^running ([a-z-]+)/.exec(last.description ?? "")?.[1] ?? "release"
+              await request(`statuses/${sha}`, { state: "error", context: last.context, description: `cancelled ${step}`, target_url: last.target_url })
+            }
+          }
+          catch (error) {
+            console.log(`::notice::The commit status relizy/release of the cancelled job is not updated: ${error.message}`)
+          }
+        '
