@@ -3,9 +3,10 @@ import type { BumpResultTruthy, GitCommit, PackageBase, PostedRelease } from '..
 import type { ResolvedRelizyConfig } from './config'
 import type { AIRewrite, ReleaseLink } from './progress'
 import type { ReleaseAI, ReleaseContent, ReleaseGit, ReleasePublish, ReleaseStepReport } from './release-report'
-import { collectContributorNames, getCurrentGitBranch, getGitUpstream, getPublishTag, getShortCommitSha } from '@relizy/core'
+import { collectContributorNames, getCurrentGitBranch, getGitUpstream, getPublishTag, getShortCommitSha, NEW_PACKAGE_MARKER } from '@relizy/core'
 import { buildLegacyRegistryTarget, detectPackageManager, resolveRegistryTargetsForPackages } from './npm-registry'
 import { getTargetPublishAuth } from './publish-checks'
+import { groupChangelogCommits } from './pull-requests'
 import { getReleaseUrl } from './social'
 
 /**
@@ -17,10 +18,20 @@ const NPM_REGISTRY_HOST = 'registry.npmjs.org'
 /** Above, the install command would be too long to be useful */
 const INSTALL_MAX_PACKAGES = 3
 
+/** True when every changelog of the release lists one line per pull request */
+function isGroupedByPr(config: ResolvedRelizyConfig): boolean {
+  const groups = config.monorepo?.groups
+
+  return groups?.length
+    ? groups.every(group => group.changelog?.groupByPr ?? config.changelog?.groupByPr)
+    : Boolean(config.changelog?.groupByPr)
+}
+
 /**
- * The commits of the release (each counted once), by kind, and their contributors
+ * The changes of the release (each counted once), by kind, and their
+ * contributors: its commits, or the lines of its changelogs with `changelog.groupByPr`
  */
-export function getReleaseContent({ bumpResult, config }: { bumpResult: BumpResultTruthy, config: ResolvedRelizyConfig }): ReleaseContent {
+export async function getReleaseContent({ bumpResult, config }: { bumpResult: BumpResultTruthy, config: ResolvedRelizyConfig }): Promise<ReleaseContent> {
   const commits = new Map<string, GitCommit>()
   const sources = [
     bumpResult.rootPackage,
@@ -38,11 +49,25 @@ export function getReleaseContent({ bumpResult, config }: { bumpResult: BumpResu
     ...commits.values(),
   ]
 
+  const lines = isGroupedByPr(config)
+    ? await groupChangelogCommits({
+        commits: list,
+        config: {
+          ...config,
+          changelog: { ...config.changelog, groupByPr: true },
+        },
+        packagePath: config.cwd,
+        // The packages have their own previous release
+        from: NEW_PACKAGE_MARKER,
+        to: 'HEAD',
+      })
+    : list
+
   return {
     commits: list.length,
-    features: list.filter(commit => commit.type === 'feat').length,
-    fixes: list.filter(commit => commit.type === 'fix').length,
-    breaking: list.filter(commit => commit.isBreaking).length,
+    features: lines.filter(commit => commit.type === 'feat').length,
+    fixes: lines.filter(commit => commit.type === 'fix').length,
+    breaking: lines.filter(commit => commit.isBreaking).length,
     contributors: collectContributorNames({ commits: list, noAuthors: config.noAuthors, excludeAuthors: config.excludeAuthors }).length,
   }
 }

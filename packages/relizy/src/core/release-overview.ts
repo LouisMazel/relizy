@@ -77,11 +77,14 @@ function getProjectName(config: ResolvedRelizyConfig): string {
   return config.projectName || readPackageJson(config.cwd)?.name || ''
 }
 
-function toOverviewPackage(pkg: BumpResultTruthy['bumpedPackages'][number], tag: string): ReleaseOverviewPackage {
+function toOverviewPackage(pkg: BumpResultTruthy['bumpedPackages'][number], tag: string, independent = false): ReleaseOverviewPackage {
   return {
     name: pkg.name,
     // The previous released version, so a graduation shows `6.15.0 → 6.16.0` rather than `6.16.0-beta.5 → 6.16.0`
-    oldVersion: extractVersionFromTag(pkg.fromTag, pkg.name) || pkg.oldVersion,
+    // With `--from`, the tag can be the one of another package
+    oldVersion: (!independent || pkg.fromTag?.startsWith(`${pkg.name}@`)
+      ? extractVersionFromTag(pkg.fromTag, pkg.name)
+      : undefined) || pkg.oldVersion,
     newVersion: pkg.newVersion || pkg.version,
     tag,
     private: pkg.private,
@@ -110,7 +113,7 @@ function toOverviewGroup({
       versionMode,
       packages: packages
         .filter(pkg => pkg.newVersion)
-        .map(pkg => toOverviewPackage(pkg, getIndependentTag({ name: pkg.name, version: pkg.newVersion! }))),
+        .map(pkg => toOverviewPackage(pkg, getIndependentTag({ name: pkg.name, version: pkg.newVersion! }), true)),
     }
   }
 

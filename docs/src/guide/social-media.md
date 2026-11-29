@@ -316,7 +316,7 @@ A release ships several versions with [version groups](./version-groups.md), or 
 **Twitter**: the tweet is filled by priority, so that it never exceeds `postMaxLength`:
 
 1. the version line of every section. When the packages of an `independent` group do not fit, the group is collapsed to `<title>: N packages`, the last groups first;
-2. the highlights of the changes, the first sections first: the bullets of a `unified`/`selective` group, the first change of each package of an `independent` group.
+2. the highlights of the changes, one per section (cut when they are too long), then the next ones: the bullets of a `unified`/`selective` group, the first change of each package of an `independent` group.
 
 An `independent` release of two packages, without version groups:
 
