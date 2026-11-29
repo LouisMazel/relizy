@@ -25,9 +25,9 @@ inputs:
     required: false
     default: ''
   report-status:
-    description: 'Set the commit status relizy/release on the released commit at each step of a release, to follow it while it runs (release command only). The job needs statuses: write, else one warning. Skipped, with a notice, when the relizy run does not know --report-status. "false" turns it off'
+    description: 'Set the commit status relizy/release on the released commit at each step of a release, to follow it while it runs (release command only). The job needs statuses: write. "auto" sets it when it can and says nothing otherwise, and follows release.report.status of the config; "true" warns when it cannot; "false" turns it off'
     required: false
-    default: 'true'
+    default: auto
   merge-preview:
     description: 'Deprecated: use command: merge-preview'
     required: false
@@ -136,6 +136,9 @@ outputs:
   publish_auth:
     description: How the staged publish authenticated, oidc, token or npmrc
     value: ${{ steps.release.outputs.publish_auth }}
+  synced_branches:
+    description: The branches of the sync that have the release or its pull request, comma-separated
+    value: ${{ steps.release.outputs.synced_branches }}
   failed_steps:
     description: The steps that failed without stopping the release, comma-separated
     value: ${{ steps.release.outputs.failed_steps }}
@@ -309,12 +312,13 @@ runs:
           relizy="npx --yes relizy@latest"
         fi
         # The commit status relizy/release, when the relizy run knows the flag (an older one would fail on it)
-        if [ "$command" = release ] && [ "$RELIZY_REPORT_STATUS" = "true" ]; then
+        if [ "$command" = release ] && [ "$RELIZY_REPORT_STATUS" != "false" ]; then
           help=$($relizy release --help 2> /dev/null || true)
           # No pipe: grep -q ending a pipe early would fail it with pipefail
           case "$help" in
-            *--report-status*) flag="$flag --report-status" ;;
-            *) echo "::notice::report-status skipped: this relizy does not know --report-status, upgrade it to follow the release with the commit status relizy/release" ;;
+            *"--report-status [mode]"*)
+              if [ "$RELIZY_REPORT_STATUS" = "true" ]; then flag="$flag --report-status"; else flag="$flag --report-status auto"; fi ;;
+            *) if [ "$RELIZY_REPORT_STATUS" = "true" ]; then echo "::notice::report-status skipped: this relizy does not know --report-status, upgrade it to follow the release with the commit status relizy/release"; fi ;;
           esac
         fi
         # The commit of the commit status, for a cancelled job (HEAD moves to the release commit)
@@ -323,9 +327,10 @@ runs:
         $relizy "$command" $flag $RELIZY_ARGS
 
     # GitHub only signals the entry process of a step: through pnpm exec or npx, relizy never knows that the job is cancelled
-    - if: cancelled() && inputs.command == 'release' && inputs.report-status == 'true'
+    - if: cancelled() && inputs.command == 'release' && inputs.report-status != 'false'
       shell: bash
       env:
+        REPORT_STATUS: ${{ inputs.report-status }}
         GITHUB_TOKEN: ${{ inputs.github-token }}
       run: |
         node --input-type=module -e '
@@ -352,6 +357,6 @@ runs:
             }
           }
           catch (error) {
-            console.log(`::notice::The commit status relizy/release of the cancelled job is not updated: ${error.message}`)
+            if (process.env.REPORT_STATUS === "true") console.log(`::notice::The commit status relizy/release of the cancelled job is not updated: ${error.message}`)
           }
         '

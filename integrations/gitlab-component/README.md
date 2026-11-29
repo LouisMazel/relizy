@@ -55,19 +55,20 @@ Its inputs: `stage` (`test`), `image`, `args`, `setup`, `package-manager`, `reli
 
 ## Inputs
 
-| Input               | Default                | Description                                                                                                                         |
-| ------------------- | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| `stage`             | `deploy`               | Stage of the job                                                                                                                    |
-| `image`             | `node:lts`             | Node.js image of the job                                                                                                            |
-| `when`              | `manual`               | `manual` on demand, `on_success` at each push on the default branch                                                                 |
-| `release-type`      | `auto`                 | `auto`, `patch`, `minor`, `major`, `prerelease`... (`RELEASE_TYPE` takes precedence)                                                |
-| `profile`           |                        | A [release profile](https://relizy.dev/config/profiles) of the config (`beta`, `canary`...), as `--profile` (relizy 2.3.0 or later) |
-| `args`              |                        | More arguments for `relizy release`, e.g. `--tag beta --preid beta`                                                                 |
-| `skip-commit`       | `^chore\(release\): `  | Regular expression of the release commit, which does not run the job again                                                          |
-| `setup`             | `true`                 | Install the package manager and the dependencies                                                                                    |
-| `package-manager`   | from the lockfile      | `npm`, `pnpm`, `yarn` or `bun`                                                                                                      |
-| `relizy-version`    | the one of the project | Version of relizy, else the one of the component                                                                                    |
-| `working-directory` | `.`                    | Directory of the project                                                                                                            |
+| Input               | Default                | Description                                                                                                                                        |
+| ------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `stage`             | `deploy`               | Stage of the job                                                                                                                                   |
+| `image`             | `node:lts`             | Node.js image of the job                                                                                                                           |
+| `when`              | `manual`               | `manual` on demand, `on_success` at each push on the default branch                                                                                |
+| `release-type`      | `auto`                 | `auto`, `patch`, `minor`, `major`, `prerelease`... (`RELEASE_TYPE` takes precedence)                                                               |
+| `profile`           |                        | A [release profile](https://relizy.dev/config/profiles) of the config (`beta`, `canary`...), as `--profile` (relizy 2.3.0 or later)                |
+| `args`              |                        | More arguments for `relizy release`, e.g. `--tag beta --preid beta`                                                                                |
+| `report-status`     | `false`                | Set the commit status `relizy/release` while the release runs, needs `GITLAB_TOKEN`: [Release Progress](https://relizy.dev/guide/release-progress) |
+| `skip-commit`       | `^chore\(release\): `  | Regular expression of the release commit, which does not run the job again                                                                         |
+| `setup`             | `true`                 | Install the package manager and the dependencies                                                                                                   |
+| `package-manager`   | from the lockfile      | `npm`, `pnpm`, `yarn` or `bun`                                                                                                                     |
+| `relizy-version`    | the one of the project | Version of relizy, else the one of the component                                                                                                   |
+| `working-directory` | `.`                    | Directory of the project                                                                                                                           |
 
 ## Outputs
 
