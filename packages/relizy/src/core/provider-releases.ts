@@ -148,6 +148,7 @@ async function postPackageRelease({
           rawBody: body,
           changelog: { lines, packagePath: pkg.path },
           label: to,
+          tag: to,
           context: { project: pkg.name, version: newVersion, previousVersion: extractVersionFromTag(from, pkg.name) || undefined },
           dryRun,
         })
@@ -248,6 +249,7 @@ async function postRootRelease({
           rawBody: body,
           changelog: { lines, packagePath: rootPackage.path },
           label: to,
+          tag: to,
           context: { project: config.projectName || rootPackage.name, version: newVersion, previousVersion: extractVersionFromTag(from) || bumpResult?.oldVersion },
           dryRun,
         })

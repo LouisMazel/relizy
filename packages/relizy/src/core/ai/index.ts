@@ -9,6 +9,7 @@ import { Buffer } from 'node:buffer'
 import { logger } from '@maz-ui/node'
 import { upperFirst } from '@maz-ui/utils/helpers/upperFirst'
 import { formatDuration, isPrerelease, plural } from '@relizy/core'
+import { readChangelogSection } from '../changelog-section'
 import { getEventContext, getRunState } from '../events'
 import { hasVersionGroups } from '../groups'
 import { describeAIUsage, isAIPreviewEnabled, recordAIRewrite, reportDetail, reportProgress, reportStepNote } from '../progress'
@@ -292,6 +293,58 @@ interface AIReleaseBodyOptions {
   changelog?: AIChangelogLines
   context?: AIReleaseContext
   dryRun?: boolean
+  /**
+   * The tag of the release, to find its entry in the `CHANGELOG.md`
+   */
+  tag?: string
+}
+
+/** The words of a text: a formatter can change its spaces, its bullets and its escapes */
+function normalizeText(text: string): string {
+  return text.replaceAll(/[\s*_\\-]+/g, '')
+}
+
+/**
+ * The text the AI wrote in the `CHANGELOG.md` of the release, when the notes are
+ * written with the same prompts: `provider-release` alone, after the release,
+ * gives the same text. Undefined when the entry is missing, or is the raw one.
+ */
+function getChangelogFileBody({ config, rawBody, changelog, context, tag }: AIReleaseBodyOptions): string | undefined {
+  const isSamePrompt = assemblePrompt(config, 'changelog', undefined, [ENTRIES_PROMPT]) === assemblePrompt(config, 'providerRelease', undefined, [ENTRIES_PROMPT])
+
+  if (
+    !tag
+    || !changelog
+    || !isSamePrompt
+    || !isAIChangelogEnabled(config)
+    || !isAIRewritingVersion(config, 'changelog', context?.version)
+    // What the hook changes is for the file only
+    || config.hooks?.['generate:changelog']
+  ) {
+    return undefined
+  }
+
+  const body = readChangelogSection({ directory: changelog.packagePath, tag, config })
+
+  // The raw text of a failed rewrite: the AI tries again
+  return body && normalizeText(body) !== normalizeText(rawBody)
+    ? body
+    : undefined
+}
+
+/** The notes of a release already written in its `CHANGELOG.md` */
+function reuseChangelogFile(options: AIReleaseBodyOptions & { target: 'changelog' | 'providerRelease', subject: string }): string | undefined {
+  const body = options.target === 'providerRelease'
+    ? getChangelogFileBody(options)
+    : undefined
+
+  if (body) {
+    logger.info(`✨ The text of the CHANGELOG.md is reused for ${options.subject}`)
+    reportStepNote(`${upperFirst(options.subject)}: text of the CHANGELOG.md reused, no AI call`, { ai: true })
+    shareWithSocial({ context: options.context, rawBody: options.rawBody, body })
+  }
+
+  return body
 }
 
 /**
@@ -340,11 +393,12 @@ function getWrittenEntries(): Map<string, AIEntryText> {
 }
 
 /** The changes rewritten one by one, the ones already written left out */
-async function generateEntries({ config, target, rawBody, changelog, subject, context, dryRun = false }: AIReleaseBodyOptions & {
+async function generateEntries(options: AIReleaseBodyOptions & {
   target: 'changelog' | 'providerRelease'
   subject: string
   changelog: AIChangelogLines
 }): Promise<string> {
+  const { config, target, rawBody, changelog, subject, context, dryRun = false } = options
   const provider = getAIProvider(config)
   const systemPrompt = assemblePrompt(config, target, undefined, [ENTRIES_PROMPT])
   const written = getWrittenEntries()
@@ -376,6 +430,11 @@ async function generateEntries({ config, target, rawBody, changelog, subject, co
     ].some(text => text.simulated)
       ? rawBody
       : render()
+  }
+
+  const fileBody = reuseChangelogFile(options)
+  if (fileBody) {
+    return fileBody
   }
 
   const { prompt, changes } = await buildEntriesPrompt({
@@ -429,10 +488,11 @@ async function generateEntries({ config, target, rawBody, changelog, subject, co
 }
 
 /** The changelog rewritten as a whole, with a prompt of the project */
-async function generateWholeBody({ config, target, rawBody, changelog, subject, context, dryRun = false }: AIReleaseBodyOptions & {
+async function generateWholeBody(options: AIReleaseBodyOptions & {
   target: 'changelog' | 'providerRelease'
   subject: string
 }): Promise<string> {
+  const { config, target, rawBody, changelog, subject, context, dryRun = false } = options
   const provider = getAIProvider(config)
   const systemPrompt = assemblePrompt(config, target)
   const shared = getSharedRewrite([
@@ -447,6 +507,11 @@ async function generateWholeBody({ config, target, rawBody, changelog, subject, 
   if (rewritten !== undefined) {
     reportReuse(subject)
     return rewritten
+  }
+
+  const fileBody = reuseChangelogFile(options)
+  if (fileBody) {
+    return fileBody
   }
 
   const changes = await readAIChanges({

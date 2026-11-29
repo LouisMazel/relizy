@@ -785,6 +785,7 @@ describe('Given github function', () => {
           packagePath: '/root',
         },
         label: 'v1.0.0',
+        tag: 'v1.0.0',
         // What the model knows of the release, besides its changelog
         context: { project: 'test', version: '1.0.0', previousVersion: '0.9.0' },
         dryRun: false,
