@@ -192,6 +192,7 @@ describe('Given the public API of @relizy/core', () => {
         'listStagedVersions',
         'listTags',
         'listTrustedPublishers',
+        'mapWithConcurrency',
         'normalizeRegistryKey',
         'normalizeRuleConfig',
         'oncePerRun',

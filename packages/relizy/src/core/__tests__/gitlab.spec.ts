@@ -6,6 +6,11 @@ import { getPackagesOrBumpedPackages, getRootPackage, loadRelizyConfig, readPack
 import { generateAIProviderReleaseBody } from '../ai'
 import { createGitlabRelease, gitlab } from '../gitlab'
 
+// Not tagged yet: see provider-release-changelog.git.spec.ts
+vi.mock('../released', () => ({
+  getReleasedPackages: vi.fn(),
+  getReleasedRoot: vi.fn(),
+}))
 vi.mock('../repo', async () => {
   return {
     getPrivatePackagesMode: (await vi.importActual<typeof import('../repo')>('../repo')).getPrivatePackagesMode,
@@ -1053,6 +1058,7 @@ describe('Given gitlab function', () => {
           packagePath: '/root',
         },
         label: 'v1.0.0',
+        tag: 'v1.0.0',
         // What the model knows of the release, besides its changelog
         context: { project: 'test', version: '1.0.0', previousVersion: '0.9.0' },
         dryRun: false,

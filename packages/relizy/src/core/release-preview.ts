@@ -5,7 +5,7 @@ import type { MergePreviewProblem } from './merge-preview'
 import type { PackageSet } from './package-sets'
 import type { ReleaseStepId } from './steps'
 import { logger } from '@maz-ui/node'
-import { aggregateIndependentChangelogs, fetchGitTags, getPublishTag, isInCI } from '@relizy/core'
+import { aggregateIndependentChangelogs, fetchGitTags, getPublishTag, isInCI, withGitCache } from '@relizy/core'
 import * as semver from 'semver'
 import { planBumps } from '../commands/bump'
 import { CANARY_OFF_OPTIONS, getReleaseConfig } from '../commands/release'
@@ -556,7 +556,12 @@ function getVersionModeOf(plan: ReleasePlan): ReleasePreview['versionMode'] {
  *   console.log(set.title, set.oldVersion, '->', set.newVersion)
  * }
  */
-export async function previewRelease(options: PreviewReleaseOptions = {}): Promise<ReleasePreview> {
+export function previewRelease(options: PreviewReleaseOptions = {}): Promise<ReleasePreview> {
+  // The same refs and ranges are read for each package
+  return withGitCache(() => runPreviewRelease(options))
+}
+
+async function runPreviewRelease(options: PreviewReleaseOptions): Promise<ReleasePreview> {
   const { value, warnings } = await captureWarnings(async () => {
     const plan = await planRelease(options)
     const tags = collectTags(plan)
@@ -715,7 +720,11 @@ async function generateChangelogs(plan: ReleasePlan, { package: only, contributo
  * const changelogs = await previewChangelog({ profile: 'beta', package: 'root' })
  * console.log(changelogs[0].content)
  */
-export async function previewChangelog(options: PreviewChangelogOptions = {}): Promise<PreviewChangelog[]> {
+export function previewChangelog(options: PreviewChangelogOptions = {}): Promise<PreviewChangelog[]> {
+  return withGitCache(() => runPreviewChangelog(options))
+}
+
+async function runPreviewChangelog(options: PreviewChangelogOptions): Promise<PreviewChangelog[]> {
   const { package: only, contributors, ...rest } = options
   const { value } = await captureWarnings(async () => generateChangelogs(await planRelease(rest), { package: only, contributors }))
 

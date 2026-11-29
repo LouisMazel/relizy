@@ -5,7 +5,7 @@ import type { CommitlintTitleMode } from '../types'
 import { relative } from 'node:path'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
-import { assertRefAvailable, ensureFullHistory, getCommentChar, getCommitMessageFile, getCommitsInRange, getPullRequestTitle, getStagedFiles, readCommitMessageFile, resolveDefaultRangeStart, stripGitComments, tryGitSync } from '@relizy/core'
+import { assertRefAvailable, ensureFullHistory, getCommentChar, getCommitMessageFile, getCommitsInRange, getPullRequestTitle, getStagedFiles, readCommitMessageFile, resolveDefaultRangeStart, stripGitComments, tryGitSync, withGitCache } from '@relizy/core'
 import { COMMIT_MSG_HOOK_COMMAND, detectMergeSquash, formatGithubAnnotations, formatJsonReport, formatTextReport, getMergePreviewPullRequest, getTitleMode, getWorkspacePackages, installCommitMsgHook, isSquashTitleFromCommit, lintCommitMessage, loadRelizyConfig, renderChangelogEntry, resolvePullRequestLint, shouldUseColors, summarizeResults, toWarnings } from '../core'
 
 export interface CommitlintOptions {
@@ -269,7 +269,11 @@ function installHook(cwd: string, force?: boolean): CommitlintRunResult {
  * Lint commit messages with the relizy config: the commit being created
  * (`edit`), a message, or a range of commits. Errors make `errorCount` positive.
  */
-export async function commitlint(options: CommitlintOptions = {}): Promise<CommitlintRunResult> {
+export function commitlint(options: CommitlintOptions = {}): Promise<CommitlintRunResult> {
+  return withGitCache(() => runCommitlint(options))
+}
+
+async function runCommitlint(options: CommitlintOptions): Promise<CommitlintRunResult> {
   const config = options.config ?? await loadRelizyConfig({
     configFile: options.configName,
     overrides: { logLevel: options.logLevel },

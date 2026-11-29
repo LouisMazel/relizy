@@ -27,6 +27,7 @@ export { findPackageByScope, getAllowedScopes, getPackageManagerWorkspaces, getP
 export type { WorkspacePackage } from './commitlint/workspace'
 export { parseCommits, parseGitCommit } from './commits'
 export type { ParseCommitsConfig } from './commits'
+export { mapWithConcurrency } from './concurrency'
 export { expandPackagesToBumpWithDependents, getDependentsOf, getPackageDependencies, topologicalSort } from './dependencies'
 export { formatDuration, formatRepoTag, formatUtcDate, plural } from './format'
 export { getGhCliToken } from './gh-cli'

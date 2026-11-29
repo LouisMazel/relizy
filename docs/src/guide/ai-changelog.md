@@ -163,6 +163,7 @@ In a release, each rewrite is shown with its duration, its tokens and, with `cla
 ## Calls and Cost
 
 - Changelogs: one call per `CHANGELOG.md`, the root one of an `independent` release excepted. A change is written once for the root changelog and the one of its package: the call of a package with nothing new to write is skipped. The release notes with the same changes reuse the text.
+- Provider release alone, after a release (`relizy provider-release`): no call for a version whose `CHANGELOG.md` the AI wrote, its text is reused.
 - Provider release: one call per release created, so one per package of an `independent` release.
 - Social posts: when the release notes were rewritten, the posts start from their text (without the code of the changes: cheaper). One call per platform with AI, even when the post announces several versions: each version is sent in its own element and read back, a version missing from the output keeps its raw changelog.
 - Dry run: no call, unless `--ai-preview`.
