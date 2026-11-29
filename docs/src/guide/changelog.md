@@ -62,6 +62,37 @@ With [`changelog.includeCommitBody`](./../config/changelog.md#includecommitbody)
 
 Write the body for the users of the package: it ends up in the changelog and in the provider release.
 
+## Group by Pull Request
+
+With [`changelog.groupByPr`](./../config/changelog.md#groupbypr) (`false` by default), the commits of a merged pull request are one line:
+
+```md
+<!-- One line per commit -->
+
+### 🚀 Enhancements
+
+- Add the OAuth client ([a1b2c3d](https://github.com/acme/my-lib/commit/a1b2c3d))
+
+### 🩹 Fixes
+
+- Fix the tests ([e4f5a6b](https://github.com/acme/my-lib/commit/e4f5a6b))
+
+<!-- groupByPr: true -->
+
+### 🚀 Enhancements
+
+- **auth:** Add OAuth ([#12](https://github.com/acme/my-lib/pull/12))
+```
+
+- **Merge**: the pull requests of GitHub, GitLab and Bitbucket merged with a merge commit. A squash merge is already one line; a rebase merge keeps its commits.
+- **Line**: the type, the scope and the description of the title, `feat(auth): add OAuth`. A title that is not conventional, or of a type not listed, takes the type of the strongest commit. The body is kept when a single commit is grouped.
+- **Title**: read from the merge commit, else from the GitHub or GitLab API with a token. Without it, the commits are listed.
+- **Breaking changes**: they keep their own line, with how to migrate.
+- **Packages**: a pull request changing several packages is in the changelog of each, with the type of the title when a commit of the package has it, else the strongest of its commits.
+- **Long-lived branches**: merging `develop` into `main` is not a pull request of its own, the ones merged into `develop` are. Known: `main`, `master`, `trunk`, `develop`, `dev`, `next`, `staging`, `production`, `alpha`, `beta`, `canary`, `release/*`... and the branches of [`sync.rules`](./../config/sync.md#rules).
+
+It applies to the changelogs, the release notes and the social posts. The versions, and the `commits` of the [`generate:changelog`](./../config/hooks.md#generate-changelog) hook, still come from all the commits.
+
 ## Contributors
 
 The section lists the authors of the commits and their co-authors (`Co-authored-by:` trailers), so the contributors of a squash-merged pull request are credited. With a GitHub repository, each name is linked to its GitHub profile when it is found.

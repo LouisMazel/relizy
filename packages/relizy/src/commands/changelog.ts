@@ -338,6 +338,7 @@ function runChangelog(options: Partial<ChangelogOptions> = {}): Promise<void> {
             rootChangelog: options.rootChangelog,
             formatCmd: options.formatCmd,
             includeCommitBody: options.includeCommitBody,
+            groupByPr: options.groupByPr,
           } satisfies ChangelogConfig,
         },
       })

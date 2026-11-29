@@ -147,6 +147,7 @@ function loadReleaseConfig(options: Partial<ReleaseOptions>) {
         formatCmd: options.formatCmd,
         rootChangelog: options.rootChangelog,
         includeCommitBody: options.includeCommitBody,
+        groupByPr: options.groupByPr,
       },
       publish: {
         access: options.access,
