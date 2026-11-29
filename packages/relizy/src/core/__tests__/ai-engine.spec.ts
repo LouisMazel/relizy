@@ -192,6 +192,35 @@ describe('Given a changelog file and release notes with the same changes', () =>
   })
 })
 
+describe('Given a post of a version whose notes the AI rewrote', () => {
+  it('When the post is written, Then it starts from their text, without the code', async () => {
+    const config = createMockConfig({
+      ai: { includeDiff: true },
+    })
+    const context = { project: 'relizy', version: '2.0.0' }
+
+    await runWithEvents(undefined, async () => {
+      await generateAIProviderReleaseBody({ config, rawBody: '- feat a', context })
+      await generateAISocialReleases({
+        config,
+        platform: 'twitter',
+        releases: [
+          {
+            id: '1',
+            version: '2.0.0',
+            title: 'relizy 2.0.0',
+            body: '- feat a',
+          },
+        ],
+      })
+    })
+
+    expect(fakeProvider.lastRequest?.prompt).toContain('AI generated output')
+    expect(fakeProvider.lastRequest?.prompt).not.toContain('- feat a')
+    expect(fakeProvider.lastRequest?.changes).toBeUndefined()
+  })
+})
+
 describe('Given the changelog sent to the model', () => {
   it('When there is no context, Then only wraps it in the changelog tag', () => {
     expect(wrapChangelogPrompt('- feat a')).toMatch(/^<changelog>\n- feat a\n<\/changelog>\n\nRewrite the content/)

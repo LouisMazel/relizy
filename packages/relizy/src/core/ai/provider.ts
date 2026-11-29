@@ -13,6 +13,10 @@ export interface AIGenerateRequest {
    * What explains the changes (code, descriptions of the pull requests), sent before the changelog
    */
   changes?: string
+  /**
+   * The prompt is the whole user message: nothing is added around it
+   */
+  isComplete?: boolean
 }
 
 export interface AIGenerateResult {

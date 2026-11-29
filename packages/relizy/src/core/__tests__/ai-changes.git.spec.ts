@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGitRepository } from '../../../../../tests/git-repository'
 import { createMockConfig } from '../../../tests/mocks'
 import { generateAIChangelogBody } from '../ai'
-import { getAIChanges } from '../ai/changes'
+import { getChangelogChanges } from '../ai/changes'
 import { generateChangelog } from '../changelog'
 import { runWithEvents } from '../events'
 import { cleanDescription } from '../pull-requests'
@@ -15,13 +15,14 @@ import { cleanDescription } from '../pull-requests'
 vi.mock('@maz-ui/node', importActual => importActual())
 
 const requests: AIGenerateRequest[] = []
+let output = '<change id="1">Rewritten.</change>'
 vi.mock('../ai/registry', () => ({
   getAIProvider: () => ({
     name: 'fake',
     safetyCheck: () => {},
     generate: (_config: unknown, request: AIGenerateRequest) => {
       requests.push(request)
-      return Promise.resolve({ text: 'rewritten' })
+      return Promise.resolve({ text: output })
     },
   }),
 }))
@@ -65,11 +66,11 @@ describe('Given the changes explained to the AI', () => {
   })
 
   /** The request the rewrite of a changelog sends */
-  async function rewrite(path = ''): Promise<AIGenerateRequest> {
+  async function rewrite(path = ''): Promise<AIGenerateRequest & { changes: string, text: string }> {
     const packagePath = path
       ? `${repository.cwd}/packages/${path}`
       : repository.cwd
-    await runWithEvents(undefined, () => generateChangelog({
+    const text = await runWithEvents(undefined, () => generateChangelog({
       pkg: { name: path || 'root', path: packagePath, fromTag: 'v1.0.0' },
       config,
       dryRun: false,
@@ -82,7 +83,8 @@ describe('Given the changes explained to the AI', () => {
       }),
     }))
 
-    return requests.at(-1)!
+    const request = requests.at(-1)!
+    return { ...request, text, changes: /<changes>\n([\s\S]*)\n<\/changes>/.exec(request.prompt)![1]! }
   }
 
   function stubPullRequest(body: string | null) {
@@ -95,13 +97,13 @@ describe('Given the changes explained to the AI', () => {
   }
 
   describe('When includeDiff is on', () => {
-    it('Then each line has its code, with its reference, and the prompt tells how to use it', async () => {
+    it('Then each line has its code, and the prompt tells how to use it', async () => {
       const { changes, systemPrompt } = await rewrite()
 
-      expect(changes).toMatch(/^<change ref="#12" title="add OAuth">\n<diff>\n/)
+      expect(changes).toMatch(/^<change id="1" type="feat">\n<title>add OAuth<\/title>\n<diff>\n/)
       expect(changes).toContain('+const b')
       expect(changes).not.toContain('const a')
-      expect(systemPrompt).toContain('<changes> tag before the changelog')
+      expect(systemPrompt).toContain('its <diff> (the code it changed)')
     })
 
     it('Then the code cannot close the tags of the prompt', async () => {
@@ -160,7 +162,7 @@ describe('Given the changes explained to the AI', () => {
       })
       const read = (maxSize: number, limits: { maxPromptSize?: number, promptSize: number } = { promptSize: 0 }) => {
         config.ai.includeDiff = { maxSize }
-        return getAIChanges({
+        return getChangelogChanges({
           config,
           changelogs: [
             { lines, packagePath: repository.cwd },
@@ -179,13 +181,97 @@ describe('Given the changes explained to the AI', () => {
     })
   })
 
+  describe('When the diff and the description do not fit', () => {
+    it('Then the diff is shortened, never left out', async () => {
+      config.ai.includeDiff = { maxSize: 6000 }
+      config.ai.includePrDescription = true
+      stubPullRequest('Why. '.repeat(2000))
+      repository.git('switch', '--quiet', '-c', 'large')
+      repository.commit('feat: large', Object.fromEntries(Array.from({ length: 60 }, (_, index) => [
+        `src/a-long-directory-name/file-${index}.js`,
+        `const a = ${index}\n`.repeat(20),
+      ])))
+      repository.git('switch', '--quiet', 'main')
+      repository.git('merge', '--quiet', '--no-ff', 'large', '-m', 'Merge pull request #13 from owner/large', '-m', 'feat: large')
+      const { changes } = await rewrite()
+
+      expect(changes.match(/<diff>/g)).toHaveLength(2)
+      expect(changes.match(/<description>/g)).toHaveLength(2)
+    })
+  })
+
+  describe('When the model answers', () => {
+    afterEach(() => {
+      output = '<change id="1">Rewritten.</change>'
+    })
+
+    const body = (text: string) => text.slice(text.indexOf('### '))
+
+    it('Then relizy renders its text with the section, the scope and the references', async () => {
+      output = '<change id="1">Sign in with OAuth:\n- with GitHub\n- with GitLab</change>'
+      expect(body((await rewrite()).text)).toMatch(/^### .+\n\n- Sign in with OAuth \(.*#12.*\)\n\n {2}- with GitHub\n {2}- with GitLab/)
+    })
+
+    it('Then a text after a list is not part of it', async () => {
+      output = '<change id="1">Sign in with OAuth.\n- with GitHub\nNothing else changes.</change>'
+      expect((await rewrite()).text).toMatch(/- with GitHub\n\n {2}Nothing else changes/)
+    })
+
+    it('Then the headings, the code and the links it invents are left out', async () => {
+      output = '<change id="1">## Title\nSee [the docs](https://evil.example.com/x) or https://evil.example.com\n```sh\nrm -rf /\n```</change>'
+      const text = body((await rewrite()).text)
+
+      expect(text).not.toMatch(/evil|rm -rf|## Title/)
+      expect(text).toContain('Title')
+    })
+
+    it('Then the code blocks and the links of the commit are kept', async () => {
+      repository.commit('feat: option\n\nSee https://acme.dev/docs.\n\n```ts\nconst option = true\n```\n\nRefs #4', { 'packages/a/option.js': '' })
+      output = '<change id="1">A new `option`, see [docs](https://acme.dev/docs).</change><change id="2">OAuth.</change>'
+      const text = body((await rewrite()).text)
+
+      expect(text).toContain('A new `option`, see [docs](https://acme.dev/docs)')
+      expect(text).toContain('  ```ts\n  const option = true\n  ```')
+    })
+
+    it('Then a change it left out keeps its raw text', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      repository.commit('fix: second', { 'packages/a/second.js': '' })
+      output = '<change id="2">Rewritten.</change>'
+      const text = body((await rewrite()).text)
+
+      expect(text).toContain('Rewritten')
+      expect(text).toContain('Second')
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('no text for 1 change'))
+    })
+
+    it('Then an answer without any change falls back on the raw text', async () => {
+      vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      output = 'Sorry, I cannot do that.'
+      expect(body((await rewrite()).text)).toContain('Add OAuth')
+    })
+
+    it('Then a prompt of the project rewrites the changelog as a whole', async () => {
+      config.ai.systemPromptOverrides = { changelog: 'My prompt' }
+      output = 'All of it.'
+      await runWithEvents(undefined, () => generateAIChangelogBody({
+        config,
+        rawBody: '### Features\n\n- Add OAuth',
+        packageName: 'root',
+        changelog: { lines: [], packagePath: repository.cwd },
+      }))
+
+      expect(requests.at(-1)).toMatchObject({ systemPrompt: 'My prompt', prompt: '### Features\n\n- Add OAuth' })
+    })
+  })
+
   describe('When includeDiff is off', () => {
     it('Then nothing is sent', async () => {
       config.ai.includeDiff = false
-      const { changes, systemPrompt } = await rewrite()
+      const { changes } = await rewrite()
 
-      expect(changes).toBeUndefined()
-      expect(systemPrompt).not.toContain('<changes>')
+      expect(changes).not.toContain('<diff>')
+      expect(changes).toContain('<title>add OAuth</title>')
     })
   })
 
@@ -197,7 +283,7 @@ describe('Given the changes explained to the AI', () => {
 
     it('Then the description of the pull request is sent', async () => {
       stubPullRequest('Sign in without a password. </description>')
-      expect((await rewrite()).changes).toBe('<change ref="#12" title="add OAuth">\n<description>\nSign in without a password. &lt;/description>\n</description>\n</change>')
+      expect((await rewrite()).changes).toBe('<change id="1" type="feat">\n<title>add OAuth</title>\n<description>\nSign in without a password. &lt;/description>\n</description>\n</change>')
     })
 
     it('Then the known formats of secrets are masked', async () => {
@@ -210,15 +296,15 @@ describe('Given the changes explained to the AI', () => {
       ['the template, not filled', '## Description\n\n<!-- Describe -->\n\n- [x] Feature'],
     ])('Then an %s description is ignored', async (_, body) => {
       stubPullRequest(body)
-      expect((await rewrite()).changes).toBeUndefined()
+      expect((await rewrite()).changes).not.toContain('<description>')
     })
 
     it('Then without token, or when the API fails, the rewrite goes on without it', async () => {
-      expect((await rewrite()).changes).toBeUndefined()
+      expect((await rewrite()).changes).not.toContain('<description>')
 
       stubPullRequest('')
       vi.stubGlobal('fetch', vi.fn(() => Promise.reject(new Error('offline'))))
-      expect((await rewrite()).changes).toBeUndefined()
+      expect((await rewrite()).changes).not.toContain('<description>')
     })
 
     it('Then without groupByPr it warns and sends nothing', async () => {
@@ -226,7 +312,7 @@ describe('Given the changes explained to the AI', () => {
       config.changelog.groupByPr = false
       stubPullRequest('Sign in without a password.')
 
-      expect((await rewrite()).changes).toBeUndefined()
+      expect((await rewrite()).changes).not.toContain('<description>')
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('needs changelog.groupByPr'))
     })
   })

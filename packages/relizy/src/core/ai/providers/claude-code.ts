@@ -3,7 +3,7 @@ import type { AIUsage } from '../../progress'
 import type { AIGenerateRequest, AIGenerateResult, AIProvider } from '../provider'
 import { spawnSync } from 'node:child_process'
 import { logger } from '@maz-ui/node'
-import { wrapChangelogPrompt } from '../prompts'
+import { buildUserPrompt } from '../prompts'
 
 function toTokenCount(value: unknown): number {
   return typeof value === 'number'
@@ -94,7 +94,7 @@ export const claudeCodeProvider: AIProvider = {
     const result = await claudeRun(
       {
         systemPrompt: request.systemPrompt,
-        prompt: wrapChangelogPrompt(request.prompt, request.context, request.changes),
+        prompt: buildUserPrompt(request),
         maxTurns: 1,
         effort: 'low',
         disableSlashCommands: true,

@@ -134,7 +134,7 @@ export default defineConfig({
 
 - **Type:** `string | { global?: string, changelog?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
 
-Directives appended to the built-in prompts. A string applies to every target. With an object, `global` applies to every target, then `changelog`, `providerRelease`, `twitter`, `slack` or `teams` to its target:
+Directives appended to the built-in prompts. In the changelogs and the release notes, each change is rewritten on its own: they apply to the text of a change (the tone, the length, what to mention), not to the sections. A string applies to every target. With an object, `global` applies to every target, then `changelog`, `providerRelease`, `twitter`, `slack` or `teams` to its target:
 
 ```ts
 export default defineConfig({
@@ -159,7 +159,7 @@ Placeholders:
 - <code v-pre>{{language}}</code>: [`language`](#language);
 - <code v-pre>{{maxLength}}</code>: the length budget of the post. On Twitter, what the template leaves within `social.twitter.postMaxLength`. On Slack, `social.slack.postMaxLength`, else 2500 in `summary` format; in `full` format without `postMaxLength`, there is no budget and the placeholder is left as is.
 
-The model receives the changelog in a `<changelog>` tag, after a `<release-context>` tag (project, version, previous version and kind of release, when known) and, with [`includeDiff`](#includediff) or [`includePrDescription`](#includeprdescription), a `<changes>` tag whose instructions are always appended. When a post announces several versions, each changelog is sent in a `<release id="..." title="...">` element, and the instructions to answer one `<release id="...">` element per version are always appended, overridden prompt or not.
+With a prompt of yours, the changelog is rewritten as a whole: the model receives it in a `<changelog>` tag, after a `<release-context>` tag (project, version, previous version and kind of release, when known) and, with [`includeDiff`](#includediff) or [`includePrDescription`](#includeprdescription), a `<changes>` tag whose instructions are always appended. When a post announces several versions, each changelog is sent in a `<release id="..." title="...">` element, and the instructions to answer one `<release id="...">` element per version are always appended, overridden prompt or not.
 
 ```ts
 export default defineConfig({

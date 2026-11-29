@@ -69,8 +69,8 @@ describe('Given changelog.groupByPr', () => {
     expect(await generate()).toMatch(/^### .+\n\n- \*\*auth:\*\* Add OAuth \(#12\)$/)
     expect(await generate('a')).toContain('Add OAuth (#12)')
     expect(await generate('a')).not.toContain('Wip')
-    // Only a fix changed it
-    expect(await generate('b')).toMatch(/^### .*Fix.*\n\n- \*\*auth:\*\* Add OAuth \(#12\)$/)
+    // Only a fix changed it, without the scope of the title
+    expect(await generate('b')).toMatch(/^### .*Fix.*\n\n- Add OAuth \(#12\)$/)
   })
 
   it('When it is off, Then every commit is listed', async () => {

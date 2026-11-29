@@ -305,7 +305,7 @@ describe('Given the output of changelog in CI', () => {
 
     const lines = output.lines()
     // The root changelog, as the ones of the packages
-    expect(lines).toContain('▸ Preview: Root changelog of test')
+    expect(lines).toContain('▸ Preview: Root changelog')
     expect(lines).toContain('  v0.9.0...v1.0.0')
     expect(lines).toContain('  ## v1.0.0')
     expect(lines.at(-1)).toMatch(/^ DRY RUN {2}Previewed 1 changelog, nothing was written {2}\d+ms$/)

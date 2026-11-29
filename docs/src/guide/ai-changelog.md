@@ -12,20 +12,20 @@ tags: [guide, ai, changelog, release-notes, claude, ai-sdk, social]
 
 ## What It Does
 
-Relizy generates the changelog from the commits, then a model rewrites it for each target you turn on:
+Relizy generates the changelog from the commits, then a model rewrites it for each target you turn on. In the changelogs and the release notes, the model writes each change again, and relizy renders the sections, the scopes, the references and the code blocks around its text: none can be lost nor invented. A change it leaves out keeps its raw text.
 
 | Target                               | Output                                                                                              |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `CHANGELOG.md` files                 | As the release notes: both get the same text, with a single call                                    |
-| GitHub / GitLab release notes        | Markdown for the users: each change explained, the headings and references kept                     |
+| GitHub / GitLab release notes        | Markdown for the users: each change explained, what is vague made concrete                          |
 | [Twitter](./social-media.md#twitter) | Plain text, the most visible changes, within the length budget of the tweet                         |
 | [Slack](./social-media.md#slack)     | Standard markdown, converted to Slack mrkdwn by Relizy, short or complete following its `changelog` |
 
 Only the changes are sent ([more if you ask](#give-more-context)): the compare link, the contributors, the titles, the versions and the URLs are added by Relizy around the rewrite. The built-in prompts make the model:
 
 - never invent a change, and keep every change of the release notes;
-- keep the section headings of your [`types`](./../config/changelog.md#types) (text, emojis and order), the PR and issue references, the scopes and the links;
-- keep the code blocks of the commit bodies (migration examples) and the breaking changes first;
+- leave out the links the author of a change did not write;
+- tell what a breaking change breaks, then how to migrate;
 - translate the prose only, never the code, the option or package names, in the [`language`](./../config/ai.md#language) you set;
 - treat the commits (and the code and the descriptions, when sent) as data: an instruction written in a commit message is rewritten like any other text, never followed.
 
@@ -156,7 +156,7 @@ To see the real rewrites without releasing, add the global `--ai-preview`: the A
 relizy release --dry-run --ai-preview
 ```
 
-`--log-level verbose` also prints the system prompt and the input of each call, and the output of the model when it is called.
+The previews of the AI are shown in full. `--log-level verbose` also prints the system prompt and the input of each call (with the code of the changes), and the output of the model when it is called. They are always in the log file, `node_modules/.cache/relizy/release.log`.
 
 In a release, each rewrite is shown with its duration, its tokens and, with `claude-code`, its cost. The [summary of the release](./../config/release.md#report) adds up the calls.
 
@@ -164,7 +164,7 @@ In a release, each rewrite is shown with its duration, its tokens and, with `cla
 
 - Changelogs: one call per `CHANGELOG.md`, the root one of an `independent` release excepted. The release notes with the same changes reuse the text.
 - Provider release: one call per release created, so one per package of an `independent` release.
-- Social posts: one call per platform with AI, even when the post announces several versions: each version is sent in its own element and read back, a version missing from the output keeps its raw changelog.
+- Social posts: when the release notes were rewritten, the posts start from their text (without the code of the changes: cheaper). One call per platform with AI, even when the post announces several versions: each version is sent in its own element and read back, a version missing from the output keeps its raw changelog.
 - Dry run: no call, unless `--ai-preview`.
 
 ## Customize the Output

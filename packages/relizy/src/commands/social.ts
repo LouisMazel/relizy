@@ -884,6 +884,13 @@ function getTweetSections({ overview, versions, highlights, hasGroups }: {
       }
     }
 
+    const [only, ...others] = groupVersions
+    const label = only && getVersionTitle(only.line, hasGroups)
+    // A group of a single package named after it: its name is not written twice
+    if (only && label && others.length === 0 && hasGroups && label.startsWith(`${group.title} `)) {
+      return { title: label, highlights: highlights.get(only) ?? [] }
+    }
+
     return {
       title: hasGroups ? group.title : undefined,
       packages: groupVersions.map(version => ({
@@ -1011,6 +1018,7 @@ async function getTweetChangelog({ config, versions, overview, variables, hasGro
           ? [
               {
                 id: String(index + 1),
+                version: version.line.version,
                 title: getVersionTitle(version.line, hasGroups),
                 body: version.rich,
                 changelog: version.changelog,
@@ -1094,6 +1102,7 @@ async function getSlackChangelog({ config, versions, overview, announcements, ha
           ? [
               {
                 id: String(index + 1),
+                version: version.line.version,
                 title: getVersionTitle(version.line, hasGroups),
                 body: version.rich,
                 changelog: version.changelog,
@@ -1171,6 +1180,7 @@ async function getTeamsChangelogs({ config, versions, hasGroups, dryRun }: {
       ? [
           {
             id: String(index + 1),
+            version: version.line.version,
             title: getVersionTitle(version.line, hasGroups),
             body: version.rich,
             changelog: version.changelog,

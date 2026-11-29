@@ -2,7 +2,7 @@ import type { LanguageModel } from 'ai'
 import type { ResolvedRelizyConfig } from '../../config'
 import type { AIGenerateRequest, AIGenerateResult, AIProvider } from '../provider'
 import { logger } from '@maz-ui/node'
-import { wrapChangelogPrompt } from '../prompts'
+import { buildUserPrompt } from '../prompts'
 
 function getModel(config: ResolvedRelizyConfig): LanguageModel {
   const model = config.ai?.providers?.['ai-sdk']?.model
@@ -40,7 +40,7 @@ export const aiSdkProvider: AIProvider = {
     const result = await generateText({
       model,
       instructions: request.systemPrompt,
-      prompt: wrapChangelogPrompt(request.prompt, request.context, request.changes),
+      prompt: buildUserPrompt(request),
       ...(reasoning && { reasoning }),
     })
 

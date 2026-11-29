@@ -1,3 +1,4 @@
+import type { GitCommit } from '@relizy/core'
 import type { AIPromptTarget } from '../../types'
 import type { ResolvedRelizyConfig } from '../config'
 import type { AIChangelogLines, AIChanges } from './changes'
@@ -9,11 +10,12 @@ import { upperFirst } from '@maz-ui/utils/helpers/upperFirst'
 import { formatDuration, isPrerelease, plural } from '@relizy/core'
 import { getEventContext, getRunState } from '../events'
 import { hasVersionGroups } from '../groups'
-import { describeAIUsage, isAIPreviewEnabled, recordAIRewrite, reportProgress, reportStepNote } from '../progress'
+import { describeAIUsage, isAIPreviewEnabled, recordAIRewrite, reportDetail, reportProgress, reportStepNote } from '../progress'
 import { getSocialChangelog } from '../social'
 import { isPrereleaseOnlyRelease } from '../version'
-import { describeAIChanges, getAIChanges } from './changes'
-import { BASE_PROMPT, CHANGES_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TEAMS_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT } from './prompts'
+import { describeAIChanges, getChangelogChanges, isListed } from './changes'
+import { buildEntriesPrompt, renderEntries } from './entries'
+import { BASE_PROMPT, CHANGES_PROMPT, ENTRIES_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TEAMS_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT } from './prompts'
 import { getAIProvider } from './registry'
 
 export type { AIChangelogLines } from './changes'
@@ -61,6 +63,7 @@ function assemblePrompt(
   config: ResolvedRelizyConfig,
   target: AIPromptTarget,
   maxLength?: number,
+  builtIn?: string[],
 ): string {
   const vars = {
     language: config.ai.language,
@@ -72,7 +75,7 @@ function assemblePrompt(
     return substitutePlaceholders(override, vars)
   }
 
-  const parts = [BASE_PROMPT, PLATFORM_PROMPTS[target]]
+  const parts = builtIn ?? [BASE_PROMPT, PLATFORM_PROMPTS[target]]
   if (target === 'slack') {
     parts.push(SLACK_FORMAT_PROMPTS[getSocialChangelog(config.social?.slack?.changelog, 'summary') === 'full'
       ? 'full'
@@ -219,7 +222,7 @@ async function rewrite({ subject, config, changes, request }: {
   logger.info(`✨ Rewriting ${subject} with AI (${provider.name})`)
   reportProgress(`Rewriting ${subject} with AI (${provider.name})`, { ai: true })
 
-  const { text, usage = {} } = await provider.generate(config, changes
+  const { text, usage = {} } = await provider.generate(config, changes && !request.isComplete
     ? { ...request, systemPrompt: `${request.systemPrompt}\n\n${CHANGES_PROMPT}`, changes: changes.text }
     : request)
 
@@ -253,19 +256,29 @@ function getRewrittenBodies(): Map<string, string> {
   return getRunState(RELEASE_BODIES, () => new Map())
 }
 
-/** What explains the changelogs of a call to the model, shown with `--log-level verbose` */
+/** The rewrite of a text in this run: shared by the steps of a command, never between two of them */
+function getSharedRewrite(parts: (string | undefined)[], context?: AIReleaseContext): { get: () => string | undefined, set: (text: string) => void } | undefined {
+  if (!context?.version || !getEventContext()) {
+    return undefined
+  }
+  const key = JSON.stringify(parts)
+
+  return {
+    get: () => getRewrittenBodies().get(key),
+    set: (text) => {
+      getRewrittenBodies().set(key, text)
+    },
+  }
+}
+
+/** What explains the changelogs of a call to the model */
 async function readAIChanges({ config, changelogs, prompt }: { config: ResolvedRelizyConfig, changelogs: AIChangelogLines[], prompt: string }): Promise<AIChanges | undefined> {
-  const changes = await getAIChanges({
+  return await getChangelogChanges({
     config,
     changelogs,
     maxPromptSize: getAIProvider(config).maxPromptSize,
     promptSize: Buffer.byteLength(prompt),
   })
-  if (changes) {
-    logger.verbose('AI input changes:', changes.text)
-  }
-
-  return changes
 }
 
 interface AIReleaseBodyOptions {
@@ -277,6 +290,42 @@ interface AIReleaseBodyOptions {
   changelog?: AIChangelogLines
   context?: AIReleaseContext
   dryRun?: boolean
+}
+
+/** What the model gets: the changes one by one, or the changelog as a whole */
+async function prepareRelease({ config, rawBody, changelog, context, systemPrompt, isByEntry }: {
+  config: ResolvedRelizyConfig
+  rawBody: string
+  changelog?: AIChangelogLines
+  context?: AIReleaseContext
+  systemPrompt: string
+  isByEntry: boolean
+}): Promise<{ entries?: { lines: GitCommit[] }, changes?: AIChanges, request: AIGenerateRequest }> {
+  if (isByEntry && changelog) {
+    const { prompt, lines, changes } = await buildEntriesPrompt({
+      config,
+      changelog,
+      context,
+      maxPromptSize: getAIProvider(config).maxPromptSize,
+    })
+
+    return {
+      entries: { lines },
+      changes,
+      request: { systemPrompt, prompt, isComplete: true },
+    }
+  }
+
+  return {
+    changes: await readAIChanges({
+      config,
+      changelogs: changelog
+        ? [changelog]
+        : [],
+      prompt: rawBody,
+    }),
+    request: { systemPrompt, prompt: rawBody, context },
+  }
 }
 
 /**
@@ -293,24 +342,20 @@ async function generateAIReleaseBody({ config, target, rawBody, changelog, subje
   }
 
   const provider = getAIProvider(config)
-  const systemPrompt = assemblePrompt(config, target)
+  // A prompt of the project rewrites the changelog as a whole, as documented
+  const isByEntry = !config.ai?.systemPromptOverrides?.[target] && Boolean(changelog?.lines.some(line => isListed(line, config)))
+  const systemPrompt = assemblePrompt(config, target, undefined, isByEntry
+    ? [ENTRIES_PROMPT]
+    : undefined)
 
-  logger.verbose('AI system prompt:', systemPrompt)
-  logger.verbose('AI input body:', rawBody)
-
-  // Shared by the steps of a command, never between two of them
-  const key = context?.version && getEventContext()
-    ? JSON.stringify([
-        provider.name,
-        systemPrompt,
-        context.project,
-        context.version,
-        rawBody,
-      ])
-    : undefined
-  const rewritten = key === undefined
-    ? undefined
-    : getRewrittenBodies().get(key)
+  const shared = getSharedRewrite([
+    provider.name,
+    systemPrompt,
+    context?.project,
+    context?.version,
+    rawBody,
+  ], context)
+  const rewritten = shared?.get()
 
   if (rewritten !== undefined) {
     logger.info(`✨ The AI rewrite of the same changes is reused for ${subject}`)
@@ -318,24 +363,28 @@ async function generateAIReleaseBody({ config, target, rawBody, changelog, subje
     return rewritten
   }
 
-  const share = (text: string): string => {
-    if (key !== undefined) {
-      getRewrittenBodies().set(key, text)
-    }
-    return text
-  }
-
-  const changes = await readAIChanges({
+  const { entries, changes, request } = await prepareRelease({
     config,
-    changelogs: changelog
-      ? [changelog]
-      : [],
-    prompt: rawBody,
+    rawBody,
+    changelog,
+    context,
+    systemPrompt,
+    isByEntry,
+  })
+
+  reportAIInput({
+    subject,
+    systemPrompt,
+    prompt: request.prompt,
+    changes: entries
+      ? undefined
+      : changes,
   })
 
   if (dryRun && !isAIPreviewEnabled()) {
     simulateRewrite({ subject, provider: provider.name, changes })
-    return share(rawBody)
+    shared?.set(rawBody)
+    return rawBody
   }
 
   try {
@@ -343,14 +392,71 @@ async function generateAIReleaseBody({ config, target, rawBody, changelog, subje
       subject,
       config,
       changes,
-      request: { systemPrompt, prompt: rawBody, context },
+      request,
     })
-    logger.verbose('AI output body:', output)
-    return share(output)
+    reportDetail(`AI output of ${subject}`, output)
+
+    const body = entries
+      ? renderAIEntries({
+          output,
+          lines: entries.lines,
+          config,
+          subject,
+        })
+      : output
+    shareWithSocial({ context, rawBody, body })
+
+    shared?.set(body)
+    return body
   }
   catch (error) {
     return handleFallback(config, rawBody, error)
   }
+}
+
+/** The changelog rewritten, the changes the model left out with their raw text */
+function renderAIEntries({ output, lines, config, subject }: { output: string, lines: GitCommit[], config: ResolvedRelizyConfig, subject: string }): string {
+  const { body, missing } = renderEntries({ output, lines, config })
+
+  if (missing === lines.length) {
+    throw new Error('the model wrote none of the changes')
+  }
+  if (missing > 0) {
+    logger.warn(`The AI wrote no text for ${plural(missing, 'change')} of ${subject}: the raw text is used`)
+  }
+
+  return body
+}
+
+/** What the model receives, with `--log-level verbose` and in the log file */
+function reportAIInput({ subject, systemPrompt, prompt, changes }: { subject: string, systemPrompt: string, prompt: string, changes?: AIChanges }): void {
+  reportDetail(`AI system prompt of ${subject}`, systemPrompt)
+  if (changes) {
+    reportDetail(`AI input of ${subject}, what explains the changes`, changes.text)
+  }
+  reportDetail(`AI input of ${subject}`, prompt)
+}
+
+const SOCIAL_BODIES = Symbol('AI bodies of the social posts')
+
+function getSocialKey(version: string, rawBody: string): string {
+  return JSON.stringify([
+    version,
+    rawBody.trim(),
+  ])
+}
+
+/** The posts start from the text of the release: clearer and shorter than the code of the changes */
+function shareWithSocial({ context, rawBody, body }: { context?: AIReleaseContext, rawBody: string, body: string }): void {
+  if (context?.version && getEventContext()) {
+    getRunState(SOCIAL_BODIES, () => new Map<string, string>()).set(getSocialKey(context.version, rawBody), body)
+  }
+}
+
+function getSharedBody(version: string | undefined, rawBody: string): string | undefined {
+  return version && getEventContext()
+    ? getRunState(SOCIAL_BODIES, () => new Map<string, string>()).get(getSocialKey(version, rawBody))
+    : undefined
 }
 
 export function generateAIProviderReleaseBody({ label, ...options }: AIReleaseBodyOptions & {
@@ -368,13 +474,17 @@ export function generateAIProviderReleaseBody({ label, ...options }: AIReleaseBo
   })
 }
 
-export function generateAIChangelogBody({ packageName, ...options }: AIReleaseBodyOptions & {
+export function generateAIChangelogBody({ packageName, isRoot = false, ...options }: AIReleaseBodyOptions & {
   packageName: string
+  /** The changelog of the root of a monorepo */
+  isRoot?: boolean
 }): Promise<string> {
   return generateAIReleaseBody({
     ...options,
     target: 'changelog',
-    subject: `the changelog of ${packageName}`,
+    subject: isRoot
+      ? 'the root changelog'
+      : `the changelog of ${packageName}`,
   })
 }
 
@@ -402,16 +512,21 @@ export async function generateAISocialChangelog({ config, rawBody, changelog, fa
   const subject = `the ${PLATFORM_NAMES[platform]} post`
 
   const systemPrompt = assemblePrompt(config, platform, maxLength)
-
-  logger.verbose(`AI system prompt (${platform}):`, systemPrompt)
-  logger.verbose(`AI input body (${platform}):`, rawBody)
-
+  const sharedBody = getSharedBody(context?.version, rawBody)
+  const prompt = sharedBody ?? rawBody
   const changes = await readAIChanges({
     config,
-    changelogs: changelog
+    changelogs: changelog && !sharedBody
       ? [changelog]
       : [],
-    prompt: rawBody,
+    prompt,
+  })
+
+  reportAIInput({
+    subject,
+    systemPrompt,
+    prompt,
+    changes,
   })
 
   if (dryRun && !isAIPreviewEnabled()) {
@@ -424,9 +539,9 @@ export async function generateAISocialChangelog({ config, rawBody, changelog, fa
       subject,
       config,
       changes,
-      request: { systemPrompt, prompt: rawBody, context },
+      request: { systemPrompt, prompt, context },
     })
-    logger.verbose(`AI output body (${platform}):`, output)
+    reportDetail(`AI output of ${subject}`, output)
     return output
   }
   catch (error) {
@@ -439,6 +554,7 @@ export async function generateAISocialChangelog({ config, rawBody, changelog, fa
  */
 export interface AISocialRelease {
   id: string
+  version?: string
   /**
    * `<name> <version>`
    */
@@ -476,7 +592,13 @@ export async function generateAISocialReleases({ config, releases, platform, max
   platform: AISocialPlatform
   maxLength?: number
 }): Promise<Map<string, string>> {
-  const input = releases.filter(release => release.body.trim())
+  const input = releases.filter(release => release.body.trim()).map((release) => {
+    const sharedBody = getSharedBody(release.version, release.body)
+
+    return sharedBody
+      ? { ...release, body: sharedBody, changelog: undefined }
+      : release
+  })
 
   if (input.length === 0) {
     logger.debug(`AI skipped for ${platform}: empty changelogs`)
@@ -499,13 +621,17 @@ export async function generateAISocialReleases({ config, releases, platform, max
     })
     .join('\n\n')
 
-  logger.verbose(`AI system prompt (${platform}):`, systemPrompt)
-  logger.verbose(`AI input body (${platform}):`, prompt)
-
   const changes = await readAIChanges({
     config,
     changelogs: input.flatMap(release => release.changelog ?? []),
     prompt,
+  })
+
+  reportAIInput({
+    subject,
+    systemPrompt,
+    prompt,
+    changes,
   })
 
   if (dryRun && !isAIPreviewEnabled()) {
@@ -528,7 +654,7 @@ export async function generateAISocialReleases({ config, releases, platform, max
     ]))
     const missing = input.filter(release => !rewritten.get(release.id))
 
-    logger.verbose(`AI output body (${platform}):`, output)
+    reportDetail(`AI output of ${subject}`, output)
 
     if (missing.length > 0) {
       logger.warn(`AI output has no changelog for ${missing.map(release => release.title).join(', ')}: their raw changelog is used`)

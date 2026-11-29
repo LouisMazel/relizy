@@ -1769,6 +1769,7 @@ describe('Given social command with version groups', () => {
       releases: [
         {
           id: '1',
+          version: '7.0.0',
           title: 'Maz UI 7.0.0',
           body: '### 🚀 Features\n\n- **menu:** Add a menu',
           changelog: expect.objectContaining({
@@ -1778,6 +1779,7 @@ describe('Given social command with version groups', () => {
         },
         {
           id: '2',
+          version: '1.3.0',
           title: '@scope/nav 1.3.0',
           body: '### 🚀 Features\n\n- **menu:** Add a menu',
           changelog: expect.objectContaining({
@@ -1848,6 +1850,7 @@ describe('Given social command with version groups', () => {
       releases: [
         {
           id: '1',
+          version: '7.0.0',
           title: 'Maz UI 7.0.0',
           body: '### 🚀 Features\n\n- **menu:** Add a menu',
           changelog: expect.objectContaining({ packagePath: '/root' }),

@@ -14,8 +14,9 @@ import { runCommand } from './run-command'
 /**
  * The AI rewrite of the changes of a changelog (`ai.changelog`), undefined when the AI does not write it
  */
-function getAIRewrite({ config, packageName, packagePath, project, version, previousVersion, dryRun }: {
+function getAIRewrite({ config, isRoot = false, packageName, packagePath, project, version, previousVersion, dryRun }: {
   config: ResolvedRelizyConfig
+  isRoot?: boolean
   packageName: string
   packagePath: string
   project: string
@@ -37,6 +38,7 @@ function getAIRewrite({ config, packageName, packagePath, project, version, prev
     rawBody,
     changelog: { lines, packagePath },
     packageName,
+    isRoot,
     context: { project, version, previousVersion },
     dryRun,
   })
@@ -116,7 +118,7 @@ async function generateIndependentRootChangelog({
   })
 
   if (dryRun) {
-    showPreview({ title: `Root changelog of ${rootPackageRead.name}`, content: aggregatedChangelog })
+    showPreview({ title: 'Root changelog', content: aggregatedChangelog })
   }
   else {
     logger.debug('Aggregated root changelog written')
@@ -181,6 +183,7 @@ async function generateSimpleRootChangelog({
     newVersion,
     transformBody: getAIRewrite({
       config,
+      isRoot: true,
       packageName: rootPackage.name,
       packagePath: rootPackage.path,
       project: config.projectName || rootPackage.name,
@@ -199,7 +202,7 @@ async function generateSimpleRootChangelog({
 
   if (dryRun) {
     showPreview({
-      title: `Root changelog of ${rootPackage.name}`,
+      title: 'Root changelog',
       meta: [`${fromTag}...${to}`],
       content: rootChangelog,
     })

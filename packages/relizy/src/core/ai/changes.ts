@@ -35,13 +35,15 @@ const MAX_CHANGE_SIZE = 20_000
 const MIN_CHANGE_SIZE = 500
 const MAX_DESCRIPTION_SIZE = 4000
 const MAX_LISTED_FILES = 50
+/** Of the files whose diff is too large, and of the messages of the commits */
+const MAX_AROUND_SIZE = 2000
 
 /** The text of contributors cannot close or open the tags of the prompt */
-function escapeTags(text: string): string {
-  return text.replaceAll(/<(?=\/?(?:changes?|commits|diff|files|description|changelog|release|release-context)\b)/gi, '&lt;')
+export function escapeTags(text: string): string {
+  return text.replaceAll(/<(?=\/?(?:changes?|title|body|commits|diff|files|description|changelog|release|release-context)\b)/gi, '&lt;')
 }
 
-function escapeAttribute(value: string): string {
+export function escapeAttribute(value: string): string {
   return value.replaceAll('&', '&amp;').replaceAll('"', '&quot;').replaceAll('<', '&lt;')
 }
 
@@ -56,12 +58,19 @@ function cut(text: string, maxSize: number): string {
     : `${Buffer.from(text).subarray(0, maxSize).toString('utf8').replace(/�$/, '')}\n[cut]`
 }
 
+/** The element of a line keeps its size */
+function cutTitle(title: string): string {
+  return title.length > 120
+    ? `${title.slice(0, 120)}…`
+    : title
+}
+
 function isPullRequestCommit(line: GitCommit): line is PullRequestCommit {
   return 'pullRequest' in line
 }
 
 /** The line is in the changelog: its type has a section */
-function isListed(line: GitCommit, config: ResolvedRelizyConfig): boolean {
+export function isListed(line: GitCommit, config: ResolvedRelizyConfig): boolean {
   return typeof config.types[line.type] === 'object'
 }
 
@@ -74,8 +83,17 @@ function getReference(line: GitCommit): string {
     : line.shortHash
 }
 
-function formatFiles(files: string[]): string {
-  const listed = files.slice(0, MAX_LISTED_FILES)
+/** The first files, within a size */
+function formatFiles(files: string[], maxSize: number): string {
+  const listed: string[] = []
+  let size = 0
+  for (const file of files.slice(0, MAX_LISTED_FILES)) {
+    size += getSize(file) + 1
+    if (size > maxSize) {
+      break
+    }
+    listed.push(file)
+  }
 
   return [
     ...listed,
@@ -115,10 +133,13 @@ function formatCode({ line, config, packagePath, maxSize }: { line: GitCommit, c
     ? redactSecretsInText(line.commits.map(({ message }) => `- ${message}`).join('\n'))
     : ''
 
+  // The diff has most of the size
+  const around = Math.min(MAX_AROUND_SIZE, maxSize / 8)
+
   return [
     code.diff && `<diff>\n${escapeTags(code.diff)}\n</diff>`,
-    code.omitted.length > 0 && `<files note="changed too, their diff is too large">\n${escapeTags(formatFiles(code.omitted))}\n</files>`,
-    messages && `<commits>\n${escapeTags(cut(messages, MAX_CHANGE_SIZE / 10))}\n</commits>`,
+    code.omitted.length > 0 && `<files note="changed too, their diff is too large">\n${escapeTags(formatFiles(code.omitted, around))}\n</files>`,
+    messages && `<commits>\n${escapeTags(cut(messages, around))}\n</commits>`,
   ].filter(Boolean).join('\n')
 }
 
@@ -135,7 +156,7 @@ function warnWithoutGroupByPr(config: ResolvedRelizyConfig): void {
   }
 }
 
-async function formatDescription(line: GitCommit, config: ResolvedRelizyConfig): Promise<string> {
+async function formatDescription(line: GitCommit, config: ResolvedRelizyConfig, maxSize: number): Promise<string> {
   if (!config.ai.includePrDescription || !isPullRequestCommit(line)) {
     return ''
   }
@@ -143,80 +164,123 @@ async function formatDescription(line: GitCommit, config: ResolvedRelizyConfig):
   const description = redactSecretsInText(await getPullRequestDescription(config, line.pullRequest) ?? '')
 
   return description
-    ? `<description>\n${escapeTags(cut(description, MAX_DESCRIPTION_SIZE))}\n</description>`
+    ? `<description>\n${escapeTags(cut(description, Math.min(MAX_DESCRIPTION_SIZE, maxSize)))}\n</description>`
     : ''
 }
 
+/** What explains a line, within a size: its description first, then the code that fits */
+async function explainLine({ line, config, packagePath, maxSize }: { line: GitCommit, config: ResolvedRelizyConfig, packagePath: string, maxSize: number }): Promise<string> {
+  // Half of the size at most: the code tells more
+  const description = await formatDescription(line, config, config.ai.includeDiff
+    ? maxSize / 2
+    : maxSize)
+  const size = maxSize - getSize(description) - 1
+  let codeSize = size
+  let code = ''
+
+  // What is around the diff (the files, the messages, the escaped tags) can exceed the size: a shorter diff then
+  while (config.ai.includeDiff && codeSize >= MIN_CHANGE_SIZE) {
+    code = formatCode({
+      line,
+      config,
+      packagePath,
+      maxSize: codeSize,
+    })
+    if (getSize(code) <= size) {
+      break
+    }
+    codeSize -= Math.max(getSize(code) - size, MIN_CHANGE_SIZE)
+    code = ''
+  }
+
+  return [description, code].filter(Boolean).join('\n')
+}
+
+interface AIExplainedLine {
+  line: GitCommit
+  /** Empty when nothing explains it, or nothing fits */
+  text: string
+}
+
+/** What is around the text of a line: its element */
+const ELEMENT_SIZE = 250
+
 /**
  * The code and the descriptions of the lines of changelogs, within the size of a
- * call (`ai.includeDiff.maxSize`, and what the provider accepts): each change gets
- * an equal share of what is left. Undefined when both are off, or nothing is found.
+ * call (`ai.includeDiff.maxSize`, and what the provider accepts): each line gets
+ * an equal share of what is left. Every line is returned, in their order.
  */
-export async function getAIChanges({ config, changelogs, maxPromptSize, promptSize }: {
+export async function explainLines({ config, changelogs, maxPromptSize, promptSize }: {
   config: ResolvedRelizyConfig
   changelogs: AIChangelogLines[]
   /** The largest prompt of the provider, in bytes */
   maxPromptSize?: number
-  /** The size of the prompt without the changes */
+  /** The size of the prompt without what explains the lines */
   promptSize: number
-}): Promise<AIChanges | undefined> {
+}): Promise<AIExplainedLine[]> {
   const { includeDiff, includePrDescription } = config.ai
+  const entries = changelogs.flatMap(({ lines, packagePath }) => lines
+    .filter(line => isListed(line, config))
+    .map(line => ({ line, packagePath })))
+
   if (!includeDiff && !includePrDescription) {
-    return undefined
+    return entries.map(({ line }) => ({ line, text: '' }))
   }
   if (includePrDescription) {
     warnWithoutGroupByPr(config)
   }
 
-  const changes = changelogs.flatMap(({ lines, packagePath }) => lines
-    .filter(line => isListed(line, config))
-    .map(line => ({ line, packagePath })))
   const maxSize = (typeof includeDiff === 'object' && includeDiff.maxSize) || DEFAULT_MAX_SIZE
   let left = Math.min(maxSize, maxPromptSize === undefined
     ? Number.POSITIVE_INFINITY
     : maxPromptSize - promptSize)
-  const blocks: string[] = []
+  const explained: AIExplainedLine[] = []
 
-  for (const [index, { line, packagePath }] of changes.entries()) {
-    const share = Math.min(MAX_CHANGE_SIZE, Math.floor(left / (changes.length - index)))
-    const open = `<change ref="${escapeAttribute(getReference(line))}" title="${escapeAttribute(line.description)}">`
-    const description = await formatDescription(line, config)
-    const codeSize = share - getSize(description) - getSize(open)
-    const code = includeDiff && codeSize >= MIN_CHANGE_SIZE
-      ? formatCode({
+  for (const [index, { line, packagePath }] of entries.entries()) {
+    const share = Math.min(MAX_CHANGE_SIZE, Math.floor(left / (entries.length - index))) - ELEMENT_SIZE
+    const text = share >= MIN_CHANGE_SIZE
+      ? await explainLine({
           line,
           config,
           packagePath,
-          maxSize: codeSize,
+          maxSize: share,
         })
       : ''
 
-    // What is around the diff (the files, the messages, the escaped tags) can exceed the share
-    const block = [
-      [description, code],
-      [description],
-      [code],
-    ]
-      .map(parts => parts.filter(Boolean))
-      .filter(parts => parts.length > 0)
-      .map(parts => [open, ...parts, '</change>'].join('\n'))
-      .find(text => getSize(text) + 1 <= Math.min(left, share * 1.2))
-
-    if (block) {
-      blocks.push(block)
-      left -= getSize(block) + 1
+    if (text) {
+      left -= getSize(text) + ELEMENT_SIZE
     }
+    explained.push({ line, text })
   }
 
-  const text = blocks.join('\n')
+  return explained
+}
 
-  return text
+/** The changes explained, for the output; undefined when there is none */
+export function getAIChanges(explained: AIExplainedLine[], text: string): AIChanges | undefined {
+  const changes = explained.filter(entry => entry.text)
+
+  return changes.length > 0
     ? {
         text,
-        count: blocks.length,
-        size: getSize(text),
+        count: changes.length,
+        size: changes.reduce((size, entry) => size + getSize(entry.text), 0),
       }
     : undefined
+}
+
+/**
+ * What explains the lines, next to a changelog rewritten as a whole: each one
+ * with the reference and the title of its line
+ */
+export async function getChangelogChanges(options: Parameters<typeof explainLines>[0]): Promise<AIChanges | undefined> {
+  const explained = await explainLines(options)
+  const text = explained
+    .filter(entry => entry.text)
+    .map(entry => `<change ref="${escapeAttribute(getReference(entry.line))}" title="${escapeAttribute(cutTitle(entry.line.description))}">\n${entry.text}\n</change>`)
+    .join('\n')
+
+  return getAIChanges(explained, text)
 }
 
 /** `the code of 12 changes, 34 kB`, for the output */
