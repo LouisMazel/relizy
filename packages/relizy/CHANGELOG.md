@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.5.0-beta.2 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.1...v2.5.0-beta.2)
+
+### 🩹 Fixes
+
+- **relizy:** Say nothing when the commit status `relizy/release` cannot be set and nobody asked for it, with `release.report.status: 'auto'` ([8cd293e](https://github.com/LouisMazel/relizy/commit/8cd293e))
+
+  `auto` (`--report-status auto`, the default of the GitHub action) sets the commit status when it can, and says nothing without the permission. `true` keeps its warning: it was asked. Given as a flag or an option of `release()`, `auto` keeps the `true` or the `false` of the config file.
+
+### 🧪 Tests
+
+- **relizy:** Pin the silent default of report-status in the GitHub action ([d47645d](https://github.com/LouisMazel/relizy/commit/d47645d))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.1 (2026-11-29)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.0...v2.5.0-beta.1)
