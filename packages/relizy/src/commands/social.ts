@@ -996,7 +996,7 @@ async function getTweetChangelog({ config, versions, overview, variables, hasGro
       return version!.minified
     }
 
-    return await generateAISocialChangelog({
+    const text = await generateAISocialChangelog({
       config,
       rawBody: version!.rich,
       changelog: version!.changelog,
@@ -1006,6 +1006,15 @@ async function getTweetChangelog({ config, versions, overview, variables, hasGro
       context: toAIContext(version!),
       dryRun,
     })
+
+    // The built-in prompt gives highlights, the one of a project its own text
+    return text === version!.minified || config.ai.systemPromptOverrides?.twitter
+      ? text
+      : [
+          {
+            highlights: parseHighlights(text),
+          },
+        ]
   }
 
   const rewritten = useAI
@@ -1022,9 +1031,7 @@ async function getTweetChangelog({ config, versions, overview, variables, hasGro
                 title: getVersionTitle(version.line, hasGroups),
                 body: version.rich,
                 changelog: version.changelog,
-                highlights: version.line.group.versionMode === 'independent'
-                  ? 1
-                  : 3,
+                highlights: 6,
               },
             ]
           : []),

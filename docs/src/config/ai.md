@@ -214,7 +214,7 @@ Read from the GitHub or GitLab API with a [token](./overview.md#tokens). An empt
 
 Rewrite the changes of the `CHANGELOG.md` files. In a release, the GitHub and GitLab releases with the same changes get the same text, without a second call (unless their prompts differ: `extraGuidelines` or `systemPromptOverrides` of one of them).
 
-One call per changelog: the root one and one per released package. The root changelog of an `independent` release gathers the ones of its packages, without a call. The [`generate:changelog`](./hooks.md#generate-changelog) hook runs on the rewritten text.
+One call per changelog, the root one and one per released package, without the changes already written by another one: a package alone to change often needs none. The root changelog of an `independent` release gathers the ones of its packages, without a call. The [`generate:changelog`](./hooks.md#generate-changelog) hook runs on the rewritten text.
 
 `--ai` of `relizy release` does not turn it on: set it here.
 
@@ -262,7 +262,7 @@ export default defineConfig({
 - **Type:** `{ enabled?: boolean, onlyStable?: boolean }`
 - **Default:** `{ enabled: false }`
 
-Rewrite the changelog of the tweet as plain text, within its length budget. Only when `social.twitter.enabled` is also `true`.
+Rewrite the changelog of the tweet as short highlights, the most exciting first: Relizy keeps the ones that fit, at least one per version. Only when `social.twitter.enabled` is also `true`.
 
 ### slack {#social-slack}
 

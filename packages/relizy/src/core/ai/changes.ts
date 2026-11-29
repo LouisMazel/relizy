@@ -35,7 +35,7 @@ const MAX_CHANGE_SIZE = 20_000
 const MIN_CHANGE_SIZE = 500
 const MAX_DESCRIPTION_SIZE = 4000
 const MAX_LISTED_FILES = 50
-/** Of the files whose diff is too large, and of the messages of the commits */
+/** Of the files whose diff is too large */
 const MAX_AROUND_SIZE = 2000
 
 /** The text of contributors cannot close or open the tags of the prompt */
@@ -52,7 +52,7 @@ function getSize(text: string): number {
 }
 
 /** Cut on a character, never inside one */
-function cut(text: string, maxSize: number): string {
+export function cut(text: string, maxSize: number): string {
   return getSize(text) <= maxSize
     ? text
     : `${Buffer.from(text).subarray(0, maxSize).toString('utf8').replace(/�$/, '')}\n[cut]`
@@ -67,7 +67,7 @@ function cutTitle(title: string): string {
     : title
 }
 
-function isPullRequestCommit(line: GitCommit): line is PullRequestCommit {
+export function isPullRequestCommit(line: GitCommit): line is PullRequestCommit {
   return 'pullRequest' in line
 }
 
@@ -121,19 +121,16 @@ function formatCode({ line, config, packagePath, maxSize }: { line: GitCommit, c
     path: packagePath === config.cwd
       ? undefined
       : getPosixRelativePath(config.cwd, packagePath),
-    exclude: typeof includeDiff === 'object'
-      ? includeDiff.exclude
-      : undefined,
+    exclude: [
+      ...(typeof includeDiff === 'object' && includeDiff.exclude) || [],
+      // The packages of the other groups have their own changelogs
+      ...(config.monorepo?.ignored ?? []).map(pattern => `${pattern}/**`),
+    ],
     maxSize,
   })
   if (!code) {
     return ''
   }
-
-  // Without its whole diff, the messages of the commits tell what a pull request is made of
-  const messages = code.omitted.length > 0 && isPullRequestCommit(line)
-    ? redactSecretsInText(line.commits.map(({ message }) => `- ${message}`).join('\n'))
-    : ''
 
   // The diff has most of the size
   const around = Math.min(MAX_AROUND_SIZE, maxSize / 8)
@@ -141,7 +138,6 @@ function formatCode({ line, config, packagePath, maxSize }: { line: GitCommit, c
   return [
     code.diff && `<diff>\n${escapeTags(code.diff)}\n</diff>`,
     code.omitted.length > 0 && `<files note="changed too, their diff is too large">\n${escapeTags(formatFiles(code.omitted, around))}\n</files>`,
-    messages && `<commits>\n${escapeTags(cut(messages, around))}\n</commits>`,
   ].filter(Boolean).join('\n')
 }
 
@@ -180,7 +176,7 @@ async function explainLine({ line, config, packagePath, maxSize }: { line: GitCo
   let codeSize = size
   let code = ''
 
-  // What is around the diff (the files, the messages, the escaped tags) can exceed the size: a shorter diff then
+  // What is around the diff (the files, the escaped tags) can exceed the size: a shorter diff then
   while (config.ai.includeDiff && codeSize >= MIN_CHANGE_SIZE) {
     code = formatCode({
       line,

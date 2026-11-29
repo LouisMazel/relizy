@@ -1077,7 +1077,13 @@ describe('Given social command', () => {
       expect(call.maxLength).toBeGreaterThan(0)
       expect(call.maxLength).toBeLessThan(280)
       expect(postReleaseToTwitter).toHaveBeenCalledWith(
-        expect.objectContaining({ changelog: 'AI rewritten tweet' }),
+        expect.objectContaining({
+          changelog: [
+            {
+              highlights: ['AI rewritten tweet'],
+            },
+          ],
+        }),
       )
     })
   })
@@ -1775,7 +1781,7 @@ describe('Given social command with version groups', () => {
           changelog: expect.objectContaining({
             packagePath: expect.any(String),
           }),
-          highlights: 3,
+          highlights: 6,
         },
         {
           id: '2',
@@ -1785,7 +1791,7 @@ describe('Given social command with version groups', () => {
           changelog: expect.objectContaining({
             packagePath: expect.any(String),
           }),
-          highlights: 1,
+          highlights: 6,
         },
       ],
     }))

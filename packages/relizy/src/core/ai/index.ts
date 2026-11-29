@@ -2,6 +2,7 @@ import type { GitCommit } from '@relizy/core'
 import type { AIPromptTarget } from '../../types'
 import type { ResolvedRelizyConfig } from '../config'
 import type { AIChangelogLines, AIChanges } from './changes'
+import type { AIEntryText } from './entries'
 import type { AIReleaseContext } from './prompts'
 import type { AIGenerateRequest } from './provider'
 import { Buffer } from 'node:buffer'
@@ -13,8 +14,8 @@ import { hasVersionGroups } from '../groups'
 import { describeAIUsage, isAIPreviewEnabled, recordAIRewrite, reportDetail, reportProgress, reportStepNote } from '../progress'
 import { getSocialChangelog } from '../social'
 import { isPrereleaseOnlyRelease } from '../version'
-import { describeAIChanges, getChangelogChanges, isListed } from './changes'
-import { buildEntriesPrompt, renderEntries } from './entries'
+import { describeAIChanges, getChangelogChanges } from './changes'
+import { buildEntriesPrompt, getEntryKey, getEntryPackages, getListedLines, parseEntries, renderEntries } from './entries'
 import { BASE_PROMPT, CHANGES_PROMPT, ENTRIES_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TEAMS_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT } from './prompts'
 import { getAIProvider } from './registry'
 
@@ -81,7 +82,8 @@ function assemblePrompt(
       ? 'full'
       : 'summary'])
   }
-  if (maxLength !== undefined) {
+  // Relizy keeps the highlights of a tweet that fit
+  if (maxLength !== undefined && target !== 'twitter') {
     parts.push(MAX_LENGTH_PROMPT)
   }
   parts.push(...getExtraGuidelines(config, target))
@@ -292,62 +294,147 @@ interface AIReleaseBodyOptions {
   dryRun?: boolean
 }
 
-/** What the model gets: the changes one by one, or the changelog as a whole */
-async function prepareRelease({ config, rawBody, changelog, context, systemPrompt, isByEntry }: {
-  config: ResolvedRelizyConfig
-  rawBody: string
-  changelog?: AIChangelogLines
-  context?: AIReleaseContext
-  systemPrompt: string
-  isByEntry: boolean
-}): Promise<{ entries?: { lines: GitCommit[] }, changes?: AIChanges, request: AIGenerateRequest }> {
-  if (isByEntry && changelog) {
-    const { prompt, lines, changes } = await buildEntriesPrompt({
-      config,
-      changelog,
-      context,
-      maxPromptSize: getAIProvider(config).maxPromptSize,
-    })
-
-    return {
-      entries: { lines },
-      changes,
-      request: { systemPrompt, prompt, isComplete: true },
-    }
-  }
-
-  return {
-    changes: await readAIChanges({
-      config,
-      changelogs: changelog
-        ? [changelog]
-        : [],
-      prompt: rawBody,
-    }),
-    request: { systemPrompt, prompt: rawBody, context },
-  }
-}
-
 /**
  * Rewrite the changes of a release. The same changes of the same version, with
  * the same prompt, are rewritten once per run.
  */
-async function generateAIReleaseBody({ config, target, rawBody, changelog, subject, context, dryRun = false }: AIReleaseBodyOptions & {
+function generateAIReleaseBody(options: AIReleaseBodyOptions & {
   target: 'changelog' | 'providerRelease'
   subject: string
 }): Promise<string> {
+  const { config, target, rawBody, changelog } = options
+
   if (!rawBody.trim()) {
     logger.debug('AI skipped: empty changelog body')
+    return Promise.resolve(rawBody)
+  }
+
+  const lines = changelog
+    ? getListedLines(changelog, config)
+    : []
+
+  // A prompt of the project rewrites the changelog as a whole, as documented
+  return changelog && lines.length > 0 && !config.ai?.systemPromptOverrides?.[target]
+    ? generateEntries({
+        ...options,
+        changelog: { ...changelog, lines },
+      })
+    : generateWholeBody(options)
+}
+
+function reportReuse(subject: string): void {
+  logger.info(`✨ The AI rewrite of the same changes is reused for ${subject}`)
+  reportStepNote(`${upperFirst(subject)}: AI rewrite of the same changes reused, no AI call`, { ai: true })
+}
+
+const ENTRIES = Symbol('AI entries')
+
+/**
+ * The texts of the changes written in this run, by what identifies them: the
+ * changelog of a package and the root one tell the same
+ */
+function getWrittenEntries(): Map<string, AIEntryText> {
+  return getEventContext()
+    ? getRunState(ENTRIES, () => new Map<string, AIEntryText>())
+    : new Map<string, AIEntryText>()
+}
+
+/** The changes rewritten one by one, the ones already written left out */
+async function generateEntries({ config, target, rawBody, changelog, subject, context, dryRun = false }: AIReleaseBodyOptions & {
+  target: 'changelog' | 'providerRelease'
+  subject: string
+  changelog: AIChangelogLines
+}): Promise<string> {
+  const provider = getAIProvider(config)
+  const systemPrompt = assemblePrompt(config, target, undefined, [ENTRIES_PROMPT])
+  const written = getWrittenEntries()
+  const packages = getEntryPackages(config)
+  const getKey = (line: GitCommit) => JSON.stringify([
+    systemPrompt,
+    context?.version,
+    // A change of several packages is told by each changelog
+    getEntryKey(line, packages) ?? [changelog.packagePath, line.hash ?? line.shortHash, line.description],
+  ])
+  const texts = new Map<GitCommit, AIEntryText>()
+  for (const line of changelog.lines) {
+    const text = written.get(getKey(line))
+    if (text) {
+      texts.set(line, text)
+    }
+  }
+  const render = () => {
+    const body = renderEntries({ lines: changelog.lines, texts, config })
+    shareWithSocial({ context, rawBody, body })
+    return body
+  }
+
+  const lines = changelog.lines.filter(line => !texts.has(line))
+  if (lines.length === 0) {
+    reportReuse(subject)
+    return [
+      ...texts.values(),
+    ].some(text => text.simulated)
+      ? rawBody
+      : render()
+  }
+
+  const { prompt, changes } = await buildEntriesPrompt({
+    config,
+    lines,
+    packagePath: changelog.packagePath,
+    context,
+    maxPromptSize: provider.maxPromptSize,
+  })
+  reportAIInput({ subject, systemPrompt, prompt })
+
+  if (dryRun && !isAIPreviewEnabled()) {
+    simulateRewrite({ subject, provider: provider.name, changes })
+    for (const line of lines) {
+      written.set(getKey(line), { summary: line.description, points: [], simulated: true })
+    }
     return rawBody
   }
 
-  const provider = getAIProvider(config)
-  // A prompt of the project rewrites the changelog as a whole, as documented
-  const isByEntry = !config.ai?.systemPromptOverrides?.[target] && Boolean(changelog?.lines.some(line => isListed(line, config)))
-  const systemPrompt = assemblePrompt(config, target, undefined, isByEntry
-    ? [ENTRIES_PROMPT]
-    : undefined)
+  try {
+    const output = await rewrite({
+      subject,
+      config,
+      changes,
+      request: { systemPrompt, prompt, isComplete: true },
+    })
+    reportDetail(`AI output of ${subject}`, output)
 
+    const parsed = parseEntries({
+      output,
+      prompt,
+      lines,
+      config,
+    })
+    if (parsed.size === 0) {
+      throw new Error('the model wrote none of the changes')
+    }
+    if (parsed.size < lines.length) {
+      logger.warn(`The AI wrote no usable text for ${plural(lines.length - parsed.size, 'change')} of ${subject}: the raw text is used`)
+    }
+    for (const [line, text] of parsed) {
+      texts.set(line, text)
+      written.set(getKey(line), text)
+    }
+
+    return render()
+  }
+  catch (error) {
+    return handleFallback(config, rawBody, error)
+  }
+}
+
+/** The changelog rewritten as a whole, with a prompt of the project */
+async function generateWholeBody({ config, target, rawBody, changelog, subject, context, dryRun = false }: AIReleaseBodyOptions & {
+  target: 'changelog' | 'providerRelease'
+  subject: string
+}): Promise<string> {
+  const provider = getAIProvider(config)
+  const systemPrompt = assemblePrompt(config, target)
   const shared = getSharedRewrite([
     provider.name,
     systemPrompt,
@@ -358,27 +445,22 @@ async function generateAIReleaseBody({ config, target, rawBody, changelog, subje
   const rewritten = shared?.get()
 
   if (rewritten !== undefined) {
-    logger.info(`✨ The AI rewrite of the same changes is reused for ${subject}`)
-    reportStepNote(`${upperFirst(subject)}: AI rewrite of the same changes reused, no AI call`, { ai: true })
+    reportReuse(subject)
     return rewritten
   }
 
-  const { entries, changes, request } = await prepareRelease({
+  const changes = await readAIChanges({
     config,
-    rawBody,
-    changelog,
-    context,
-    systemPrompt,
-    isByEntry,
+    changelogs: changelog
+      ? [changelog]
+      : [],
+    prompt: rawBody,
   })
-
   reportAIInput({
     subject,
     systemPrompt,
-    prompt: request.prompt,
-    changes: entries
-      ? undefined
-      : changes,
+    prompt: rawBody,
+    changes,
   })
 
   if (dryRun && !isAIPreviewEnabled()) {
@@ -388,44 +470,21 @@ async function generateAIReleaseBody({ config, target, rawBody, changelog, subje
   }
 
   try {
-    const output = await rewrite({
+    const body = await rewrite({
       subject,
       config,
       changes,
-      request,
+      request: { systemPrompt, prompt: rawBody, context },
     })
-    reportDetail(`AI output of ${subject}`, output)
-
-    const body = entries
-      ? renderAIEntries({
-          output,
-          lines: entries.lines,
-          config,
-          subject,
-        })
-      : output
+    reportDetail(`AI output of ${subject}`, body)
     shareWithSocial({ context, rawBody, body })
-
     shared?.set(body)
+
     return body
   }
   catch (error) {
     return handleFallback(config, rawBody, error)
   }
-}
-
-/** The changelog rewritten, the changes the model left out with their raw text */
-function renderAIEntries({ output, lines, config, subject }: { output: string, lines: GitCommit[], config: ResolvedRelizyConfig, subject: string }): string {
-  const { body, missing } = renderEntries({ output, lines, config })
-
-  if (missing === lines.length) {
-    throw new Error('the model wrote none of the changes')
-  }
-  if (missing > 0) {
-    logger.warn(`The AI wrote no text for ${plural(missing, 'change')} of ${subject}: the raw text is used`)
-  }
-
-  return body
 }
 
 /** What the model receives, with `--log-level verbose` and in the log file */

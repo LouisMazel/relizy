@@ -2,7 +2,7 @@ import type { AIGenerateRequest, AIProvider } from '../ai/provider'
 import type { ResolvedRelizyConfig } from '../config'
 import { createMockConfig } from '../../../tests/mocks'
 import { aiSafetyCheck, generateAIChangelogBody, generateAIProviderReleaseBody, generateAISocialChangelog, generateAISocialReleases } from '../ai/index'
-import { BASE_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT, wrapChangelogPrompt } from '../ai/prompts'
+import { BASE_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT, wrapChangelogPrompt } from '../ai/prompts'
 import { runWithEvents } from '../events'
 import { setDryRunOptions, setProgressHandlers, takeReleaseFacts } from '../progress'
 
@@ -243,7 +243,7 @@ describe('Given the changelog sent to the model', () => {
 })
 
 describe('generateAISocialChangelog', () => {
-  it('assembles base + twitter prompt with maxLength substitution', async () => {
+  it('assembles base + twitter prompt, without the length budget: the highlights that fit are kept', async () => {
     const config = createMockConfig({})
     await generateAISocialChangelog({
       config,
@@ -252,9 +252,8 @@ describe('generateAISocialChangelog', () => {
       maxLength: 280,
     })
 
-    const expected = `${BASE_PROMPT}\n\n${TWITTER_PROMPT}\n\n${MAX_LENGTH_PROMPT}`
+    const expected = `${BASE_PROMPT}\n\n${TWITTER_PROMPT}`
       .replaceAll('{{language}}', 'en')
-      .replaceAll('{{maxLength}}', '280')
     expect(fakeProvider.lastRequest?.systemPrompt).toBe(expected)
   })
 
@@ -325,7 +324,7 @@ describe('generateAISocialChangelog', () => {
       platform: 'twitter',
       maxLength: 280,
     })
-    expect(fakeProvider.lastRequest?.systemPrompt?.endsWith(`${MAX_LENGTH_PROMPT.replace('{{maxLength}}', '280')}\n\nTwitter rule.`)).toBe(true)
+    expect(fakeProvider.lastRequest?.systemPrompt?.endsWith(`${TWITTER_PROMPT}\n\nTwitter rule.`)).toBe(true)
   })
 
   it('uses systemPromptOverrides per platform', async () => {

@@ -12,13 +12,13 @@ tags: [guide, ai, changelog, release-notes, claude, ai-sdk, social]
 
 ## What It Does
 
-Relizy generates the changelog from the commits, then a model rewrites it for each target you turn on. In the changelogs and the release notes, the model writes each change again, and relizy renders the sections, the scopes, the references and the code blocks around its text: none can be lost nor invented. A change it leaves out keeps its raw text.
+Relizy generates the changelog from the commits, then a model rewrites it for each target you turn on. In the changelogs and the release notes, the model writes each change again (a sentence, and points when it brings several things), from the messages of its commits first. Relizy renders the sections, the scopes, the references and the code blocks around its text: none can be lost nor invented. A change it leaves out, or a function its author never names, keeps the raw text.
 
 | Target                               | Output                                                                                              |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
 | `CHANGELOG.md` files                 | As the release notes: both get the same text, with a single call                                    |
 | GitHub / GitLab release notes        | Markdown for the users: each change explained, what is vague made concrete                          |
-| [Twitter](./social-media.md#twitter) | Plain text, the most visible changes, within the length budget of the tweet                         |
+| [Twitter](./social-media.md#twitter) | Short highlights, the most exciting first: Relizy keeps the ones that fit, for each version         |
 | [Slack](./social-media.md#slack)     | Standard markdown, converted to Slack mrkdwn by Relizy, short or complete following its `changelog` |
 
 Only the changes are sent ([more if you ask](#give-more-context)): the compare link, the contributors, the titles, the versions and the URLs are added by Relizy around the rewrite. The built-in prompts make the model:
@@ -58,7 +58,7 @@ Pick a provider:
 
 3. Set `ANTHROPIC_API_KEY` or `CLAUDE_CODE_OAUTH_TOKEN` (or their `RELIZY_` variants): see [Tokens](./../config/overview.md#tokens) and [`providers['claude-code']`](./../config/ai.md#providers-claude-code).
 
-Pick the model with [`providers['claude-code'].model`](./../config/ai.md#claude-code-model): `haiku` (fast and cheap, enough for these rewrites), `sonnet`, `opus` or a versioned id.
+Pick the model with [`providers['claude-code'].model`](./../config/ai.md#claude-code-model): `haiku` (fast and cheap, enough for these rewrites), `sonnet`, `opus` or a versioned id. `sonnet` is more complete and more precise on large releases, and much more expensive.
 
 ### Vercel AI SDK
 
@@ -162,7 +162,7 @@ In a release, each rewrite is shown with its duration, its tokens and, with `cla
 
 ## Calls and Cost
 
-- Changelogs: one call per `CHANGELOG.md`, the root one of an `independent` release excepted. The release notes with the same changes reuse the text.
+- Changelogs: one call per `CHANGELOG.md`, the root one of an `independent` release excepted. A change is written once for the root changelog and the one of its package: the call of a package with nothing new to write is skipped. The release notes with the same changes reuse the text.
 - Provider release: one call per release created, so one per package of an `independent` release.
 - Social posts: when the release notes were rewritten, the posts start from their text (without the code of the changes: cheaper). One call per platform with AI, even when the post announces several versions: each version is sent in its own element and read back, a version missing from the output keeps its raw changelog.
 - Dry run: no call, unless `--ai-preview`.
