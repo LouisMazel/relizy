@@ -63,7 +63,8 @@ export function getDefaultConfig(cwd = process.cwd()) {
     changelog: {
       rootChangelog: true,
       includeCommitBody: true,
-    } as Required<ChangelogConfig>,
+      groupByPr: false,
+    } as Required<Omit<ChangelogConfig, 'groupByPr'>> & Pick<ChangelogConfig, 'groupByPr'>,
     monorepo: {
       privatePackages: 'ignore',
     } as MonorepoConfig,

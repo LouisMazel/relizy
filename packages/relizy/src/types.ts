@@ -632,7 +632,7 @@ export interface VersionGroup {
   /**
    * Changelog options of this group, overriding the global `changelog` ones.
    */
-  changelog?: Pick<ChangelogConfig, 'rootChangelog' | 'includeCommitBody'>
+  changelog?: Pick<ChangelogConfig, 'rootChangelog' | 'includeCommitBody' | 'groupByPr'>
   /**
    * Release steps of this group, overriding the global `release` ones:
    * `providerRelease: false` creates no provider release for its packages,
@@ -828,6 +828,13 @@ export interface ChangelogConfig {
    * @default true
    */
   includeCommitBody?: boolean
+  /**
+   * One line per pull request merged with a merge commit, from its title, instead
+   * of one per commit: as a squash merge, without squashing. The versions are still
+   * computed from all the commits.
+   * @default false
+   */
+  groupByPr?: boolean
 }
 export interface ChangelogOptions extends ChangelogConfig {
   /**

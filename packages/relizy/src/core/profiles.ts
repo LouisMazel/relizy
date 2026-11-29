@@ -120,6 +120,7 @@ export const PROFILE_OPTIONS: Record<ProfileOptionsSection, Record<string, Optio
     formatCmd: null,
     rootChangelog: 'boolean',
     includeCommitBody: 'boolean',
+    groupByPr: 'boolean',
   },
   publish: {
     args: null,

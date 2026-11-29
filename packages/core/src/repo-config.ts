@@ -52,7 +52,7 @@ function baseUrl(config: RepoConfig) {
  *
  * @param ref - The reference, its type picks the path (`commit`, `issues`, `pull` or `merge_requests`, `pull-requests` on Bitbucket)
  * @param repo - The repository, the raw value is returned without it or without a known provider
- * @returns The markdown link, the leading `#` of the value is kept in the text and dropped in the URL
+ * @returns The markdown link, the leading `#` (or `!`) of the value is kept in the text and dropped in the URL
  * @example
  * ```ts
  * formatReference({ type: 'issue', value: '#12' }, { provider: 'github', domain: 'github.com', repo: 'maz-ui/relizy' })
@@ -64,7 +64,7 @@ export function formatReference(ref: Reference, repo?: RepoConfig): string {
     return ref.value
   }
   const refSpec = providerToRefSpec[repo.provider!]
-  return `[${ref.value}](${baseUrl(repo)}/${refSpec[ref.type]}/${ref.value.replace(/^#/, '')})`
+  return `[${ref.value}](${baseUrl(repo)}/${refSpec[ref.type]}/${ref.value.replace(/^[#!]/, '')})`
 }
 
 /**

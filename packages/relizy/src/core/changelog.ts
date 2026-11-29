@@ -7,6 +7,7 @@ import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
 import { renderChangelog, resolveChangelogRange } from '@relizy/core'
 import { reportProgress } from './progress'
+import { groupChangelogCommits } from './pull-requests'
 import { recordReleaseFile } from './release-files'
 import { getPackageCommits } from './repo'
 import { executeHook } from './utils'
@@ -32,6 +33,8 @@ function isFullChangelogOutput(include: ChangelogInclude | undefined, minify?: b
  *   provide `pkg.path` - `pkg.commits` is no longer consumed. The root of a
  *   monorepo also lists the commits changing no package of the workspace
  *   (CI, scripts, the lockfile).
+ * - With `changelog.groupByPr`, the commits of a merged pull request are one
+ *   line; the hook still gets them all.
  * - `include` toggles which sections appear in the output. `compareLink`
  *   and `contributors` are also skipped when `minify` is true.
  * - `transformBody` is invoked between body rendering and final assembly,
@@ -93,7 +96,13 @@ export async function generateChangelog(
     const displayConfig = { ...config, from: displayFromTag, to: displayToTag }
 
     let changelog = await renderChangelog({
-      commits,
+      commits: await groupChangelogCommits({
+        commits,
+        config,
+        packagePath: pkg.path,
+        from: gitFromRef,
+        to: gitToRef,
+      }),
       from: displayFromTag,
       to: displayToTag,
       compareFrom: compareFromRef,

@@ -32,6 +32,7 @@ The flags of [`relizy changelog`](./../cli/changelog.md#options), camelCased, an
 | `includeCommitBody` | Overrides [`changelog.includeCommitBody`](./../config/changelog.md#includecommitbody)                                |
 | `ai`                | `true` or `false` forces or disables the AI rewrite, see [`ai.changelog`](./../config/ai.md#changelog)               |
 | `safetyCheck`       | `false` skips the check of the AI provider                                                                           |
+| `groupByPr`         | Overrides [`changelog.groupByPr`](./../config/changelog.md#groupbypr)                                                |
 
 See [ChangelogOptions](./../typedoc/interfaces/ChangelogOptions.md) for the types.
 

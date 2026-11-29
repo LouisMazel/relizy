@@ -21,7 +21,7 @@ function release(options?: Partial<ReleaseOptions>): Promise<ReleaseReport>
 The options are the flags of [`relizy release`](./../cli/release.md#options), camelCased, and override the [config](./../config/release.md):
 
 - **Bump**: `type` (`BumpReleaseType`: `'release'`, the default, computes it from the commits), `preid`, `suffix`, `force`, `yes`, `clean`, `canary`, `privatePackages`, `dependencyTypes`, `capZeroMajor`, `outOfRangePeers`, `from`, `to`
-- **Changelog**: `changelog`, `formatCmd`, `rootChangelog`, `includeCommitBody`
+- **Changelog**: `changelog`, `formatCmd`, `rootChangelog`, `includeCommitBody`, `groupByPr`
 - **Publish**: `publish`, `registry`, `registries`, `tag` (the dist-tag), `access`, `otp`, `buildCmd`, `publishToken`, `skipExistingVersions`, `checkWorkspaceDependencies`, `args`, `packageManager`, `safetyCheckTimeout`, `staged` and `approve` ([staged publishing](#staged-versions))
 - **Git**: `commit`, `gitTag` (the git tags), `noVerify`, `push`
 - **Provider release**: `providerRelease`, `provider`, `token` (the token of the git provider), `ai` (also for the social posts)
