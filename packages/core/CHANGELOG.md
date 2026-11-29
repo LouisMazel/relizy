@@ -1,5 +1,25 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.1 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.0...@relizy/core@2.6.0-beta.1)
+
+### 🚀 Features
+
+- **core:** Write and read the commit status of a release with `formatReleaseStatus()`, `parseReleaseStatus()` and `readReleaseStatus()` ([46fc1e0](https://github.com/LouisMazel/relizy/commit/46fc1e0))
+
+  The commit status `relizy/release` (`RELEASE_STATUS_CONTEXT`) tells where a CI release stands, as its log cannot be read by a program while it runs: `running <step>: <label>`, `released <version>`, `released <n> packages`, `canary <version>`, `nothing to release`, `failed <step>: <error>`, `cancelled <step>`, at most 140 characters, the secrets given masked.
+
+  - `formatReleaseStatus()` gives the state and the description to post on GitHub or GitLab.
+  - `parseReleaseStatus()` reads them back; a text it does not know, or one that does not match its state, is `unknown`: never an error.
+  - `readReleaseStatus()` reads the last `relizy/release` status of a commit from GitHub or GitLab, for an app following a release.
+
+  New exports only, nothing else changes.
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.0 (2026-11-28)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.5.0...@relizy/core@2.6.0-beta.0)
