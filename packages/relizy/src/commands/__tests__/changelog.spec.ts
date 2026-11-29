@@ -190,6 +190,68 @@ describe('Given changelog command', () => {
   })
 })
 
+describe('Given ai.changelog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    vi.mocked(getPackagesOrBumpedPackages).mockResolvedValue([
+      createMockPackageInfo({
+        name: 'pkg-a',
+        version: '1.0.0',
+        path: '/pkg-a',
+        fromTag: 'v0.9.0',
+        commits: [],
+      }),
+    ])
+    vi.mocked(generateChangelog).mockResolvedValue('## v1.0.0')
+    vi.mocked(writeChangelogToFile).mockReturnValue('/pkg-a/CHANGELOG.md')
+  })
+
+  function mockConfig(changelogTarget: { enabled: boolean }) {
+    vi.mocked(loadRelizyConfig).mockResolvedValue(createMockConfig({
+      bump: { type: 'patch' },
+      safetyCheck: false,
+      ai: { changelog: changelogTarget },
+    }))
+  }
+
+  it('When it is enabled, Then the changes are rewritten', async () => {
+    mockConfig({ enabled: true })
+    await changelog({})
+    expect(generateChangelog).toHaveBeenCalledWith(expect.objectContaining({
+      transformBody: expect.any(Function),
+    }))
+  })
+
+  it('When it is disabled, Then the changelog is written as is', async () => {
+    mockConfig({ enabled: false })
+    await changelog({})
+    expect(vi.mocked(generateChangelog).mock.calls[0]![0].transformBody).toBeUndefined()
+  })
+
+  it('When the version is a prerelease with onlyStable, Then the changelog is written as is', async () => {
+    mockConfig({ enabled: true })
+    vi.mocked(getPackagesOrBumpedPackages).mockResolvedValue([
+      createMockPackageInfo({
+        name: 'pkg-a',
+        version: '1.0.0-beta.0',
+        newVersion: '1.0.0-beta.0',
+        path: '/pkg-a',
+        commits: [],
+      }),
+    ])
+    await changelog({})
+    expect(vi.mocked(generateChangelog).mock.calls.at(-1)![0].transformBody).toBeUndefined()
+  })
+
+  it('When the ai option is given, Then it wins over the config', async () => {
+    mockConfig({ enabled: false })
+    await changelog({ ai: true })
+    expect(generateChangelog).toHaveBeenCalledWith(expect.objectContaining({
+      transformBody: expect.any(Function),
+    }))
+  })
+})
+
 describe('Given the output of changelog in CI', () => {
   let output: ReturnType<typeof captureCliOutput>
 

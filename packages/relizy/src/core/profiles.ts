@@ -176,6 +176,7 @@ export const PROFILE_OPTIONS: Record<ProfileOptionsSection, Record<string, Optio
     extraGuidelines: null,
     systemPromptOverrides: null,
     onlyStable: 'boolean',
+    changelog: null,
     providerRelease: null,
     social: null,
   },

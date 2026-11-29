@@ -7,7 +7,7 @@ import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
 import { assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, filterOutPrivatePackages, getCIName, getGitPushTarget, getHeadCommit, getPullRequestOutdatedWarning, getPullRequestPushWarning, isInCI, isPullRequestRun, plural, prepareCiRepository, withGitCache } from '@relizy/core'
 import { closeReleaseStatus, createCommandUi, createCommitAndTags, describeBumpResult, describeSyncResult, executeHook, getBumpResultDetails, getHookContext, getReleaseTagNames, getSyncSource, getSyncTargets, hasSyncFailures, isFancyUi, isRelizyCancelError, loadRelizyConfig, mergeConfig, pushCommitAndTags, rollbackModifiedFiles, startReleaseStatus, syncBranches, syncSafetyCheck, writeReleaseReport } from '../core'
-import { applyAIOverride } from '../core/ai'
+import { aiSafetyCheck, applyAIOverride, usesAIChangelog } from '../core/ai'
 import { describeApproval, runApprovalStep } from '../core/approve'
 import { assertBumpConfirmable } from '../core/bump-prompt'
 import { ensurePushAccess } from '../core/ci'
@@ -368,6 +368,21 @@ async function releaseSafetyCheck({
           }),
       check: () => providerReleaseSafetyCheck({ config, provider, ai }),
     }),
+    // Only when the AI can rewrite the changelogs (`--ai` does not turn it on in a release)
+    ...(config.release.changelog && usesAIChangelog({
+      config,
+      ai: ai === false
+        ? false
+        : undefined,
+      groups: options.groups,
+    })
+      ? [
+          runCheck(checks, {
+            name: 'changelog',
+            check: () => aiSafetyCheck({ config }),
+          }),
+        ]
+      : []),
     // The release only publishes with release.publish (disabled by --no-publish)
     runCheck(checks, {
       name: 'publish',
@@ -714,6 +729,11 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
           dryRun,
           bumpResult,
           config,
+          safetyCheck: false,
+          // `ai.changelog` is opt-in: `--ai` does not turn it on, `--no-ai` turns it off
+          ai: options.ai === false
+            ? false
+            : undefined,
           configName: options.configName,
           force,
           suffix: options.suffix,

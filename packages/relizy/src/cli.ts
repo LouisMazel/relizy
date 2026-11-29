@@ -247,6 +247,8 @@ program
   .option('--no-format-cmd', 'Do not format the changelogs (no formatter detected)')
   .option('--no-root-changelog', 'Skip generation of root changelog file')
   .addOption(privatePackagesOption())
+  .option('--ai', 'Force-enable AI for the changelogs')
+  .option('--no-ai', 'Force-disable AI for the changelogs')
   .action(async (options) => {
     try {
       await changelog({
@@ -260,6 +262,14 @@ program
         logLevel: program.opts().logLevel,
         configName: program.opts().config,
         profile: program.opts().profile,
+        safetyCheck: hasCliFlag('--no-safety-check')
+          ? false
+          : undefined,
+        ai: hasCliFlag('--ai')
+          ? true
+          : hasCliFlag('--no-ai')
+            ? false
+            : undefined,
         groups: program.opts().group,
         privatePackages: options.privatePackages,
       })

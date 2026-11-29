@@ -1,6 +1,6 @@
 ---
 title: AI-Enhanced Changelogs
-description: Rewrite the GitHub/GitLab release notes and the social posts with AI (Claude Code or any Vercel AI SDK model), from the changelog Relizy generates.
+description: Rewrite the CHANGELOG.md files, the GitHub/GitLab release notes and the social posts with AI (Claude Code or any Vercel AI SDK model), from the changelog Relizy generates.
 keywords: ai changelog, ai release notes, claude code, anthropic, ai sdk, openai, gemini, ai social posts, ai-preview, relizy ai
 category: Guide
 tags: [guide, ai, changelog, release-notes, claude, ai-sdk, social]
@@ -16,6 +16,7 @@ Relizy generates the changelog from the commits, then a model rewrites it for ea
 
 | Target                               | Output                                                                                              |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |
+| `CHANGELOG.md` files                 | As the release notes: both get the same text, with a single call                                    |
 | GitHub / GitLab release notes        | Markdown for the users: each change explained, the headings and references kept                     |
 | [Twitter](./social-media.md#twitter) | Plain text, the most visible changes, within the length budget of the tweet                         |
 | [Slack](./social-media.md#slack)     | Standard markdown, converted to Slack mrkdwn by Relizy, short or complete following its `changelog` |
@@ -94,6 +95,7 @@ import { defineConfig } from 'relizy'
 
 export default defineConfig({
   ai: {
+    changelog: { enabled: true },
     providerRelease: { enabled: true },
     social: {
       twitter: { enabled: true },
@@ -103,12 +105,13 @@ export default defineConfig({
 })
 ```
 
-A social target also needs its platform (`social.twitter.enabled`, `social.slack.enabled`). A [version group](./../config/monorepo.md#groups) can override `ai.providerRelease`, e.g. to skip the AI for the many releases of an `independent` group (see [`providerRelease`](./../config/ai.md#providerrelease)).
+A social target also needs its platform (`social.twitter.enabled`, `social.slack.enabled`). A [version group](./../config/monorepo.md#groups) can override `ai.changelog` and `ai.providerRelease`, e.g. to skip the AI for the many releases of an `independent` group (see [`providerRelease`](./../config/ai.md#providerrelease)).
 
-`--ai` and `--no-ai` turn every target on or off for a run:
+`--ai` and `--no-ai` turn the targets on or off for a run (in a release, `--ai` leaves `ai.changelog` as configured):
 
 ```bash
 relizy release --ai
+relizy changelog --ai
 relizy provider-release --no-ai
 relizy social --ai
 ```
@@ -135,6 +138,7 @@ In a release, each rewrite is shown with its duration, its tokens and, with `cla
 
 ## Calls and Cost
 
+- Changelogs: one call per `CHANGELOG.md`, the root one of an `independent` release excepted. The release notes with the same changes reuse the text.
 - Provider release: one call per release created, so one per package of an `independent` release.
 - Social posts: one call per platform with AI, even when the post announces several versions: each version is sent in its own element and read back, a version missing from the output keeps its raw changelog.
 - Dry run: no call, unless `--ai-preview`.
