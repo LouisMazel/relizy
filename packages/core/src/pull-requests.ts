@@ -271,6 +271,18 @@ function getUniqueAuthors(commits: GitCommit[]): GitCommit['authors'] {
   return authors.filter((author, index) => authors.findIndex(({ name, email }) => name === author.name && email === author.email) === index)
 }
 
+/** The scope of a title that names another package says nothing of this one */
+function getScope(title: GitCommit | null, commits: GitCommit[], isPackage?: boolean): string {
+  const scope = title?.scope ?? ''
+  const [first] = commits
+
+  return !isPackage || commits.some(commit => commit.scope === scope)
+    ? scope
+    : commits.every(commit => commit.scope === first!.scope)
+      ? first!.scope
+      : ''
+}
+
 function normalizeDescription(description: string): string {
   return description.trim().toLowerCase()
 }
@@ -323,7 +335,7 @@ function getPullRequestLines({ pullRequest, commits, types, includeDeps, scopeMa
     type: isTitleListed
       ? title.type
       : getStrongestType(grouped, types),
-    scope: title?.scope ?? '',
+    scope: getScope(title, grouped, typesOfCommits),
     description,
     isBreaking: Boolean(title?.isBreaking) && breaking.length === 0,
     references: [
@@ -362,7 +374,7 @@ interface GroupCommitsOptions {
  * @param options.types - The commit types of the changelog
  * @param options.includeDeps - The `chore(deps)` titles are listed, see `isAllowedCommit()`
  * @param options.scopeMap - Renames the scope of the titles
- * @param options.typesOfCommits - Only take the type of a title when one of the commits has it: for a package of a monorepo, which a pull request can change among others
+ * @param options.typesOfCommits - Only take the type and the scope of a title when one of the commits has it: for a package of a monorepo, which a pull request can change among others
  * @returns The lines of the changelog: the commits, and a `PullRequestCommit` per pull request
  * @example
  * ```ts
