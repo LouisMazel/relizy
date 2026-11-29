@@ -88,6 +88,9 @@ export async function groupChangelogCommits({ commits, config, packagePath, from
     to,
     cwd: config.cwd,
     longLivedBranches: getLongLivedBranches(config),
+    owner: config.repo?.provider === 'github'
+      ? config.repo.repo?.split('/')[0]
+      : undefined,
   })
 
   const hashes = new Set(commits.map(({ hash }) => hash))
