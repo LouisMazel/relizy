@@ -1,5 +1,31 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.2 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.1...@relizy/core@2.6.0-beta.2)
+
+### 🚀 Features
+
+- **core:** Changelogs can now group commits by merged pull request, with one line per pull request, using the new `getMergedPullRequests()` and `groupCommitsByPullRequest()` ([#241](https://github.com/LouisMazel/relizy/pull/241))
+
+  - `getMergedPullRequests()` reads pull requests merged with a merge commit on GitHub, GitLab and Bitbucket, from git
+  - `groupCommitsByPullRequest()` gives one line per pull request from its title, as a squash merge would. A non-conventional title takes the strongest type of its commits
+  - Breaking changes keep their own line. Merging a long-lived branch such as `develop` is not a group, but the pull requests inside it are
+  - The `main` or `develop` branch of a fork now counts as a pull request branch, through the `owner` option
+  - GitLab reference links such as `!12` now point to the right URL
+
+- **core:** New `readChangedCode()` reads the code changed by commits or a pull request, and `redactSecretsInText()` masks secrets in any text ([#242](https://github.com/LouisMazel/relizy/pull/242))
+
+  - `readChangedCode()` returns the diff of commits, or the final diff of a pull request, within `maxSize`. It skips lockfiles, built files, env files, keys and certificates, and masks known secret formats
+  - Files over the size limit are listed as omitted, and the smallest files are kept first. The `exclude` option leaves out more paths
+  - `redactSecretsInText()` masks tokens, private keys and URL passwords in a text
+  - `transformBody` of `renderChangelog()` now also receives the commits of the body
+  - A pull request title scoped to another package, such as `feat(relizy): ...`, no longer shows that scope in this package's changelog. It takes the scope of the package's commits
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.1 (2026-11-29)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.0...@relizy/core@2.6.0-beta.1)

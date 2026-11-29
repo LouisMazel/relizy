@@ -1,5 +1,35 @@
 # Changelog
 
+## v2.5.0-beta.3 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.2...v2.5.0-beta.3)
+
+### 🚀 Features
+
+- **relizy:** `ai.changelog` lets the AI rewrite the `CHANGELOG.md` files, with the same text reused for the GitHub/GitLab release notes; off by default ([#240](https://github.com/LouisMazel/relizy/pull/240))
+
+  - Set `ai: { changelog: { enabled: true } }`; `onlyStable` and a per-version-group override are supported
+  - `relizy changelog` gets new `--ai` and `--no-ai` flags
+  - In `relizy release`, `--no-ai` turns it off, while `--ai` leaves it as configured
+
+- **relizy:** `changelog.groupByPr` lists one changelog line per merged pull request, from its title, instead of one per commit; off by default ([#241](https://github.com/LouisMazel/relizy/pull/241))
+
+  - Versions are still computed from all the commits, and breaking changes keep their own line
+  - It applies to pull requests merged with a merge commit; the title comes from the merge commit, else the API with a token, else the commits are listed
+  - Also available as the `groupByPr` option of `relizy changelog` and `relizy release`, and in version group `changelog` settings
+
+- **relizy:** The AI can now read your code and pull request descriptions, and rewrites each changelog change on its own with a fixed format ([#242](https://github.com/LouisMazel/relizy/pull/242))
+
+  - `ai.includeDiff` sends the code of each changelog line to the AI, with optional `exclude` and `maxSize`; off by default, and your source code goes to the AI provider
+  - `ai.includePrDescription` sends pull request descriptions, when they exist; off by default and applies to every target
+  - The AI rewrites each change as a one-sentence summary plus points, and relizy renders sections, scopes, references and code blocks; a change the AI skips keeps its raw text
+  - Social posts start from the rewritten notes, which is cheaper; `--log-level verbose` shows what the AI receives and writes, and AI previews are no longer cut
+  - A tweet keeps one highlight per version, cut on a word when too long; with `--from`, an independent package's previous version is its own
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.2 (2026-11-29)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.1...v2.5.0-beta.2)
