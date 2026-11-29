@@ -39,7 +39,7 @@ function componentScript(): string {
 /** The script of the action for a cancelled job */
 function cancelledScript(): string {
   const lines = readLines('integrations/github-action/action.yml')
-  const step = lines.findIndex(line => line.includes('- if: cancelled() && inputs.command == \'release\' && inputs.report-status == \'true\''))
+  const step = lines.findIndex(line => line.includes('- if: cancelled() && inputs.command == \'release\' && inputs.report-status != \'false\''))
   return blockAt(lines, lines.indexOf('      run: |', step))
 }
 
@@ -55,7 +55,7 @@ describe('Given the commit status input of the CI integrations', () => {
     mkdirSync(join(cwd, 'node_modules/.bin'), { recursive: true })
     const bin = join(cwd, 'node_modules/.bin/relizy')
     writeFileSync(bin, `#!/bin/sh
-if [ "$2" = "--help" ]; then echo "Usage: relizy release${knowsReportStatus ? ' --report-status' : ''}"; exit 0; fi
+if [ "$2" = "--help" ]; then echo "Usage: relizy release${knowsReportStatus ? ' --report-status [mode]' : ''}"; exit 0; fi
 echo "$@" >> "${join(cwd, 'args')}"
 `)
     chmodSync(bin, 0o755)
@@ -119,6 +119,18 @@ exec "${join(cwd, 'node_modules/.bin')}/$@"
       const { output, args } = run(actionScript(), actionEnv('true'))
       expect(args).toBe('release --yes')
       expect(output).toContain('::notice::report-status skipped: this relizy does not know --report-status')
+    })
+
+    it('Then its default, auto, says nothing: --report-status auto, nothing for an older relizy nor for the boolean flag of 2.5.0-beta.1', () => {
+      project({ knowsReportStatus: true })
+      expect(run(actionScript(), actionEnv('auto')).args).toBe('release --yes --report-status auto')
+      expect(readFileSync(join(ROOT, 'integrations/github-action/action.yml'), 'utf8')).toMatch(/ {2}report-status:\n(?: {4}.*\n)*? {4}default: auto\n/)
+
+      writeFileSync(join(cwd, 'args'), '')
+      project({ knowsReportStatus: false })
+      const { output, args } = run(actionScript(), actionEnv('auto'))
+      expect(args).toBe('release --yes')
+      expect(output).not.toContain('report-status')
     })
 
     it('Then report-status: false and another command get nothing', () => {
