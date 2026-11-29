@@ -7,6 +7,11 @@ import { getPackagesOrBumpedPackages, getRootPackage, loadRelizyConfig, readPack
 import { generateAIProviderReleaseBody } from '../ai'
 import { github } from '../github'
 
+// Not tagged yet: see provider-release-changelog.git.spec.ts
+vi.mock('../released', () => ({
+  getReleasedPackages: vi.fn(),
+  getReleasedRoot: vi.fn(),
+}))
 vi.mock('../../../../core/src/github-api', () => {
   return {
     createGithubRelease: vi.fn(),

@@ -6,6 +6,11 @@ import { getPackagesOrBumpedPackages, getRootPackage, loadRelizyConfig, readPack
 import { generateAIProviderReleaseBody } from '../ai'
 import { createGitlabRelease, gitlab } from '../gitlab'
 
+// Not tagged yet: see provider-release-changelog.git.spec.ts
+vi.mock('../released', () => ({
+  getReleasedPackages: vi.fn(),
+  getReleasedRoot: vi.fn(),
+}))
 vi.mock('../repo', async () => {
   return {
     getPrivatePackagesMode: (await vi.importActual<typeof import('../repo')>('../repo')).getPrivatePackagesMode,
