@@ -1,7 +1,9 @@
 import type { AIPromptTarget } from '../../types'
 import type { ResolvedRelizyConfig } from '../config'
+import type { AIChangelogLines, AIChanges } from './changes'
 import type { AIReleaseContext } from './prompts'
 import type { AIGenerateRequest } from './provider'
+import { Buffer } from 'node:buffer'
 import { logger } from '@maz-ui/node'
 import { upperFirst } from '@maz-ui/utils/helpers/upperFirst'
 import { formatDuration, isPrerelease, plural } from '@relizy/core'
@@ -10,9 +12,11 @@ import { hasVersionGroups } from '../groups'
 import { describeAIUsage, isAIPreviewEnabled, recordAIRewrite, reportProgress, reportStepNote } from '../progress'
 import { getSocialChangelog } from '../social'
 import { isPrereleaseOnlyRelease } from '../version'
-import { BASE_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TEAMS_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT } from './prompts'
+import { describeAIChanges, getAIChanges } from './changes'
+import { BASE_PROMPT, CHANGES_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TEAMS_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT } from './prompts'
 import { getAIProvider } from './registry'
 
+export type { AIChangelogLines } from './changes'
 export type { AIReleaseContext } from './prompts'
 
 const PLATFORM_PROMPTS: Record<AIPromptTarget, string> = {
@@ -192,18 +196,22 @@ export async function aiSafetyCheck({ config }: { config: ResolvedRelizyConfig }
  * The AI is not called in dry-run (each call costs): the raw text is kept
  * and the output tells that the rewrite is simulated
  */
-function simulateRewrite({ subject, provider }: { subject: string, provider: string }): void {
+function simulateRewrite({ subject, provider, changes }: { subject: string, provider: string, changes?: AIChanges }): void {
+  const details = changes
+    ? `, ${describeAIChanges(changes)}`
+    : ''
   logger.info(`✨ AI rewrite of ${subject} simulated (dry run, --ai-preview to call the AI): the raw text is kept`)
-  reportStepNote(`${upperFirst(subject)}: AI rewrite simulated (${provider} not called in dry run, see --ai-preview)`, { ai: true })
+  reportStepNote(`${upperFirst(subject)}: AI rewrite simulated (${provider} not called in dry run, see --ai-preview${details})`, { ai: true })
   recordAIRewrite({ subject, provider, simulated: true })
 }
 
 /**
  * Call the provider, and record the rewrite with its duration, tokens and cost
  */
-async function rewrite({ subject, config, request }: {
+async function rewrite({ subject, config, changes, request }: {
   subject: string
   config: ResolvedRelizyConfig
+  changes?: AIChanges
   request: AIGenerateRequest
 }): Promise<string> {
   const provider = getAIProvider(config)
@@ -211,12 +219,19 @@ async function rewrite({ subject, config, request }: {
   logger.info(`✨ Rewriting ${subject} with AI (${provider.name})`)
   reportProgress(`Rewriting ${subject} with AI (${provider.name})`, { ai: true })
 
-  const { text, usage = {} } = await provider.generate(config, request)
+  const { text, usage = {} } = await provider.generate(config, changes
+    ? { ...request, systemPrompt: `${request.systemPrompt}\n\n${CHANGES_PROMPT}`, changes: changes.text }
+    : request)
 
   const durationMs = Date.now() - started
   const details = [
     formatDuration(durationMs),
     ...describeAIUsage(usage),
+    ...(changes
+      ? [
+          describeAIChanges(changes),
+        ]
+      : []),
   ].join(', ')
   logger.info(`✨ ${upperFirst(subject)} rewritten by AI in ${details}`)
   reportStepNote(`${upperFirst(subject)} rewritten by AI (${provider.name}) in ${details}`, { ai: true })
@@ -238,9 +253,28 @@ function getRewrittenBodies(): Map<string, string> {
   return getRunState(RELEASE_BODIES, () => new Map())
 }
 
+/** What explains the changelogs of a call to the model, shown with `--log-level verbose` */
+async function readAIChanges({ config, changelogs, prompt }: { config: ResolvedRelizyConfig, changelogs: AIChangelogLines[], prompt: string }): Promise<AIChanges | undefined> {
+  const changes = await getAIChanges({
+    config,
+    changelogs,
+    maxPromptSize: getAIProvider(config).maxPromptSize,
+    promptSize: Buffer.byteLength(prompt),
+  })
+  if (changes) {
+    logger.verbose('AI input changes:', changes.text)
+  }
+
+  return changes
+}
+
 interface AIReleaseBodyOptions {
   config: ResolvedRelizyConfig
   rawBody: string
+  /**
+   * The lines of the changelog, for their code and descriptions (`ai.includeDiff`, `ai.includePrDescription`)
+   */
+  changelog?: AIChangelogLines
   context?: AIReleaseContext
   dryRun?: boolean
 }
@@ -249,7 +283,7 @@ interface AIReleaseBodyOptions {
  * Rewrite the changes of a release. The same changes of the same version, with
  * the same prompt, are rewritten once per run.
  */
-async function generateAIReleaseBody({ config, target, rawBody, subject, context, dryRun = false }: AIReleaseBodyOptions & {
+async function generateAIReleaseBody({ config, target, rawBody, changelog, subject, context, dryRun = false }: AIReleaseBodyOptions & {
   target: 'changelog' | 'providerRelease'
   subject: string
 }): Promise<string> {
@@ -291,8 +325,16 @@ async function generateAIReleaseBody({ config, target, rawBody, subject, context
     return text
   }
 
+  const changes = await readAIChanges({
+    config,
+    changelogs: changelog
+      ? [changelog]
+      : [],
+    prompt: rawBody,
+  })
+
   if (dryRun && !isAIPreviewEnabled()) {
-    simulateRewrite({ subject, provider: provider.name })
+    simulateRewrite({ subject, provider: provider.name, changes })
     return share(rawBody)
   }
 
@@ -300,6 +342,7 @@ async function generateAIReleaseBody({ config, target, rawBody, subject, context
     const output = await rewrite({
       subject,
       config,
+      changes,
       request: { systemPrompt, prompt: rawBody, context },
     })
     logger.verbose('AI output body:', output)
@@ -335,11 +378,13 @@ export function generateAIChangelogBody({ packageName, ...options }: AIReleaseBo
   })
 }
 
-export async function generateAISocialChangelog({ config, rawBody, fallbackBody, platform, maxLength, context, dryRun = false }: {
+export async function generateAISocialChangelog({ config, rawBody, changelog, fallbackBody, platform, maxLength, context, dryRun = false }: {
   config: ResolvedRelizyConfig
   dryRun?: boolean
   /** Input sent to the AI. Typically the rich (non-minified) changelog so the model has context. */
   rawBody: string
+  /** The lines of the changelog, for their code and descriptions */
+  changelog?: AIChangelogLines
   /** Value returned when the AI fails and fallback is 'raw'. Defaults to rawBody. */
   fallbackBody?: string
   platform: AISocialPlatform
@@ -361,8 +406,16 @@ export async function generateAISocialChangelog({ config, rawBody, fallbackBody,
   logger.verbose(`AI system prompt (${platform}):`, systemPrompt)
   logger.verbose(`AI input body (${platform}):`, rawBody)
 
+  const changes = await readAIChanges({
+    config,
+    changelogs: changelog
+      ? [changelog]
+      : [],
+    prompt: rawBody,
+  })
+
   if (dryRun && !isAIPreviewEnabled()) {
-    simulateRewrite({ subject, provider: provider.name })
+    simulateRewrite({ subject, provider: provider.name, changes })
     return fallbackValue
   }
 
@@ -370,6 +423,7 @@ export async function generateAISocialChangelog({ config, rawBody, fallbackBody,
     const output = await rewrite({
       subject,
       config,
+      changes,
       request: { systemPrompt, prompt: rawBody, context },
     })
     logger.verbose(`AI output body (${platform}):`, output)
@@ -393,6 +447,10 @@ export interface AISocialRelease {
    * Changelog of the version (markdown)
    */
   body: string
+  /**
+   * Its lines, for their code and descriptions
+   */
+  changelog?: AIChangelogLines
   /**
    * Maximum number of highlights (Twitter)
    */
@@ -444,8 +502,14 @@ export async function generateAISocialReleases({ config, releases, platform, max
   logger.verbose(`AI system prompt (${platform}):`, systemPrompt)
   logger.verbose(`AI input body (${platform}):`, prompt)
 
+  const changes = await readAIChanges({
+    config,
+    changelogs: input.flatMap(release => release.changelog ?? []),
+    prompt,
+  })
+
   if (dryRun && !isAIPreviewEnabled()) {
-    simulateRewrite({ subject, provider: provider.name })
+    simulateRewrite({ subject, provider: provider.name, changes })
     return new Map()
   }
 
@@ -453,6 +517,7 @@ export async function generateAISocialReleases({ config, releases, platform, max
     const output = await rewrite({
       subject,
       config,
+      changes,
       request: { systemPrompt, prompt },
     })
     const rewritten = new Map([

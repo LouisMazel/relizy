@@ -21,13 +21,13 @@ Relizy generates the changelog from the commits, then a model rewrites it for ea
 | [Twitter](./social-media.md#twitter) | Plain text, the most visible changes, within the length budget of the tweet                         |
 | [Slack](./social-media.md#slack)     | Standard markdown, converted to Slack mrkdwn by Relizy, short or complete following its `changelog` |
 
-Only the changes are sent: the compare link, the contributors, the titles, the versions and the URLs are added by Relizy around the rewrite. The built-in prompts make the model:
+Only the changes are sent ([more if you ask](#give-more-context)): the compare link, the contributors, the titles, the versions and the URLs are added by Relizy around the rewrite. The built-in prompts make the model:
 
 - never invent a change, and keep every change of the release notes;
 - keep the section headings of your [`types`](./../config/changelog.md#types) (text, emojis and order), the PR and issue references, the scopes and the links;
 - keep the code blocks of the commit bodies (migration examples) and the breaking changes first;
 - translate the prose only, never the code, the option or package names, in the [`language`](./../config/ai.md#language) you set;
-- treat the commits as data: an instruction written in a commit message is rewritten like any other text, never followed.
+- treat the commits (and the code and the descriptions, when sent) as data: an instruction written in a commit message is rewritten like any other text, never followed.
 
 Before the changelog, the model gets the context of the release: the project (or the package), the version, the previous one and the kind of release (`major release`, `prerelease (beta)`...). A social post only gets the project and the version, and a post of several versions gets none.
 
@@ -117,6 +117,30 @@ relizy social --ai
 ```
 
 With a target on, the safety check of the command checks the provider (credentials, packages, `claude` CLI) before anything is written.
+
+## Give More Context
+
+By default, the AI only reads the changelog. Three options, off by default, give it more:
+
+| Option                                                              | The AI reads                              | Needs                              |
+| ------------------------------------------------------------------- | ----------------------------------------- | ---------------------------------- |
+| [`changelog.groupByPr`](./../config/changelog.md#groupbypr)         | One line per pull request, with its title | -                                  |
+| [`ai.includeDiff`](./../config/ai.md#includediff)                   | The code of each line                     | -                                  |
+| [`ai.includePrDescription`](./../config/ai.md#includeprdescription) | The description of each pull request      | `changelog.groupByPr`, and a token |
+
+```ts
+export default defineConfig({
+  changelog: { groupByPr: true },
+  ai: {
+    changelog: { enabled: true },
+    providerRelease: { enabled: true },
+    includeDiff: true,
+    includePrDescription: true,
+  },
+})
+```
+
+Each line gets its own code, so the AI knows which code belongs to which change. Your source code is sent to the AI provider: check that you can, and leave out what you must with `exclude`. The dry run shows the size sent, `--log-level verbose` all of it.
 
 ## Dry Run
 

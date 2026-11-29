@@ -1771,12 +1771,18 @@ describe('Given social command with version groups', () => {
           id: '1',
           title: 'Maz UI 7.0.0',
           body: '### 🚀 Features\n\n- **menu:** Add a menu',
+          changelog: expect.objectContaining({
+            packagePath: expect.any(String),
+          }),
           highlights: 3,
         },
         {
           id: '2',
           title: '@scope/nav 1.3.0',
           body: '### 🚀 Features\n\n- **menu:** Add a menu',
+          changelog: expect.objectContaining({
+            packagePath: expect.any(String),
+          }),
           highlights: 1,
         },
       ],
@@ -1840,7 +1846,12 @@ describe('Given social command with version groups', () => {
     expect(generateAISocialReleases).toHaveBeenCalledWith(expect.objectContaining({
       platform: 'slack',
       releases: [
-        { id: '1', title: 'Maz UI 7.0.0', body: '### 🚀 Features\n\n- **menu:** Add a menu' },
+        {
+          id: '1',
+          title: 'Maz UI 7.0.0',
+          body: '### 🚀 Features\n\n- **menu:** Add a menu',
+          changelog: expect.objectContaining({ packagePath: '/root' }),
+        },
       ],
     }))
     expect(postReleaseToSlack).toHaveBeenCalledWith(expect.objectContaining({

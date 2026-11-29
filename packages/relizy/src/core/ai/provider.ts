@@ -9,6 +9,10 @@ export interface AIGenerateRequest {
    * Sent before the changelog, so the model knows the release
    */
   context?: AIReleaseContext
+  /**
+   * What explains the changes (code, descriptions of the pull requests), sent before the changelog
+   */
+  changes?: string
 }
 
 export interface AIGenerateResult {
@@ -21,6 +25,10 @@ export interface AIGenerateResult {
 
 export interface AIProvider {
   name: string
+  /**
+   * The largest prompt it accepts, in bytes
+   */
+  maxPromptSize?: number
   safetyCheck: (config: ResolvedRelizyConfig) => void | Promise<void>
   generate: (config: ResolvedRelizyConfig, request: AIGenerateRequest) => Promise<AIGenerateResult>
 }

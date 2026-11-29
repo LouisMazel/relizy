@@ -1046,6 +1046,12 @@ describe('Given gitlab function', () => {
       expect(generateAIProviderReleaseBody).toHaveBeenCalledWith({
         config,
         rawBody: '### Features\n\n- Original feature',
+        changelog: {
+          lines: [
+            expect.objectContaining({ description: 'feature' }),
+          ],
+          packagePath: '/root',
+        },
         label: 'v1.0.0',
         // What the model knows of the release, besides its changelog
         context: { project: 'test', version: '1.0.0', previousVersion: '0.9.0' },

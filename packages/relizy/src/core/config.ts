@@ -194,6 +194,8 @@ export function getDefaultConfig(cwd = process.cwd()) {
           model: 'haiku',
         },
       },
+      includeDiff: false,
+      includePrDescription: false,
       changelog: { enabled: false },
       providerRelease: { enabled: false },
       social: {

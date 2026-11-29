@@ -2,9 +2,11 @@ import type { MergedPullRequest } from '@relizy/core'
 import type { GitCommit } from '../types'
 import type { ResolvedRelizyConfig } from './config'
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { readFileSync } from 'node:fs'
 import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
 import { getMergedPullRequests, groupCommitsByPullRequest, NEW_PACKAGE_MARKER } from '@relizy/core'
+import fastGlob from 'fast-glob'
 import { getEventContext, getRunState } from './events'
 import { getProviderApi } from './merge-preview/api'
 
@@ -24,39 +26,98 @@ export function withPendingPullRequest<T>(pullRequest: MergedPullRequest | undef
     : run()
 }
 
-const TITLES = Symbol('pull request titles')
+const PULL_REQUESTS = Symbol('pull requests')
 
-/** The title of a pull request whose merge commit does not hold it, read from the API with a token */
-async function fetchTitle(config: ResolvedRelizyConfig, { number }: MergedPullRequest): Promise<string | undefined> {
+interface PullRequestText {
+  title?: string
+  description?: string
+}
+
+/** The pull request read from the API, with a token: empty without one, or when it cannot be read */
+async function fetchPullRequest(config: ResolvedRelizyConfig, number: number): Promise<PullRequestText> {
   const provider = config.repo?.provider
   const api = provider === 'github' || provider === 'gitlab'
     ? getProviderApi(config, provider)
     : undefined
   if (!api) {
-    return undefined
+    return {}
   }
 
   try {
-    const { title } = await api.request<{ title?: string }>('GET', `${provider === 'github'
+    const { title, body, description } = await api.request<{ title?: string, body?: string | null, description?: string | null }>('GET', `${provider === 'github'
       ? '/pulls'
       : '/merge_requests'}/${number}`)
-    return title
+
+    return { title, description: (body ?? description) || undefined }
   }
   catch (error) {
-    logger.debug(`Cannot read the title of the pull request ${number}: ${getErrorMessage(error)}`)
-    return undefined
+    logger.debug(`Cannot read the pull request ${number}: ${getErrorMessage(error)}`)
+    return {}
   }
 }
 
 /** Read once per run, for every changelog */
-function getTitle(config: ResolvedRelizyConfig, pullRequest: MergedPullRequest): Promise<string | undefined> {
-  const titles = getEventContext()
-    ? getRunState(TITLES, () => new Map<string, Promise<string | undefined>>())
-    : new Map<string, Promise<string | undefined>>()
-  const title = titles.get(pullRequest.reference) ?? fetchTitle(config, pullRequest)
-  titles.set(pullRequest.reference, title)
+function readPullRequest(config: ResolvedRelizyConfig, { number }: MergedPullRequest): Promise<PullRequestText> {
+  const pullRequests = getEventContext()
+    ? getRunState(PULL_REQUESTS, () => new Map<number, Promise<PullRequestText>>())
+    : new Map<number, Promise<PullRequestText>>()
+  const pullRequest = pullRequests.get(number) ?? fetchPullRequest(config, number)
+  pullRequests.set(number, pullRequest)
 
-  return title
+  return pullRequest
+}
+
+const TEMPLATE_PATTERNS = [
+  '{.,.github,docs}/pull_request_template.md',
+  '{.,.github,docs}/PULL_REQUEST_TEMPLATE/*.md',
+  '.gitlab/merge_request_templates/*.md',
+]
+
+/** The lines of the templates of the repository: left as is, they say nothing */
+function getTemplateLines(cwd: string): Set<string> {
+  const files = fastGlob.sync(TEMPLATE_PATTERNS, {
+    cwd,
+    absolute: true,
+    dot: true,
+    caseSensitiveMatch: false,
+  })
+
+  return new Set(files.flatMap(file => readFileSync(file, 'utf8').split('\n').map(line => line.trim())).filter(Boolean))
+}
+
+/**
+ * The description of a pull request, without what its author did not write: the
+ * comments, the checkboxes, the text of the template and the headings of empty
+ * sections. Undefined when nothing is left.
+ */
+export function cleanDescription(description: string, templateLines: Set<string>): string | undefined {
+  const lines = description
+    .replaceAll('\r\n', '\n')
+    // An unclosed comment hides the rest of the description
+    .replaceAll(/<!--[\s\S]*?(?:-->|$)/g, '')
+    .split('\n')
+    .filter(line => !/^\s*[-*+] \[[ x]\]/i.test(line))
+    .filter(line => /^#{1,6} /.test(line) || !templateLines.has(line.trim()))
+
+  // A heading is kept with its content
+  const kept = lines.filter((line, index) => {
+    if (!/^#{1,6} /.test(line)) {
+      return true
+    }
+    const next = lines.slice(index + 1).find(candidate => candidate.trim())
+    return next !== undefined && !/^#{1,6} /.test(next)
+  })
+
+  return kept.join('\n').replaceAll(/\n{3,}/g, '\n\n').trim() || undefined
+}
+
+/** The description of a merged pull request, cleaned (see `cleanDescription`), from the API with a token */
+export async function getPullRequestDescription(config: ResolvedRelizyConfig, pullRequest: MergedPullRequest): Promise<string | undefined> {
+  const { description } = await readPullRequest(config, pullRequest)
+
+  return description
+    ? cleanDescription(description, getTemplateLines(config.cwd))
+    : undefined
 }
 
 /** The branches of `sync.rules` stay after their merge: merging one is not a pull request of its own */
@@ -97,7 +158,7 @@ export async function groupChangelogCommits({ commits, config, packagePath, from
   const pullRequests = await Promise.all(merged
     .filter(pullRequest => pullRequest.hashes.some(hash => hashes.has(hash)))
     .map(async (pullRequest) => {
-      const title = pullRequest.title ?? await getTitle(config, pullRequest)
+      const title = pullRequest.title ?? (await readPullRequest(config, pullRequest)).title
       return title
         ? { ...pullRequest, title }
         : pullRequest
