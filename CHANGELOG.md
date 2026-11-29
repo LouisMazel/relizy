@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.5.0-beta.4 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.3...v2.5.0-beta.4)
+
+### 🩹 Fixes
+
+- **relizy:** `provider-release` alone now creates the right release with the changelog text, and release previews run faster ([#243](https://github.com/LouisMazel/relizy/pull/243))
+
+  - After a release, `provider-release` alone creates the release of the current version when tagged, from the previous release to its tag; before, it was empty or the next version's with `--from`
+  - In `independent` mode and with version groups, `provider-release` alone only creates the versions of the last release
+  - With `ai.changelog` and `ai.providerRelease` on and the same prompts, release notes reuse the version's text from `CHANGELOG.md` instead of calling the AI again
+  - The AI is still called when the changelog entry is missing or raw, or when a `generate:changelog` hook changes the file
+  - `mergePreview()` checks published versions in parallel, over HTTP first; `previewRelease()`, `previewChangelog()` and `commitlint()` read git refs and ranges once
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.3 (2026-11-29)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.2...v2.5.0-beta.3)

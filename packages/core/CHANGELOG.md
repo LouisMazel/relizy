@@ -1,5 +1,17 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.3 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.2...@relizy/core@2.6.0-beta.3)
+
+### 🩹 Fixes
+
+- **core:** Create the right release with provider-release alone, with the text of the changelog ([#243](https://github.com/LouisMazel/relizy/pull/243))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.2 (2026-11-29)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.1...@relizy/core@2.6.0-beta.2)
