@@ -222,6 +222,11 @@ describe('Given the changes explained to the AI', () => {
       expect(text).toContain('- With GitHub')
     })
 
+    it('Then a word followed by a parenthesis is not a function', async () => {
+      output = '<change id="1"><summary>Sign in with the provider(s) of your choice.</summary></change>'
+      expect((await rewrite()).text).toContain('provider(s)')
+    })
+
     it('Then a summary naming such a function keeps the raw text', async () => {
       vi.spyOn(logger, 'warn').mockImplementation(() => {})
       output = '<change id="1"><summary>New `internalHelper()`.</summary></change>'

@@ -182,7 +182,12 @@ function cleanText(text: string, source: string): string {
  * only, it is internal more often than not
  */
 function namesUnknownFunction(text: string, source: string): boolean {
-  return text.split('(').slice(0, -1).some((before) => {
+  // In code only: "option(s)" is a word
+  const code = [
+    ...text.matchAll(/`([^`]+)`/g),
+  ].map(([, span]) => span!)
+
+  return code.flatMap(span => span.split('(').slice(0, -1)).some((before) => {
     const name = /[\w$]{1,100}$/.exec(before)?.[0]
 
     return name !== undefined && !source.includes(name)
