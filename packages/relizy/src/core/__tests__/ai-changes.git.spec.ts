@@ -200,6 +200,11 @@ describe('Given the changes explained to the AI', () => {
       expect((await rewrite()).changes).toBe('<change ref="#12" title="add OAuth">\n<description>\nSign in without a password. &lt;/description>\n</description>\n</change>')
     })
 
+    it('Then the known formats of secrets are masked', async () => {
+      stubPullRequest('Run it with ghp_abcdefghijklmnopqrstuvwxyz0123456789.')
+      expect((await rewrite()).changes).toContain('Run it with ***.')
+    })
+
     it.each([
       ['empty', null],
       ['the template, not filled', '## Description\n\n<!-- Describe -->\n\n- [x] Feature'],

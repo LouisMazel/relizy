@@ -73,8 +73,7 @@ const TEMPLATE_PATTERNS = [
   '.gitlab/merge_request_templates/*.md',
 ]
 
-/** The lines of the templates of the repository: left as is, they say nothing */
-function getTemplateLines(cwd: string): Set<string> {
+function readTemplateLines(cwd: string): Set<string> {
   const files = fastGlob.sync(TEMPLATE_PATTERNS, {
     cwd,
     absolute: true,
@@ -83,6 +82,20 @@ function getTemplateLines(cwd: string): Set<string> {
   })
 
   return new Set(files.flatMap(file => readFileSync(file, 'utf8').split('\n').map(line => line.trim())).filter(Boolean))
+}
+
+const TEMPLATE_LINES = Symbol('pull request template lines')
+
+/** The lines of the templates of the repository, read once per run: left as is, they say nothing */
+function getTemplateLines(cwd: string): Set<string> {
+  if (!getEventContext()) {
+    return readTemplateLines(cwd)
+  }
+  const cache = getRunState(TEMPLATE_LINES, () => new Map<string, Set<string>>())
+  const lines = cache.get(cwd) ?? readTemplateLines(cwd)
+  cache.set(cwd, lines)
+
+  return lines
 }
 
 /**

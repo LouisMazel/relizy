@@ -2,7 +2,7 @@ import type { GitCommit, PullRequestCommit } from '@relizy/core'
 import type { ResolvedRelizyConfig } from '../config'
 import { Buffer } from 'node:buffer'
 import { logger } from '@maz-ui/node'
-import { getPosixRelativePath, readChangedCode } from '@relizy/core'
+import { getPosixRelativePath, readChangedCode, redactSecretsInText } from '@relizy/core'
 import { getRunState } from '../events'
 import { getPullRequestDescription } from '../pull-requests'
 
@@ -112,7 +112,7 @@ function formatCode({ line, config, packagePath, maxSize }: { line: GitCommit, c
 
   // Without its whole diff, the messages of the commits tell what a pull request is made of
   const messages = code.omitted.length > 0 && isPullRequestCommit(line)
-    ? line.commits.map(({ message }) => `- ${message}`).join('\n')
+    ? redactSecretsInText(line.commits.map(({ message }) => `- ${message}`).join('\n'))
     : ''
 
   return [
@@ -140,7 +140,7 @@ async function formatDescription(line: GitCommit, config: ResolvedRelizyConfig):
     return ''
   }
 
-  const description = await getPullRequestDescription(config, line.pullRequest)
+  const description = redactSecretsInText(await getPullRequestDescription(config, line.pullRequest) ?? '')
 
   return description
     ? `<description>\n${escapeTags(cut(description, MAX_DESCRIPTION_SIZE))}\n</description>`
