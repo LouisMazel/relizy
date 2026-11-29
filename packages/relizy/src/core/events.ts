@@ -46,7 +46,7 @@ export interface StepStartEvent extends ProgressEventBase {
 
 /** A safety check of the release: a token, the registry, the branch... */
 export interface StepCheck {
-  /** `provider-release` (its token), `publish` (the registry), `social` (the credentials), `branch` (up to date with its remote), `push` (the access to the remote), `sync` (the branches to merge into, the access to them) */
+  /** `provider-release` (its token), `changelog` (the AI provider, only when the AI rewrites the changelogs), `publish` (the registry), `social` (the credentials), `branch` (up to date with its remote), `push` (the access to the remote), `sync` (the branches to merge into, the access to them) */
   name: string
   status: 'passed' | 'failed' | 'skipped'
   /** Why it failed or is skipped */

@@ -110,4 +110,4 @@ A tag orphaned by a rebase gives a wrong range: see [Rewritten Tags & Rebases](.
 - A breaking change explains the migration in its `BREAKING CHANGE:` footer.
 - `relizy commitlint` checks the messages and shows the changelog entry of a commit, see [Commitlint](./../commitlint/index.md).
 
-To rewrite the release notes of the provider releases and of the social posts with AI, see [AI Changelog](./ai-changelog.md).
+To rewrite the changelogs, the notes of the provider releases and the social posts with AI, see [AI Changelog](./ai-changelog.md).

@@ -1,6 +1,6 @@
 ---
 title: AI Configuration
-description: Options of the AI rewrites of the provider release notes and of the social posts - provider, model, credentials, language, fallback, prompts and targets.
+description: Options of the AI rewrites of the changelogs, of the provider release notes and of the social posts - provider, model, credentials, language, fallback, prompts and targets.
 keywords: ai config, ai provider, claude-code, ai-sdk, model, anthropic api key, extraGuidelines, systemPromptOverrides, providerRelease ai, social ai
 category: Configuration
 tags: [config, ai, claude, ai-sdk, release-notes, social]
@@ -10,7 +10,7 @@ tags: [config, ai, claude, ai-sdk, release-notes, social]
 
 {{ $frontmatter.description }}
 
-Every AI rewrite is off by default: turn on the targets you want with [`providerRelease`](#providerrelease) and [`social`](#social). Setup of the providers, dry run and examples: [AI-Enhanced Changelogs](./../guide/ai-changelog.md).
+Every AI rewrite is off by default: turn on the targets you want with [`changelog`](#changelog), [`providerRelease`](#providerrelease) and [`social`](#social). Setup of the providers, dry run and examples: [AI-Enhanced Changelogs](./../guide/ai-changelog.md).
 
 ```ts
 import { defineConfig } from 'relizy'
@@ -18,6 +18,7 @@ import { defineConfig } from 'relizy'
 export default defineConfig({
   ai: {
     language: 'en',
+    changelog: { enabled: true },
     providerRelease: { enabled: true },
     social: {
       twitter: { enabled: true },
@@ -111,7 +112,7 @@ Language of the output, as an ISO 639-1 code (`fr`) or an English name (`French`
 When a call fails (network, quota, credentials):
 
 - `raw`: warn, and keep the text without AI. With several versions in a post, a version missing from the output also keeps its raw changelog.
-- `fail`: throw. `relizy provider-release` and `relizy social` fail with code `1`; in `relizy release`, the step is marked as failed and the release goes on, as for any failed provider release or post.
+- `fail`: throw. `relizy changelog`, `relizy provider-release` and `relizy social` fail with code `1`; in `relizy release`, the step is marked as failed and the release goes on, as for any failed provider release or post. A failed changelog stops the release, before anything is published.
 
 ## onlyStable
 
@@ -131,9 +132,9 @@ export default defineConfig({
 
 ## extraGuidelines
 
-- **Type:** `string | { global?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
+- **Type:** `string | { global?: string, changelog?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
 
-Directives appended to the built-in prompts. A string applies to every target. With an object, `global` applies to every target, then `providerRelease`, `twitter`, `slack` or `teams` to its target:
+Directives appended to the built-in prompts. A string applies to every target. With an object, `global` applies to every target, then `changelog`, `providerRelease`, `twitter`, `slack` or `teams` to its target:
 
 ```ts
 export default defineConfig({
@@ -149,7 +150,7 @@ export default defineConfig({
 
 ## systemPromptOverrides
 
-- **Type:** `{ providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
+- **Type:** `{ changelog?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
 
 Replaces the whole built-in prompt of a target: the base prompt, the prompt of the platform and the `extraGuidelines` are not sent for it. Prefer `extraGuidelines` to add rules.
 
@@ -169,6 +170,26 @@ export default defineConfig({
   },
 })
 ```
+
+## changelog
+
+### enabled {#changelog-enabled}
+
+- **Type:** `boolean`
+- **Default:** `false`
+
+Rewrite the changes of the `CHANGELOG.md` files. In a release, the GitHub and GitLab releases with the same changes get the same text, without a second call (unless their prompts differ: `extraGuidelines` or `systemPromptOverrides` of one of them).
+
+One call per changelog: the root one and one per released package. The root changelog of an `independent` release gathers the ones of its packages, without a call. The [`generate:changelog`](./hooks.md#generate-changelog) hook runs on the rewritten text.
+
+`--ai` of `relizy release` does not turn it on: set it here.
+
+### onlyStable {#changelog-onlystable}
+
+- **Type:** `boolean`
+- **Default:** [`ai.onlyStable`](#onlystable)
+
+Leave the changelogs of the prereleases without AI. A [version group](./monorepo.md#groups) can override `enabled` and `onlyStable` with its own `ai.changelog`.
 
 ## providerRelease
 
@@ -227,4 +248,4 @@ One call per enabled platform and per release, even when the post announces seve
 
 ## CLI
 
-`--ai` and `--no-ai` of `relizy release`, `relizy provider-release` and `relizy social` turn every target on or off for the run. A dry run never calls the AI, unless `--ai-preview`: see [Dry Run](./../guide/ai-changelog.md#dry-run).
+`--ai` and `--no-ai` of `relizy release`, `relizy provider-release` and `relizy social` turn the release notes and the posts on or off for the run. `--no-ai` turns the changelogs off too, `--ai` only turns them on with `relizy changelog`. A dry run never calls the AI, unless `--ai-preview`: see [Dry Run](./../guide/ai-changelog.md#dry-run).

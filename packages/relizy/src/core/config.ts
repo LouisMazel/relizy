@@ -193,6 +193,7 @@ export function getDefaultConfig(cwd = process.cwd()) {
           model: 'haiku',
         },
       },
+      changelog: { enabled: false },
       providerRelease: { enabled: false },
       social: {
         twitter: { enabled: false },

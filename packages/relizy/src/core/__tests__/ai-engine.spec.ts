@@ -1,8 +1,9 @@
 import type { AIGenerateRequest, AIProvider } from '../ai/provider'
 import type { ResolvedRelizyConfig } from '../config'
 import { createMockConfig } from '../../../tests/mocks'
-import { aiSafetyCheck, generateAIProviderReleaseBody, generateAISocialChangelog, generateAISocialReleases } from '../ai/index'
+import { aiSafetyCheck, generateAIChangelogBody, generateAIProviderReleaseBody, generateAISocialChangelog, generateAISocialReleases } from '../ai/index'
 import { BASE_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT, wrapChangelogPrompt } from '../ai/prompts'
+import { runWithEvents } from '../events'
 import { setDryRunOptions, setProgressHandlers, takeReleaseFacts } from '../progress'
 
 let fakeProvider: AIProvider & { lastRequest?: AIGenerateRequest, safetyCheckCalled: boolean }
@@ -99,6 +100,95 @@ describe('generateAIProviderReleaseBody', () => {
     const context = { project: 'relizy', version: '2.0.0', previousVersion: '1.14.3' }
     await generateAIProviderReleaseBody({ config, rawBody: 'body', context })
     expect(fakeProvider.lastRequest?.context).toEqual(context)
+  })
+})
+
+describe('Given a changelog file and release notes with the same changes', () => {
+  const context = { project: 'relizy', version: '2.0.0' }
+
+  it('When they are written in the same command, Then the AI is called once', async () => {
+    const config = createMockConfig({})
+    const generate = vi.spyOn(fakeProvider, 'generate')
+
+    const texts = await runWithEvents(undefined, async () => [
+      await generateAIChangelogBody({
+        config,
+        rawBody: '- feat a',
+        packageName: 'relizy',
+        context: { ...context, previousVersion: '1.0.0' },
+      }),
+      await generateAIProviderReleaseBody({
+        config,
+        rawBody: '- feat a',
+        label: 'v2.0.0',
+        context,
+      }),
+    ])
+
+    expect(texts).toEqual(['AI generated output', 'AI generated output'])
+    expect(generate).toHaveBeenCalledTimes(1)
+  })
+
+  it('When the changes, the version or the guidelines differ, Then the AI is called for each', async () => {
+    const config = createMockConfig({})
+    const guided = createMockConfig({
+      ai: {
+        extraGuidelines: { providerRelease: 'Be concise.' },
+      },
+    })
+    const generate = vi.spyOn(fakeProvider, 'generate')
+
+    await runWithEvents(undefined, async () => {
+      await generateAIChangelogBody({
+        config,
+        rawBody: '- feat a',
+        packageName: 'relizy',
+        context,
+      })
+      await generateAIProviderReleaseBody({ config, rawBody: '- feat b', context })
+      await generateAIProviderReleaseBody({
+        config,
+        rawBody: '- feat a',
+        context: { ...context, version: '2.1.0' },
+      })
+      await generateAIProviderReleaseBody({ config: guided, rawBody: '- feat a', context })
+    })
+
+    expect(generate).toHaveBeenCalledTimes(4)
+  })
+
+  it('When they are written by two commands, Then nothing is shared', async () => {
+    const config = createMockConfig({})
+    const generate = vi.spyOn(fakeProvider, 'generate')
+    const run = () => runWithEvents(undefined, () => generateAIChangelogBody({
+      config,
+      rawBody: '- feat a',
+      packageName: 'relizy',
+      context,
+    }))
+
+    await run()
+    await run()
+
+    expect(generate).toHaveBeenCalledTimes(2)
+  })
+
+  it('When the AI fails for the changelog, Then the release notes try again', async () => {
+    const config = createMockConfig({})
+    const generate = vi.spyOn(fakeProvider, 'generate').mockRejectedValueOnce(new Error('quota'))
+
+    const texts = await runWithEvents(undefined, async () => [
+      await generateAIChangelogBody({
+        config,
+        rawBody: '- feat a',
+        packageName: 'relizy',
+        context,
+      }),
+      await generateAIProviderReleaseBody({ config, rawBody: '- feat a', context }),
+    ])
+
+    expect(texts).toEqual(['- feat a', 'AI generated output'])
+    expect(generate).toHaveBeenCalledTimes(2)
   })
 })
 

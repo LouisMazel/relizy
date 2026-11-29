@@ -5,6 +5,8 @@ import type { AIGenerateRequest } from './provider'
 import { logger } from '@maz-ui/node'
 import { upperFirst } from '@maz-ui/utils/helpers/upperFirst'
 import { formatDuration, isPrerelease, plural } from '@relizy/core'
+import { getEventContext, getRunState } from '../events'
+import { hasVersionGroups } from '../groups'
 import { describeAIUsage, isAIPreviewEnabled, recordAIRewrite, reportProgress, reportStepNote } from '../progress'
 import { getSocialChangelog } from '../social'
 import { isPrereleaseOnlyRelease } from '../version'
@@ -14,6 +16,8 @@ import { getAIProvider } from './registry'
 export type { AIReleaseContext } from './prompts'
 
 const PLATFORM_PROMPTS: Record<AIPromptTarget, string> = {
+  // The changelog files and the release notes share their text
+  changelog: PROVIDER_RELEASE_PROMPT,
   providerRelease: PROVIDER_RELEASE_PROMPT,
   twitter: TWITTER_PROMPT,
   slack: SLACK_PROMPT,
@@ -78,7 +82,11 @@ function assemblePrompt(
   return substitutePlaceholders(parts.join('\n\n'), vars)
 }
 
-export function applyAIOverride(config: ResolvedRelizyConfig, ai?: boolean): void {
+/**
+ * Apply `--ai` / `--no-ai` to the AI targets. The CHANGELOG.md files are opt-in:
+ * `--ai` only turns them on for `relizy changelog` (`changelog: true`).
+ */
+export function applyAIOverride(config: ResolvedRelizyConfig, ai?: boolean, { changelog = false }: { changelog?: boolean } = {}): void {
   if (ai === undefined)
     return
 
@@ -87,6 +95,9 @@ export function applyAIOverride(config: ResolvedRelizyConfig, ai?: boolean): voi
   }
   const aiConfig = config.ai as NonNullable<ResolvedRelizyConfig['ai']>
   // `--ai` and `--no-ai` switch the targets, their `onlyStable` stays
+  if (changelog || !ai) {
+    aiConfig.changelog = { ...aiConfig.changelog, enabled: ai }
+  }
   aiConfig.providerRelease = { ...aiConfig.providerRelease, enabled: ai }
   aiConfig.social = {
     twitter: { ...aiConfig.social?.twitter, enabled: ai },
@@ -113,8 +124,8 @@ export function isAIRunInRelease(config: ResolvedRelizyConfig, target: AIPromptT
 }
 
 function isAIOnlyStable(config: ResolvedRelizyConfig, target: AIPromptTarget): boolean {
-  const targetConfig = target === 'providerRelease'
-    ? config.ai?.providerRelease
+  const targetConfig = target === 'providerRelease' || target === 'changelog'
+    ? config.ai?.[target]
     : config.ai?.social?.[target]
 
   return targetConfig?.onlyStable ?? config.ai?.onlyStable ?? true
@@ -122,6 +133,10 @@ function isAIOnlyStable(config: ResolvedRelizyConfig, target: AIPromptTarget): b
 
 export function isAIProviderReleaseEnabled(config: ResolvedRelizyConfig): boolean {
   return !!config.ai?.providerRelease?.enabled
+}
+
+export function isAIChangelogEnabled(config: ResolvedRelizyConfig): boolean {
+  return !!config.ai?.changelog?.enabled
 }
 
 export function isAISocialEnabled(config: ResolvedRelizyConfig, platform: AISocialPlatform): boolean {
@@ -134,6 +149,38 @@ export function isAISocialEnabled(config: ResolvedRelizyConfig, platform: AISoci
   }
 
   return !!config.social?.[platform]?.enabled && !!config.ai?.social?.[platform]?.enabled
+}
+
+/**
+ * True when the AI rewrites a changelog of the run: the `ai` option of the run
+ * wins, then the `ai.changelog` options of the config and of the version groups.
+ * Never when every version is a prerelease with `onlyStable`.
+ */
+export function usesAIChangelog({ config, ai, versions, groups: only }: {
+  config: ResolvedRelizyConfig
+  ai?: boolean
+  versions?: string[]
+  groups?: string[]
+}): boolean {
+  if (ai !== undefined) {
+    return ai && isAIRunInRelease(config, 'changelog', versions)
+  }
+
+  const usesAI = (targetConfig: ResolvedRelizyConfig) => isAIChangelogEnabled(targetConfig) && isAIRunInRelease(targetConfig, 'changelog', versions)
+
+  if (!hasVersionGroups(config)) {
+    return usesAI(config)
+  }
+
+  return config.monorepo!.groups!
+    .filter(group => !only?.length || only.includes(group.name))
+    .some(group => usesAI({
+      ...config,
+      ai: {
+        ...config.ai,
+        ...group.ai,
+      },
+    }))
 }
 
 export async function aiSafetyCheck({ config }: { config: ResolvedRelizyConfig }): Promise<void> {
@@ -184,15 +231,27 @@ async function rewrite({ subject, config, request }: {
   return text
 }
 
-export async function generateAIProviderReleaseBody({ config, rawBody, label, context, dryRun = false }: {
+const RELEASE_BODIES = Symbol('AI release bodies')
+
+/** The changelogs the AI rewrote in this run, so the changelog files and the release notes share their text */
+function getRewrittenBodies(): Map<string, string> {
+  return getRunState(RELEASE_BODIES, () => new Map())
+}
+
+interface AIReleaseBodyOptions {
   config: ResolvedRelizyConfig
   rawBody: string
-  /**
-   * The release, for the output: `v2.0.0`
-   */
-  label?: string
   context?: AIReleaseContext
   dryRun?: boolean
+}
+
+/**
+ * Rewrite the changes of a release. The same changes of the same version, with
+ * the same prompt, are rewritten once per run.
+ */
+async function generateAIReleaseBody({ config, target, rawBody, subject, context, dryRun = false }: AIReleaseBodyOptions & {
+  target: 'changelog' | 'providerRelease'
+  subject: string
 }): Promise<string> {
   if (!rawBody.trim()) {
     logger.debug('AI skipped: empty changelog body')
@@ -200,18 +259,41 @@ export async function generateAIProviderReleaseBody({ config, rawBody, label, co
   }
 
   const provider = getAIProvider(config)
-  const subject = label
-    ? `the notes of ${label}`
-    : 'the release notes'
-
-  const systemPrompt = assemblePrompt(config, 'providerRelease')
+  const systemPrompt = assemblePrompt(config, target)
 
   logger.verbose('AI system prompt:', systemPrompt)
   logger.verbose('AI input body:', rawBody)
 
+  // Shared by the steps of a command, never between two of them
+  const key = context?.version && getEventContext()
+    ? JSON.stringify([
+        provider.name,
+        systemPrompt,
+        context.project,
+        context.version,
+        rawBody,
+      ])
+    : undefined
+  const rewritten = key === undefined
+    ? undefined
+    : getRewrittenBodies().get(key)
+
+  if (rewritten !== undefined) {
+    logger.info(`✨ The AI rewrite of the same changes is reused for ${subject}`)
+    reportStepNote(`${upperFirst(subject)}: same text as the changelog, no AI call`, { ai: true })
+    return rewritten
+  }
+
+  const share = (text: string): string => {
+    if (key !== undefined) {
+      getRewrittenBodies().set(key, text)
+    }
+    return text
+  }
+
   if (dryRun && !isAIPreviewEnabled()) {
     simulateRewrite({ subject, provider: provider.name })
-    return rawBody
+    return share(rawBody)
   }
 
   try {
@@ -221,11 +303,36 @@ export async function generateAIProviderReleaseBody({ config, rawBody, label, co
       request: { systemPrompt, prompt: rawBody, context },
     })
     logger.verbose('AI output body:', output)
-    return output
+    return share(output)
   }
   catch (error) {
     return handleFallback(config, rawBody, error)
   }
+}
+
+export function generateAIProviderReleaseBody({ label, ...options }: AIReleaseBodyOptions & {
+  /**
+   * The release, for the output: `v2.0.0`
+   */
+  label?: string
+}): Promise<string> {
+  return generateAIReleaseBody({
+    ...options,
+    target: 'providerRelease',
+    subject: label
+      ? `the notes of ${label}`
+      : 'the release notes',
+  })
+}
+
+export function generateAIChangelogBody({ packageName, ...options }: AIReleaseBodyOptions & {
+  packageName: string
+}): Promise<string> {
+  return generateAIReleaseBody({
+    ...options,
+    target: 'changelog',
+    subject: `the changelog of ${packageName}`,
+  })
 }
 
 export async function generateAISocialChangelog({ config, rawBody, fallbackBody, platform, maxLength, context, dryRun = false }: {

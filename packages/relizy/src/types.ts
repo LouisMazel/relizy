@@ -644,7 +644,7 @@ export interface VersionGroup {
    * `{ providerRelease: { enabled: false } }` to create the provider releases
    * of the group without AI.
    */
-  ai?: Pick<AIConfig, 'providerRelease'>
+  ai?: Pick<AIConfig, 'changelog' | 'providerRelease'>
 }
 
 export type ConfigType = {
@@ -881,6 +881,16 @@ export interface ChangelogOptions extends ChangelogConfig {
    * Custom suffix for prerelease versions - replace the last .X with .suffix (e.g. 1.0.0-beta.0 -> 1.0.0-beta.suffix)
    */
   suffix?: string
+  /**
+   * Override AI configuration for this run
+   * true = force-enable AI, false = force-disable AI, undefined = use config
+   */
+  ai?: boolean
+  /**
+   * Check the AI provider before writing, when the AI rewrites the changelogs
+   * @default true
+   */
+  safetyCheck?: boolean
   /**
    * Override of `monorepo.privatePackages`: `release` generates the changelogs of the private packages too
    */
@@ -1792,7 +1802,7 @@ export interface AiSdkProviderOptions {
   reasoning?: CallSettings['reasoning']
 }
 
-export type AIPromptTarget = 'providerRelease' | 'twitter' | 'slack' | 'teams'
+export type AIPromptTarget = 'changelog' | 'providerRelease' | 'twitter' | 'slack' | 'teams'
 export type AISystemPromptOverrides = Partial<Record<AIPromptTarget, string>>
 
 export interface AIExtraGuidelines extends Partial<Record<AIPromptTarget, string>> {
@@ -1875,6 +1885,12 @@ export interface AIConfig {
    * @default true
    */
   onlyStable?: boolean
+  /**
+   * Enable AI rewriting for the `CHANGELOG.md` files. In a release, the notes of
+   * the GitHub/GitLab releases with the same changes reuse the same text.
+   * `--ai` of `relizy release` does not turn it on.
+   */
+  changelog?: AITargetConfig
   /**
    * Enable AI rewriting for GitHub/GitLab release notes.
    */

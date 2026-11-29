@@ -30,6 +30,8 @@ The flags of [`relizy changelog`](./../cli/changelog.md#options), camelCased, an
 | `suffix`            | Without `bumpResult`, the prerelease suffix of the versions, as for [`bump()`](./bump.md)                            |
 | `privatePackages`   | Overrides [`monorepo.privatePackages`](./../config/monorepo.md#privatepackages)                                      |
 | `includeCommitBody` | Overrides [`changelog.includeCommitBody`](./../config/changelog.md#includecommitbody)                                |
+| `ai`                | `true` or `false` forces or disables the AI rewrite, see [`ai.changelog`](./../config/ai.md#changelog)               |
+| `safetyCheck`       | `false` skips the check of the AI provider                                                                           |
 
 See [ChangelogOptions](./../typedoc/interfaces/ChangelogOptions.md) for the types.
 
