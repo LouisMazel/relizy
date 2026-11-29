@@ -15,15 +15,19 @@ The log of a CI job is not readable by a program while the job runs (GitHub answ
 
 ## Turn It On
 
-| Where                                                   | How                                     | Default |
-| ------------------------------------------------------- | --------------------------------------- | ------- |
-| [GitHub action](./github-actions.md#the-relizy-action)  | `report-status` input                   | on      |
-| [GitLab component](./gitlab-ci.md#the-relizy-component) | `report-status` input                   | off     |
-| Config                                                  | `release: { report: { status: true } }` | off     |
-| CLI                                                     | `--report-status`, `--no-report-status` |         |
-| API                                                     | `release({ report: { status: true } })` |         |
+| Where                                                   | How                                            | Default |
+| ------------------------------------------------------- | ---------------------------------------------- | ------- |
+| [GitHub action](./github-actions.md#the-relizy-action)  | `report-status` input                          | `auto`  |
+| [GitLab component](./gitlab-ci.md#the-relizy-component) | `report-status` input                          | `false` |
+| Config                                                  | `release: { report: { status: true } }`        | `false` |
+| CLI                                                     | `--report-status [auto]`, `--no-report-status` |         |
+| API                                                     | `release({ report: { status: true } })`        |         |
 
-Only `relizy release` sets it, in GitHub Actions and GitLab CI. Nothing is posted:
+- `true`: set it, with one warning and the fix when it cannot be set.
+- `auto`: set it when possible, say nothing otherwise. As a flag, an option of `release()` or the input of the action, it keeps what the config says.
+- `false`: never.
+
+It never fails a release. Only `relizy release` sets it, in GitHub Actions and GitLab CI. Nothing is posted:
 
 - in dry-run;
 - in a pull or merge request run: a canary of a pull request, or a release started by `pull_request: closed`.
@@ -32,8 +36,6 @@ Only `relizy release` sets it, in GitHub Actions and GitLab CI. Nothing is poste
 
 - **GitHub**: `statuses: write`. A job with a `permissions` block must list it; `relizy init` does, in a workflow using the relizy action.
 - **GitLab**: a token with the `api` scope, `GITLAB_TOKEN` (the token of the release). The job token cannot set commit statuses.
-
-A status that cannot be set warns once with the fix, and the release goes on: it never fails a release.
 
 ## What It Says
 

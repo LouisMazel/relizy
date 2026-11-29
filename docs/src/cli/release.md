@@ -105,7 +105,7 @@ A release that failed after publishing is resumed from the same commit with `--s
 | `--report-json <file>`                                   | Write the report of the release to this JSON file                                                           | [`release.report`](./../config/release.md#report)                             |
 | `--report-dotenv <file>`                                 | Write the outputs of the release to this dotenv file (`RELIZY_RELEASED=true`...), for GitLab CI             | [`release.report`](./../config/release.md#report)                             |
 | `--report-markdown <file>`                               | Write the summary of the release to this markdown file                                                      | [`release.report`](./../config/release.md#report)                             |
-| `--report-status`                                        | Set the commit status `relizy/release` while it runs, in GitHub Actions and GitLab CI                       | [`release.report`](./../config/release.md#report)                             |
+| `--report-status [auto]`                                 | Set the commit status `relizy/release` while it runs, in GitHub Actions and GitLab CI                       | [`release.report`](./../config/release.md#report)                             |
 | `--no-report-status`                                     | Do not set the commit status `relizy/release`                                                               | [`release.report`](./../config/release.md#report)                             |
 
 On GitHub Actions, the outputs of the step and the summary of the run are written without option.

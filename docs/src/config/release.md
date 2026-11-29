@@ -52,19 +52,19 @@ Release a canary version of the current commit instead of a release, as `relizy 
 
 ## report
 
-- **Type:** `{ github?: boolean, json?: string, dotenv?: string, markdown?: string, status?: boolean }`
+- **Type:** `{ github?: boolean, json?: string, dotenv?: string, markdown?: string, status?: boolean | 'auto' }`
 - **Default:** `{ github: true, status: false }`
-- **CLI:** `--report-json <file>`, `--report-dotenv <file>`, `--report-markdown <file>`, `--report-status` / `--no-report-status`
+- **CLI:** `--report-json <file>`, `--report-dotenv <file>`, `--report-markdown <file>`, `--report-status [auto]` / `--no-report-status`
 
 Report of the release, to run something only when a release happens (see [CI/CD](./../guide/ci-cd.md#run-something-only-when-a-release-happens)). Written after a release, when there is nothing to release and when the release fails (not for a refused or cancelled prompt), in dry-run too. The paths are relative to `cwd`.
 
-| Key        | Effect                                                                                                                                                                                                                   |
-| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `github`   | On GitHub Actions, write the outputs below to the step, plus `report` (the report as JSON) and `summary` (markdown), and the summary to the run                                                                          |
-| `json`     | Write the whole report (the value returned by `release()`) to this JSON file                                                                                                                                             |
-| `dotenv`   | Write the outputs to this file as `RELIZY_<OUTPUT>=value` (`RELIZY_RELEASED=true`), for the `artifacts:reports:dotenv` of GitLab CI. Without `install`: no value has a space, the file can be sourced (`. ./relizy.env`) |
-| `markdown` | Write the summary of the release to this markdown file, e.g. for an artifact of GitLab CI                                                                                                                                |
-| `status`   | In GitHub Actions and GitLab CI, set the commit status `relizy/release` on the released commit and update it, to follow the release while it runs: see [Release Progress](./../guide/release-progress.md)                |
+| Key        | Effect                                                                                                                                                                                                                                                 |
+| ---------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `github`   | On GitHub Actions, write the outputs below to the step, plus `report` (the report as JSON) and `summary` (markdown), and the summary to the run                                                                                                        |
+| `json`     | Write the whole report (the value returned by `release()`) to this JSON file                                                                                                                                                                           |
+| `dotenv`   | Write the outputs to this file as `RELIZY_<OUTPUT>=value` (`RELIZY_RELEASED=true`), for the `artifacts:reports:dotenv` of GitLab CI. Without `install`: no value has a space, the file can be sourced (`. ./relizy.env`)                               |
+| `markdown` | Write the summary of the release to this markdown file, e.g. for an artifact of GitLab CI                                                                                                                                                              |
+| `status`   | In GitHub Actions and GitLab CI, set the commit status `relizy/release` on the released commit and update it, to follow the release while it runs. `'auto'` says nothing when it cannot be set: see [Release Progress](./../guide/release-progress.md) |
 
 | Output                   | Value                                                                                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
