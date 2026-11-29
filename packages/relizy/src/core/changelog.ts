@@ -1,4 +1,4 @@
-import type { ChangelogInclude } from '@relizy/core'
+import type { ChangelogInclude, GitCommit } from '@relizy/core'
 import type { PackageBase, ReadPackage } from '../types'
 import type { ResolvedRelizyConfig } from './config'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -61,7 +61,7 @@ export async function generateChangelog(
     newVersion: string
     minify?: boolean
     include?: ChangelogInclude
-    transformBody?: (body: string) => Promise<string> | string
+    transformBody?: (body: string, lines: GitCommit[]) => Promise<string> | string
   },
 ) {
   const { gitFromRef, gitToRef, displayFromTag, displayToTag, compareFromRef, isFirstCommit }

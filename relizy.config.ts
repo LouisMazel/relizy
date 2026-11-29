@@ -42,8 +42,18 @@ export default defineConfig({
     ci: false,
   },
 
+  changelog: {
+    groupByPr: true,
+  },
+
   ai: {
-    provider: 'claude-code',
+    onlyStable: false,
+    providers: {
+      'claude-code': { model: 'sonnet' },
+    },
+    includeDiff: true,
+    includePrDescription: true,
+    changelog: { enabled: true },
     providerRelease: { enabled: true },
     social: {
       twitter: { enabled: true },

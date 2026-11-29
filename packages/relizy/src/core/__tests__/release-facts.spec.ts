@@ -21,7 +21,7 @@ function commit(type: string, hash: string, { breaking = false, author = 'Ada' }
 }
 
 describe('Given the content of a release', () => {
-  it('Then counts each commit once, by kind, and the contributors', () => {
+  it('Then counts each commit once, by kind, and the contributors', async () => {
     const shared = commit('feat', 'a1')
     const bumpResult = {
       bumped: true,
@@ -50,7 +50,7 @@ describe('Given the content of a release', () => {
       ],
     } as unknown as BumpResultTruthy
 
-    expect(getReleaseContent({
+    expect(await getReleaseContent({
       bumpResult,
       config: createMockConfig({}),
     })).toEqual({

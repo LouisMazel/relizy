@@ -17,7 +17,7 @@ import { setBumpConfirmation } from './bump-prompt'
 import { isRelizyCancelError, markErrorReported, RelizyCancelError } from './errors'
 import { addGlobalEventListener, emitEvent, getEventContext } from './events'
 import { setLogReporters } from './log-capture'
-import { reportProgress, setProgressHandlers } from './progress'
+import { isAIPreviewEnabled, reportProgress, setProgressHandlers } from './progress'
 import { assertInteractivePrompt, BUMP_NOT_INTERACTIVE } from './prompts'
 import { formatReleaseReportText, getReleaseName, getReleaseSummary } from './release-report'
 
@@ -127,6 +127,9 @@ function getRealCommand(): string {
 
 /** Lines of a preview, unless `--log-level verbose` */
 const PREVIEW_MAX_LINES = 30
+
+/** A shorter preview is shown again, even with the text of another one */
+const REPEATED_PREVIEW_MIN_LINES = 8
 
 /**
  * The markdown of a preview, lightly styled: titles, bold, links
@@ -371,6 +374,7 @@ function setActiveUi(ui: StepUi | undefined): void {
         progress: (message, options) => ui.showProgress(message, options),
         note: (message, options) => ui.note(message, options),
         preview: preview => ui.preview(preview),
+        detail: (title, content) => ui.detail(title, content),
       }
     : undefined)
 }
@@ -424,6 +428,9 @@ abstract class StepUi implements ReleaseUi {
     }
     catch {}
   }
+
+  /** The title of the previews shown, by text */
+  private readonly shownPreviews = new Map<string, string>()
 
   /** The command shown: `release`, `bump` */
   command = ''
@@ -527,10 +534,40 @@ abstract class StepUi implements ReleaseUi {
     ].join('\n'))
   }
 
-  /** The lines of a preview: its facts, then its content, cut unless verbose */
+  /** A long text to look into the step: in the log file, and shown with `--log-level verbose` */
+  detail(title: string, content: string): void {
+    if (!this.options.verbose) {
+      this.writeLogFile(`[verbose] ${title}:\n${content}`)
+      return
+    }
+
+    logger.info(`${title}:\n${content}`)
+  }
+
+  /** The previews to show: one with the text of another one only tells so */
+  protected getPreviews(): Preview[] {
+    return this.previews.map((preview) => {
+      // The release notes are the changelog entry without its title; a zero-width space breaks the frame
+      const content = preview.content.replaceAll('\u200B', '').trim()
+      const text = content.replace(/^## .*\n+/, '')
+      const same = this.shownPreviews.get(text)
+
+      if (same && same !== preview.title && text.split('\n').length > REPEATED_PREVIEW_MIN_LINES) {
+        return { ...preview, content: `Same text as "${same}"` }
+      }
+      if (!same) {
+        this.shownPreviews.set(text, preview.title)
+      }
+
+      return { ...preview, content }
+    })
+  }
+
+  /** The lines of a preview: its facts, then its content, cut unless verbose or written by the AI */
   protected getPreviewLines(preview: Preview): { lines: string[], hidden: number } {
     const content = preview.content.trim().split('\n')
-    const shown = this.options.verbose
+    // A preview of the AI is paid to be read
+    const shown = this.options.verbose || isAIPreviewEnabled()
       ? content
       : content.slice(0, PREVIEW_MAX_LINES)
     const meta = preview.meta?.length
@@ -626,7 +663,7 @@ class PrettyUi extends StepUi {
   }
 
   private printPreviews(): void {
-    for (const preview of this.previews) {
+    for (const preview of this.getPreviews()) {
       const { lines, hidden } = this.getPreviewLines(preview)
       const metaCount = preview.meta?.length
         ? preview.meta.length + 1
@@ -862,10 +899,12 @@ class CiUi extends StepUi {
   private readonly provider = getCiProvider()
   private sectionId = ''
   private lastProgress = ''
+  /** A step tells its progress, then logs it: written once */
+  private lastLog = ''
 
   progress(message: string, { ai }: ProgressOptions): void {
     // In the group of the step, with the logs
-    if (message !== this.lastProgress) {
+    if (message !== this.lastProgress && this.lastLog.replace(/^✨ /, '') !== message) {
       this.lastProgress = message
       this.write(`  ${ai
         ? AI_SYMBOL
@@ -887,7 +926,7 @@ class CiUi extends StepUi {
 
   /** Each preview in its own collapsible group, in full */
   private writePreviews(): void {
-    for (const preview of this.previews) {
+    for (const preview of this.getPreviews()) {
       const lines = [
         ...preview.meta?.length
           ? [...preview.meta, '']
@@ -940,6 +979,7 @@ class CiUi extends StepUi {
   }
 
   protected onLog({ type, message }: CapturedLog): void {
+    this.lastLog = message
     // The logs of the step go in its collapsible group
     if (INFO_TYPES.has(type) || type === 'warn' || ERROR_TYPES.has(type)) {
       for (const line of message.split('\n')) {

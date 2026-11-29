@@ -1,3 +1,4 @@
+import type { GitCommit } from '@relizy/core'
 import type { ResolvedRelizyConfig } from '../core'
 import type { BumpResultTruthy, ChangelogConfig, ChangelogOptions, PackageBase } from '../types'
 import { logger } from '@maz-ui/node'
@@ -13,14 +14,16 @@ import { runCommand } from './run-command'
 /**
  * The AI rewrite of the changes of a changelog (`ai.changelog`), undefined when the AI does not write it
  */
-function getAIRewrite({ config, packageName, project, version, previousVersion, dryRun }: {
+function getAIRewrite({ config, isRoot = false, packageName, packagePath, project, version, previousVersion, dryRun }: {
   config: ResolvedRelizyConfig
+  isRoot?: boolean
   packageName: string
+  packagePath: string
   project: string
   version: string
   previousVersion?: string
   dryRun: boolean
-}): ((body: string) => Promise<string>) | undefined {
+}): ((body: string, lines: GitCommit[]) => Promise<string>) | undefined {
   if (!isAIChangelogEnabled(config)) {
     return undefined
   }
@@ -30,10 +33,12 @@ function getAIRewrite({ config, packageName, project, version, previousVersion, 
     return undefined
   }
 
-  return rawBody => generateAIChangelogBody({
+  return (rawBody, lines) => generateAIChangelogBody({
     config,
     rawBody,
+    changelog: { lines, packagePath },
     packageName,
+    isRoot,
     context: { project, version, previousVersion },
     dryRun,
   })
@@ -113,7 +118,7 @@ async function generateIndependentRootChangelog({
   })
 
   if (dryRun) {
-    showPreview({ title: `Root changelog of ${rootPackageRead.name}`, content: aggregatedChangelog })
+    showPreview({ title: 'Root changelog', content: aggregatedChangelog })
   }
   else {
     logger.debug('Aggregated root changelog written')
@@ -178,7 +183,9 @@ async function generateSimpleRootChangelog({
     newVersion,
     transformBody: getAIRewrite({
       config,
+      isRoot: true,
       packageName: rootPackage.name,
+      packagePath: rootPackage.path,
       project: config.projectName || rootPackage.name,
       version: newVersion,
       previousVersion: extractVersionFromTag(fromTag ?? '') || bumpResult?.oldVersion,
@@ -195,7 +202,7 @@ async function generateSimpleRootChangelog({
 
   if (dryRun) {
     showPreview({
-      title: `Root changelog of ${rootPackage.name}`,
+      title: 'Root changelog',
       meta: [`${fromTag}...${to}`],
       content: rootChangelog,
     })
@@ -245,6 +252,7 @@ async function generateChangelogs({
         transformBody: getAIRewrite({
           config,
           packageName: pkg.name,
+          packagePath: pkg.path,
           project: pkg.name,
           version: newVersion,
           previousVersion: extractVersionFromTag(config.from || pkg.fromTag || '', pkg.name) || undefined,

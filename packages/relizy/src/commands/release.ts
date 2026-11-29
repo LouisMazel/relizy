@@ -657,7 +657,7 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
 
     hookContext = getHookContext(config, bumpResult.bumped ? bumpResult : undefined)
     if (bumpResult.bumped) {
-      facts.content = getReleaseContent({ bumpResult, config })
+      facts.content = await getReleaseContent({ bumpResult, config })
     }
 
     if (!bumpResult.bumped) {

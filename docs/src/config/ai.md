@@ -134,7 +134,7 @@ export default defineConfig({
 
 - **Type:** `string | { global?: string, changelog?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
 
-Directives appended to the built-in prompts. A string applies to every target. With an object, `global` applies to every target, then `changelog`, `providerRelease`, `twitter`, `slack` or `teams` to its target:
+Directives appended to the built-in prompts. In the changelogs and the release notes, each change is rewritten on its own: they apply to the text of a change (the tone, the length, what to mention), not to the sections. A string applies to every target. With an object, `global` applies to every target, then `changelog`, `providerRelease`, `twitter`, `slack` or `teams` to its target:
 
 ```ts
 export default defineConfig({
@@ -159,7 +159,7 @@ Placeholders:
 - <code v-pre>{{language}}</code>: [`language`](#language);
 - <code v-pre>{{maxLength}}</code>: the length budget of the post. On Twitter, what the template leaves within `social.twitter.postMaxLength`. On Slack, `social.slack.postMaxLength`, else 2500 in `summary` format; in `full` format without `postMaxLength`, there is no budget and the placeholder is left as is.
 
-The model receives the changelog in a `<changelog>` tag, after a `<release-context>` tag (project, version, previous version and kind of release, when known). When a post announces several versions, each changelog is sent in a `<release id="..." title="...">` element, and the instructions to answer one `<release id="...">` element per version are always appended, overridden prompt or not.
+With a prompt of yours, the changelog is rewritten as a whole: the model receives it in a `<changelog>` tag, after a `<release-context>` tag (project, version, previous version and kind of release, when known) and, with [`includeDiff`](#includediff) or [`includePrDescription`](#includeprdescription), a `<changes>` tag whose instructions are always appended. When a post announces several versions, each changelog is sent in a `<release id="..." title="...">` element, and the instructions to answer one `<release id="...">` element per version are always appended, overridden prompt or not.
 
 ```ts
 export default defineConfig({
@@ -171,6 +171,40 @@ export default defineConfig({
 })
 ```
 
+## includeDiff
+
+- **Type:** `boolean | { exclude?: string[], maxSize?: number }`
+- **Default:** `false`
+
+Send the code of the changes to the AI, for every target: the diff of each commit, or of each pull request with [`changelog.groupByPr`](./changelog.md#groupbypr). The AI then understands a short message (`fix: login`). See [Give More Context](./../guide/ai-changelog.md#give-more-context).
+
+::: warning
+Your source code is sent to the AI provider, and each call costs more. The files that may hold secrets are left out and the known formats of tokens are masked: it lowers the odds of sending a secret, it does not remove them.
+:::
+
+- `exclude`: globs of the files left out, relative to the root, added to the default ones: lockfiles, `CHANGELOG.md`, snapshots, `dist/`, minified and generated files, SVG, `.env*`, `.npmrc`, keys and certificates. The binary files are never sent.
+- `maxSize`: the largest size sent by call, in bytes, `100000` by default (about 25,000 tokens). The changes share it, 20,000 each at most: over it, the AI gets the smallest files, the list of the others and the messages of the commits. `claude-code` accepts about 120,000, changelog included.
+
+```ts
+export default defineConfig({
+  ai: {
+    changelog: { enabled: true },
+    includeDiff: {
+      exclude: ['src/generated/**'],
+    },
+  },
+})
+```
+
+## includePrDescription
+
+- **Type:** `boolean`
+- **Default:** `false`
+
+Send the description of the pull requests to the AI, for every target, with [`changelog.groupByPr`](./changelog.md#groupbypr) (a description does not match a single commit: without it, a warning and no description). It only tells why: the commits and the diff win when they contradict it. With [`includeDiff`](#includediff), the AI can spot an outdated description; without it, it only has the commits.
+
+Read from the GitHub or GitLab API with a [token](./overview.md#tokens). An empty description or an unfilled template is ignored, its comments and checkboxes are removed. Without a token, or when the API fails, the rewrite goes on without it.
+
 ## changelog
 
 ### enabled {#changelog-enabled}
@@ -180,7 +214,7 @@ export default defineConfig({
 
 Rewrite the changes of the `CHANGELOG.md` files. In a release, the GitHub and GitLab releases with the same changes get the same text, without a second call (unless their prompts differ: `extraGuidelines` or `systemPromptOverrides` of one of them).
 
-One call per changelog: the root one and one per released package. The root changelog of an `independent` release gathers the ones of its packages, without a call. The [`generate:changelog`](./hooks.md#generate-changelog) hook runs on the rewritten text.
+One call per changelog, the root one and one per released package, without the changes already written by another one: a package alone to change often needs none. The root changelog of an `independent` release gathers the ones of its packages, without a call. The [`generate:changelog`](./hooks.md#generate-changelog) hook runs on the rewritten text.
 
 `--ai` of `relizy release` does not turn it on: set it here.
 
@@ -228,7 +262,7 @@ export default defineConfig({
 - **Type:** `{ enabled?: boolean, onlyStable?: boolean }`
 - **Default:** `{ enabled: false }`
 
-Rewrite the changelog of the tweet as plain text, within its length budget. Only when `social.twitter.enabled` is also `true`.
+Rewrite the changelog of the tweet as short highlights, the most exciting first: Relizy keeps the ones that fit, at least one per version. Only when `social.twitter.enabled` is also `true`.
 
 ### slack {#social-slack}
 

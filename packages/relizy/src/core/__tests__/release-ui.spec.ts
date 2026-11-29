@@ -818,6 +818,38 @@ describe('Given the terminal output', () => {
     expect(clack.log.message).not.toHaveBeenCalledWith(expect.stringContaining('Using Git provider'))
   })
 
+  it('Then shows the previews of the AI in full, and a text only once', async () => {
+    const { ui, progress, clack } = await load({ RELIZY_REPORTER: 'pretty' })
+    const text = Array.from({ length: 40 }, (_, index) => `line ${index + 1}`).join('\n')
+    progress.setDryRunOptions({ ai: true })
+    try {
+      const commandUi = ui.createCommandUi({
+        command: 'release',
+        title: 'relizy release',
+        dryRun: true,
+        cwd,
+      })
+      await commandUi.step({
+        running: 'Creating the releases',
+        done: () => 'done',
+        run: () => {
+          progress.showPreview({ title: 'Root changelog', content: `## v2.0.0\n\n${text}` })
+          progress.showPreview({ title: 'GitHub release v2.0.0', content: text })
+          progress.showPreview({ title: 'Twitter post', content: '@\u200Bacme/ui' })
+          return Promise.resolve()
+        },
+      })
+    }
+    finally {
+      progress.setDryRunOptions({ ai: false })
+    }
+
+    const [first, second, third] = vi.mocked(clack.note).mock.calls.map(([content]) => content)
+    expect(first).toContain('line 40')
+    expect(second).toBe('Same text as "Root changelog"')
+    expect(third).toBe('@acme/ui')
+  })
+
   it('Then styles the markdown of a preview, and tells a skipped step', async () => {
     const { ui, progress, clack } = await load({ RELIZY_REPORTER: 'pretty' })
     const commandUi = ui.createCommandUi({

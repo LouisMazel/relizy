@@ -143,13 +143,14 @@ async function postPackageRelease({
       contributors: true,
     },
     transformBody: usesAIForVersion(config, newVersion)
-      ? body => generateAIProviderReleaseBody({
-        config,
-        rawBody: body,
-        label: to,
-        context: { project: pkg.name, version: newVersion, previousVersion: extractVersionFromTag(from, pkg.name) || undefined },
-        dryRun,
-      })
+      ? (body, lines) => generateAIProviderReleaseBody({
+          config,
+          rawBody: body,
+          changelog: { lines, packagePath: pkg.path },
+          label: to,
+          context: { project: pkg.name, version: newVersion, previousVersion: extractVersionFromTag(from, pkg.name) || undefined },
+          dryRun,
+        })
       : undefined,
   })
 
@@ -242,13 +243,14 @@ async function postRootRelease({
       contributors: true,
     },
     transformBody: usesAIForVersion(config, newVersion)
-      ? body => generateAIProviderReleaseBody({
-        config,
-        rawBody: body,
-        label: to,
-        context: { project: config.projectName || rootPackage.name, version: newVersion, previousVersion: extractVersionFromTag(from) || bumpResult?.oldVersion },
-        dryRun,
-      })
+      ? (body, lines) => generateAIProviderReleaseBody({
+          config,
+          rawBody: body,
+          changelog: { lines, packagePath: rootPackage.path },
+          label: to,
+          context: { project: config.projectName || rootPackage.name, version: newVersion, previousVersion: extractVersionFromTag(from) || bumpResult?.oldVersion },
+          dryRun,
+        })
       : undefined,
   })
 

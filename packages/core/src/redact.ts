@@ -142,3 +142,26 @@ function redactObject(obj: Record<string, unknown>, inSecretContainer: boolean, 
 export function redactSecrets<T>(value: T): T {
   return redactValue(value, false, false, new WeakSet()) as T
 }
+
+const TOKEN_REGEX = /\b(?:github_pat_|gh[pousr]_|glpat-|npm_|sk-|xox[abprs]-|xapp-|AKIA|AIza)[\w-]{12,}/g
+const PRIVATE_KEY_REGEX = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g
+const CREDENTIALS_URL_REGEX = /\b([a-z][a-z+.-]*:\/\/[^\s:/@]+):[^\s/@]+@/gi
+
+/**
+ * A text (a diff, a message) with the known formats of secrets masked: tokens,
+ * private keys and passwords of URLs. It lowers the odds of showing a secret, it
+ * does not remove them.
+ *
+ * @param text - The text
+ * @returns The text with the secrets replaced by `***`
+ * @example
+ * ```ts
+ * redactSecretsInText('token = "npm_abcdefghijklmnop"') // 'token = "***"'
+ * ```
+ */
+export function redactSecretsInText(text: string): string {
+  return text
+    .replaceAll(PRIVATE_KEY_REGEX, MASK)
+    .replaceAll(TOKEN_REGEX, MASK)
+    .replaceAll(CREDENTIALS_URL_REGEX, `$1:${MASK}@`)
+}

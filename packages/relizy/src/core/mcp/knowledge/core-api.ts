@@ -77,6 +77,7 @@ const MODULE_DOMAINS: Record<string, string> = {
   'changelog': 'changelog',
   'markdown': 'changelog',
   'pull-requests': 'changelog',
+  'changed-code': 'changelog',
   'registry': 'registry',
   'publish': 'registry',
   'publish-auth': 'registry',

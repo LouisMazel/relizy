@@ -157,11 +157,79 @@ function renderTweetSection(section: TweetSection, state: TweetSectionState): st
   return lines.join('\n')
 }
 
+/** Below, a cut highlight says nothing */
+const MIN_HIGHLIGHT_LENGTH = 30
+
+/** What a highlight can take so that each section has one, with its bullet */
+function getHighlightLimit(sections: TweetSection[], states: TweetSectionState[], space: number): number {
+  const count = sections.filter((section, index) => section.highlights?.length
+    || (!states[index]!.collapsed && section.packages?.some(pkg => pkg.highlights.length > 0))).length
+
+  return count > 0
+    ? Math.max(MIN_HIGHLIGHT_LENGTH, Math.floor(space / count) - 4)
+    : Number.POSITIVE_INFINITY
+}
+
+function shortenHighlight(text: string, limit: number): string {
+  const cut = truncateTweetText(text, limit - 1, '')
+  const space = cut.lastIndexOf(' ')
+
+  // On a word
+  return `${(space > 0
+    ? cut.slice(0, space)
+    : cut).replace(/[,;:]$/, '')}…`
+}
+
+/** The highlights that fit, in their order; the first one is cut when none does */
+function pickHighlights(highlights: string[], limit: number): string[] {
+  const fitting = highlights.filter(text => getTweetLength(text) <= limit)
+
+  return fitting.length > 0 || highlights.length === 0
+    ? fitting
+    : [
+        shortenHighlight(highlights[0]!, limit),
+      ]
+}
+
+function pickSectionHighlights(section: TweetSection, limit: number): TweetSection {
+  return {
+    ...section,
+    ...(section.highlights && {
+      highlights: pickHighlights(section.highlights, limit),
+    }),
+    ...(section.packages && {
+      packages: section.packages.map(pkg => ({
+        ...pkg,
+        highlights: pickHighlights(pkg.highlights, limit),
+      })),
+    }),
+  }
+}
+
+/** The next highlight of a section that fits: the ones that do not are left out */
+function addHighlight({ section, state, round, fits }: { section: TweetSection, state: TweetSectionState, round: number, fits: () => boolean }): void {
+  while (section.highlights && state.highlights <= round && state.highlights < section.highlights.length) {
+    state.highlights++
+    if (fits()) {
+      break
+    }
+    state.highlights--
+    section.highlights.splice(state.highlights, 1)
+  }
+
+  if (!state.collapsed && section.packages?.[round]?.highlights.length) {
+    state.packageHighlights[round] = true
+    if (!fits()) {
+      state.packageHighlights[round] = false
+    }
+  }
+}
+
 /**
  * Render the sections of a tweet within `maxLength` (as X counts it), by
  * priority: the version line of every section (an `independent` group is
  * collapsed to `<title>: N packages` when its packages do not fit, the last
- * groups first), then the highlights, the first sections first.
+ * groups first), then a highlight per section, then the next ones.
  */
 export function fitTweetSections(sections: TweetSection[], maxLength: number): string {
   const states: TweetSectionState[] = sections.map(section => ({
@@ -169,37 +237,27 @@ export function fitTweetSections(sections: TweetSection[], maxLength: number): s
     highlights: 0,
     packageHighlights: (section.packages ?? []).map(() => false),
   }))
-  const render = () => escapeMentions(sections.map((section, index) => renderTweetSection(section, states[index]!)).join('\n\n'))
+  let picked = sections
+  const render = () => escapeMentions(picked.map((section, index) => renderTweetSection(section, states[index]!)).join('\n\n'))
   const fits = () => getTweetLength(render()) <= maxLength
 
   for (let index = sections.length - 1; index >= 0 && !fits(); index--) {
     states[index]!.collapsed = Boolean(sections[index]!.packages)
   }
 
-  for (const [index, section] of sections.entries()) {
-    const state = states[index]!
+  const limit = getHighlightLimit(sections, states, maxLength - getTweetLength(render()))
+  picked = sections.map(section => pickSectionHighlights(section, limit))
 
-    while (state.highlights < (section.highlights?.length ?? 0)) {
-      state.highlights++
-      if (!fits()) {
-        state.highlights--
-        break
-      }
-    }
-
-    if (state.collapsed) {
-      continue
-    }
-
-    for (const [pkgIndex, pkg] of (section.packages ?? []).entries()) {
-      if (pkg.highlights.length === 0) {
-        continue
-      }
-
-      state.packageHighlights[pkgIndex] = true
-      if (!fits()) {
-        state.packageHighlights[pkgIndex] = false
-      }
+  // A highlight per section, then the next ones: the first sections never take all the space
+  const rounds = Math.max(0, ...picked.map(section => Math.max(section.highlights?.length ?? 0, section.packages?.length ?? 0)))
+  for (let round = 0; round < rounds; round++) {
+    for (const [index, section] of picked.entries()) {
+      addHighlight({
+        section,
+        state: states[index]!,
+        round,
+        fits,
+      })
     }
   }
 

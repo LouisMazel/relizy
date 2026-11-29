@@ -1,7 +1,7 @@
 import type { ChatPostMessageResponse } from '@slack/web-api'
 import type { TweetV2PostTweetResult } from 'twitter-api-v2'
 import type { PackageBumpEntry, ReleaseLine, ReleaseOverview, ResolvedRelizyConfig, TeamsCard, TeamsVersion } from '../core'
-import type { AIReleaseContext, AISocialPlatform } from '../core/ai'
+import type { AIChangelogLines, AIReleaseContext, AISocialPlatform } from '../core/ai'
 import type { BumpResultTruthy, GitCommit, GroupBumpResult, HookContext, SlackChangelogFormat, SlackOptions, SlackReleaseSection, SocialLink, SocialNetworkResult, SocialOptions, SocialResult, SocialTemplateVariables, TweetSection } from '../types'
 import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
@@ -464,7 +464,7 @@ interface CollectedRelease {
    * Changelogs of the versions: by package name in `independent` mode, under
    * `ROOT_VERSION` for the root version
    */
-  changelogs: Map<string, { minified: string, rich: string }>
+  changelogs: Map<string, VersionChangelog>
   commits: GitCommit[]
   /**
    * Tag of the root version, as resolved for the post (`--to`)
@@ -473,6 +473,24 @@ interface CollectedRelease {
 }
 
 const ROOT_VERSION = ''
+
+/**
+ * The changelog of a version, with its lines for the AI
+ */
+interface VersionChangelog extends AIChangelogLines {
+  minified: string
+  rich: string
+}
+
+async function collectChangelog(packagePath: string, generate: (minify: boolean, onLines?: (lines: GitCommit[]) => void) => Promise<string>): Promise<VersionChangelog> {
+  let lines: GitCommit[] = []
+  const minified = await generate(true)
+  const rich = await generate(false, (rendered) => {
+    lines = rendered
+  })
+
+  return { minified, rich, lines, packagePath }
+}
 
 /**
  * How the Slack message renders its changelog: rich text with `changelog: 'full'`
@@ -490,6 +508,10 @@ interface AnnouncedVersion {
   line: ReleaseLine
   minified: string
   rich: string
+  /**
+   * Its lines, for the AI
+   */
+  changelog?: AIChangelogLines
   /**
    * Directory of its `CHANGELOG.md`, relative to the root of the repository
    * (`''` for the root), undefined when relizy writes none
@@ -535,7 +557,7 @@ async function collectIndependentRelease({ config, options, bumpResult, dryRun }
       continue
     }
 
-    const generate = (minify: boolean) => generateChangelog({
+    const generate = (minify: boolean, onLines?: (lines: GitCommit[]) => void) => generateChangelog({
       pkg: { ...pkg, fromTag: from },
       config,
       dryRun,
@@ -547,9 +569,13 @@ async function collectIndependentRelease({ config, options, bumpResult, dryRun }
         contributors: false,
       },
       minify,
+      transformBody: onLines && ((body, lines) => {
+        onLines(lines)
+        return body
+      }),
     })
 
-    changelogs.set(pkg.name, { minified: await generate(true), rich: await generate(false) })
+    changelogs.set(pkg.name, await collectChangelog(pkg.path, generate))
 
     // `to` is HEAD because the release tags do not exist yet at this stage of the release flow
     addCommits(commitsByHash, await getPackageCommits({
@@ -610,7 +636,7 @@ async function collectRootRelease({ config, bumpResult, dryRun }: {
     dryRun,
   })
 
-  const generate = (minify: boolean) => generateChangelog({
+  const generate = (minify: boolean, onLines?: (lines: GitCommit[]) => void) => generateChangelog({
     pkg: { ...rootPackage, fromTag },
     config,
     dryRun,
@@ -622,6 +648,10 @@ async function collectRootRelease({ config, bumpResult, dryRun }: {
       contributors: false,
     },
     minify,
+    transformBody: onLines && ((body, lines) => {
+      onLines(lines)
+      return body
+    }),
   })
 
   return {
@@ -634,7 +664,7 @@ async function collectRootRelease({ config, bumpResult, dryRun }: {
     changelogs: new Map([
       [
         ROOT_VERSION,
-        { minified: await generate(true), rich: await generate(false) },
+        await collectChangelog(rootPackage.path, generate),
       ],
     ]),
     // With `changelog: true`, the authors of title-only commits (e.g. `docs:`) are credited too.
@@ -754,6 +784,7 @@ async function collectAnnouncedRelease({ config, options, dryRun }: {
       line,
       minified: changelog?.minified.trim() ?? '',
       rich: changelog?.rich.trim() ?? '',
+      changelog,
       changelogDir: target && getChangelogDir({ config: target.config, line, released: target.release.released }),
     }
   })
@@ -851,6 +882,13 @@ function getTweetSections({ overview, versions, highlights, hasGroups }: {
           ? highlights.get(version) ?? []
           : [],
       }
+    }
+
+    const [only, ...others] = groupVersions
+    const label = only && getVersionTitle(only.line, hasGroups)
+    // A group of a single package named after it: its name is not written twice
+    if (only && label && others.length === 0 && hasGroups && label.startsWith(`${group.title} `)) {
+      return { title: label, highlights: highlights.get(only) ?? [] }
     }
 
     return {
@@ -958,15 +996,25 @@ async function getTweetChangelog({ config, versions, overview, variables, hasGro
       return version!.minified
     }
 
-    return await generateAISocialChangelog({
+    const text = await generateAISocialChangelog({
       config,
       rawBody: version!.rich,
+      changelog: version!.changelog,
       fallbackBody: version!.minified,
       platform: 'twitter',
       maxLength,
       context: toAIContext(version!),
       dryRun,
     })
+
+    // The built-in prompt gives highlights, the one of a project its own text
+    return text === version!.minified || config.ai.systemPromptOverrides?.twitter
+      ? text
+      : [
+          {
+            highlights: parseHighlights(text),
+          },
+        ]
   }
 
   const rewritten = useAI
@@ -979,11 +1027,11 @@ async function getTweetChangelog({ config, versions, overview, variables, hasGro
           ? [
               {
                 id: String(index + 1),
+                version: version.line.version,
                 title: getVersionTitle(version.line, hasGroups),
                 body: version.rich,
-                highlights: version.line.group.versionMode === 'independent'
-                  ? 1
-                  : 3,
+                changelog: version.changelog,
+                highlights: 6,
               },
             ]
           : []),
@@ -1042,6 +1090,7 @@ async function getSlackChangelog({ config, versions, overview, announcements, ha
     return await generateAISocialChangelog({
       config,
       rawBody: version!.rich,
+      changelog: version!.changelog,
       fallbackBody: getBody(version!),
       platform: 'slack',
       maxLength,
@@ -1060,8 +1109,10 @@ async function getSlackChangelog({ config, versions, overview, announcements, ha
           ? [
               {
                 id: String(index + 1),
+                version: version.line.version,
                 title: getVersionTitle(version.line, hasGroups),
                 body: version.rich,
+                changelog: version.changelog,
               },
             ]
           : []),
@@ -1117,6 +1168,7 @@ async function getTeamsChangelogs({ config, versions, hasGroups, dryRun }: {
       [version!, await generateAISocialChangelog({
         config,
         rawBody: version!.rich,
+        changelog: version!.changelog,
         fallbackBody: version!.minified,
         platform: 'teams',
         maxLength: TEAMS_CHANGELOG_MAX_LENGTH,
@@ -1135,8 +1187,10 @@ async function getTeamsChangelogs({ config, versions, hasGroups, dryRun }: {
       ? [
           {
             id: String(index + 1),
+            version: version.line.version,
             title: getVersionTitle(version.line, hasGroups),
             body: version.rich,
+            changelog: version.changelog,
           },
         ]
       : []),

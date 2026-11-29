@@ -1833,6 +1833,19 @@ export interface AITargetConfig {
   onlyStable?: boolean
 }
 
+export interface AIDiffOptions {
+  /**
+   * Globs of the files left out, relative to the root of the repository, added to the default ones
+   * @example ['src/generated/**']
+   */
+  exclude?: string[]
+  /**
+   * Maximum size sent by call, in bytes. `claude-code` accepts about 120000, changelog included.
+   * @default 100000
+   */
+  maxSize?: number
+}
+
 export interface AISocialConfig {
   /**
    * Twitter-specific AI activation
@@ -1892,6 +1905,21 @@ export interface AIConfig {
    * @default true
    */
   onlyStable?: boolean
+  /**
+   * Send the code of the changes to the AI, next to the changelog: the diff of each
+   * commit, or of each pull request with `changelog.groupByPr`. Your source code is
+   * sent to the AI provider. Lockfiles, snapshots, built and generated files, env
+   * files, keys and certificates are left out.
+   * @default false
+   */
+  includeDiff?: boolean | AIDiffOptions
+  /**
+   * Send the description of the pull requests to the AI, when they have one: it only
+   * explains why, the commits and the diff win over it. Needs `changelog.groupByPr`,
+   * and a GitHub or GitLab token.
+   * @default false
+   */
+  includePrDescription?: boolean
   /**
    * Enable AI rewriting for the `CHANGELOG.md` files. In a release, the notes of
    * the GitHub/GitLab releases with the same changes reuse the same text.
