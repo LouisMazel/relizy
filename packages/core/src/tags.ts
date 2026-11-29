@@ -236,6 +236,7 @@ function selectPreviousTag({
   currentVersion,
   maxVersion,
   onlyStable,
+  released = false,
   label,
   logger,
 }: {
@@ -243,12 +244,19 @@ function selectPreviousTag({
   currentVersion: string
   maxVersion: string
   onlyStable: boolean
+  /** The current version is released: its tag is not the previous one */
+  released?: boolean
   label: string
   logger?: CoreLogger
 }): string | null {
   const candidates = tags.filter(({ tag, version }) => {
     if (!isTagVersionCompatibleWithCurrent(version, currentVersion)) {
       logger?.debug?.(`Skipping tag ${tag}: version ${version} has higher major than current ${currentVersion}`)
+      return false
+    }
+
+    if (released && semver.gte(version, currentVersion)) {
+      logger?.debug?.(`Skipping tag ${tag}: not before ${currentVersion}`)
       return false
     }
 
@@ -321,6 +329,7 @@ function warnUnrecognizedTags({ tags, tagBody, cwd, logger }: { tags: string[], 
 async function getLastRepoTagWithFiltering({
   pkg,
   onlyStable,
+  released,
   tagBody,
   maxVersion,
   cwd,
@@ -328,6 +337,7 @@ async function getLastRepoTagWithFiltering({
 }: {
   pkg: ReadPackage
   onlyStable: boolean
+  released?: boolean
   tagBody?: string
   maxVersion: string
   cwd?: string
@@ -351,6 +361,7 @@ async function getLastRepoTagWithFiltering({
     currentVersion: pkg.version,
     maxVersion,
     onlyStable,
+    released,
     label: 'repo',
     logger,
   })
@@ -363,11 +374,13 @@ async function getLastRepoTagWithFiltering({
 async function getLastPackageTagWithFiltering({
   pkg,
   onlyStable,
+  released,
   cwd,
   logger,
 }: {
   pkg: ReadPackage
   onlyStable: boolean
+  released?: boolean
   cwd?: string
   logger?: CoreLogger
 }): Promise<string | null> {
@@ -383,6 +396,7 @@ async function getLastPackageTagWithFiltering({
     currentVersion: pkg.version,
     maxVersion: pkg.version,
     onlyStable,
+    released,
     label: `${pkg.name} package`,
     logger,
   })
@@ -530,6 +544,7 @@ async function resolveFromTagIndependent({
   cwd,
   pkg,
   graduating,
+  released,
   movedPackages,
   tagBody,
   logger,
@@ -537,6 +552,7 @@ async function resolveFromTagIndependent({
   cwd: string
   pkg: ReadPackage
   graduating: boolean
+  released?: boolean
   movedPackages?: Record<string, string>
   tagBody?: string
   logger?: CoreLogger
@@ -548,12 +564,13 @@ async function resolveFromTagIndependent({
   const lastPackageTag = await getLastPackageTagWithFiltering({
     pkg,
     onlyStable,
+    released,
     cwd,
     logger,
   })
 
   // A graduation starts at the last stable release, never at the prerelease of the current version
-  const startsAtCurrentVersion = !(onlyStable && isPrerelease(pkg.version))
+  const startsAtCurrentVersion = !released && !(onlyStable && isPrerelease(pkg.version))
 
   if (startsAtCurrentVersion && lastPackageTag !== getIndependentTag({ name: pkg.name, version: pkg.version })) {
     const packagePath = getPosixRelativePath(cwd, pkg.path)
@@ -624,12 +641,14 @@ async function resolveFromTagUnified({
   cwd,
   pkg,
   graduating,
+  released,
   tagBody,
   logger,
 }: {
   cwd: string
   pkg: ReadPackage
   graduating: boolean
+  released?: boolean
   tagBody?: string
   logger?: CoreLogger
 }): Promise<string> {
@@ -640,6 +659,7 @@ async function resolveFromTagUnified({
   const lastRepoTag = await getLastRepoTagWithFiltering({
     pkg,
     onlyStable,
+    released,
     tagBody,
     // Version before the bump, when higher than `pkg.version` (e.g. the root version for a sub-package)
     maxVersion: getRepoCurrentVersion({ cwd, pkg, logger }),
@@ -691,6 +711,7 @@ async function resolveFromTagUnified({
  * @param options.pkg - The package, its current version is the upper bound of the tags considered.
  * @param options.independent - The packages are tagged independently, not the repository.
  * @param options.graduating - The package graduates from a prerelease to a stable version.
+ * @param options.released - The current version is already tagged: gives the release before it.
  * @param options.tagBody - Template of the tags of the repository, with `{{newVersion}}` for the version.
  * @param options.movedPackages - Packages moved from a directory to another, `old path: new path`.
  * @param options.logger - Receives debug and info messages about the tag choice.
@@ -714,6 +735,7 @@ export async function resolveFromTag({
   pkg,
   independent,
   graduating,
+  released,
   tagBody,
   movedPackages,
   logger,
@@ -725,6 +747,8 @@ export async function resolveFromTag({
   independent: boolean
   /** The package graduates from a prerelease to a stable version */
   graduating: boolean
+  /** The current version is already tagged: gives the release before it */
+  released?: boolean
   /** Template of the tags of the repository, with `{{newVersion}}` for the version (`v{{newVersion}}`) */
   tagBody?: string
   /** Packages moved from a directory to another, `old path: new path`, for the moves git does not detect */
@@ -740,6 +764,7 @@ export async function resolveFromTag({
       cwd,
       pkg,
       graduating,
+      released,
       movedPackages,
       tagBody,
       logger,
@@ -750,6 +775,7 @@ export async function resolveFromTag({
     cwd,
     pkg,
     graduating,
+    released,
     tagBody,
     logger,
   })
