@@ -99,6 +99,7 @@ const MODULE_DOMAINS: Record<string, string> = {
   'ci-env': 'ci-utils',
   'ci-workflow': 'ci-utils',
   'format': 'ci-utils',
+  'concurrency': 'ci-utils',
   'redact': 'ci-utils',
 }
 

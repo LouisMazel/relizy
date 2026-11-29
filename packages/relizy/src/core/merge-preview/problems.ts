@@ -3,7 +3,7 @@ import type { ResolvedRelizyConfig } from '../config'
 import type { MergePreviewContext } from './context'
 import type { MergePreviewOutcome, MergePreviewPlan } from './plan'
 import { logger } from '@maz-ui/node'
-import { getCommitsInRange, getWorkspacePackages, isNpmjsRegistry, listStagedVersions, parseGitCommit, tryGit } from '@relizy/core'
+import { getCommitsInRange, getWorkspacePackages, isNpmjsRegistry, listStagedVersions, mapWithConcurrency, parseGitCommit, tryGit } from '@relizy/core'
 import { getApprovalBlocker } from '../approve'
 import { getTitleMode, hasRelizyCommitMsgHook, lintCommitMessage } from '../commitlint'
 import { isSetInUserConfig } from '../config'
@@ -52,35 +52,42 @@ function getOutcomes(plan: MergePreviewPlan): MergePreviewOutcome[] {
     : [plan.outcome]
 }
 
+/** The registry is asked about several packages at the same time */
+const VERSION_CHECKS_CONCURRENCY = 8
+
 async function checkPublishedVersions(config: ResolvedRelizyConfig, outcome: MergePreviewOutcome, checks: MergePreviewChecks): Promise<void> {
   if (!config.release.publish || !outcome.bumpResult.bumped) {
     return
   }
 
   const packages = outcome.bumpResult.bumpedPackages.filter(pkg => !pkg.private && pkg.newVersion)
-  await Promise.all(packages.flatMap((pkg) => {
+  const queries = packages.flatMap((pkg) => {
     const registryTargets = resolveRegistryTargetsForPackage(pkg, config)
-    return registryTargets.map(async (registryTarget) => {
-      const version = pkg.newVersion!
-      const published = await isVersionPublished({
-        pkg,
-        version,
-        config,
-        packageManager: config.publish.packageManager,
-        registryTarget,
-      })
-      // The registry is only named when the package is published to several ones, as the publish does
-      const registry = registryTargets.length > 1
-        ? ` (${registryTarget.name ?? registryTarget.registry ?? 'default'})`
-        : ''
-      if (published) {
-        checks.problems.push({ kind: 'version-taken', message: `${pkg.name}@${version} is already published${registry}: the publish would fail. Check the versions in the package.json files, they are behind the latest release` })
-      }
-      else if (published === null) {
-        checks.warnings.push(`Could not check whether ${pkg.name}@${version} is already published${registry}`)
-      }
-    })
+    return registryTargets.map(registryTarget => ({ pkg, registryTarget, isSeveral: registryTargets.length > 1 }))
+  })
+  const results = await mapWithConcurrency(queries, VERSION_CHECKS_CONCURRENCY, ({ pkg, registryTarget }) => isVersionPublished({
+    pkg,
+    version: pkg.newVersion!,
+    config,
+    packageManager: config.publish.packageManager,
+    registryTarget,
+    preferHttp: true,
   }))
+
+  for (const [index, { pkg, registryTarget, isSeveral }] of queries.entries()) {
+    const published = results[index]
+    const version = pkg.newVersion!
+    // The registry is only named when the package is published to several ones, as the publish does
+    const registry = isSeveral
+      ? ` (${registryTarget.name ?? registryTarget.registry ?? 'default'})`
+      : ''
+    if (published) {
+      checks.problems.push({ kind: 'version-taken', message: `${pkg.name}@${version} is already published${registry}: the publish would fail. Check the versions in the package.json files, they are behind the latest release` })
+    }
+    else if (published === null) {
+      checks.warnings.push(`Could not check whether ${pkg.name}@${version} is already published${registry}`)
+    }
+  }
 
   await checkStagedVersions(config, packages, checks)
 }
