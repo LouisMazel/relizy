@@ -3,6 +3,7 @@ import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import process from 'node:process'
 import { isInCI } from './ci-env'
+import { mapWithConcurrency } from './concurrency'
 import { getTrustedPublishingProvider, isNpmjsRegistry, readToolVersion } from './npm-oidc'
 import { isVersionPublished } from './npm-versions'
 import { isOtpError } from './publish'
@@ -433,21 +434,6 @@ function getRunner(options: StagedCallOptions) {
     env: BLANKED_TOKENS,
     timeoutMs,
   })
-}
-
-async function mapWithConcurrency<T, R>(items: T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = Array.from({ length: items.length })
-  let next = 0
-  async function worker() {
-    while (next < items.length) {
-      const index = next++
-      results[index] = await fn(items[index]!)
-    }
-  }
-  await Promise.all(Array.from({
-    length: Math.min(concurrency, items.length),
-  }, worker))
-  return results
 }
 
 /**
