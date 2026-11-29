@@ -49,7 +49,7 @@ Then `init` shows the config and the list of changes (files created or replaced,
 When Relizy is not a dependency of the project yet, the changes also add it to the devDependencies of the root `package.json`, at the version running `init`, with the package manager of the project (`pnpm add -D relizy@^<version>`...): the config imports it, the `prepare` script and the CI run it. Relizy is installed first:
 
 - When pnpm stops on build scripts of other dependencies awaiting approval (`ERR_PNPM_IGNORED_BUILDS`; relizy has none), `init` installs relizy without approving them (they never run) and tells to run `pnpm approve-builds`.
-- A failed install does not stop `init`: it prints the command to run, undoes what the install changed in the `package.json` and the lockfile, and writes neither the `prepare` script nor the commit-msg hook, which would stop the installs and the commits. Run `relizy init` again once relizy is installed.
+- A failed install does not stop `init`: it prints the command to run, undoes what the install changed in the `package.json` and the `pnpm-lock.yaml`, and writes neither the `prepare` script nor the commit-msg hook, which would stop the installs and the commits. Run `relizy init` again once relizy is installed.
 
 When the root `package.json` has no `name` or `version`, they are part of these changes: Relizy reads both. In `unified` and `selective` modes, the version is the highest version of the packages, the shared version bumped at each release. In `independent` mode, it is `0.0.0` and never bumped.
 
@@ -80,7 +80,7 @@ On public npmjs, `NPM_TOKEN` is optional: the first next step is `npx relizy tru
 On GitHub, `init` writes `.github/workflows/release.yml`:
 
 - run on demand from the Actions tab with a release type (`auto` follows the commits, or `patch`, `minor`, `major`), or at each push on the default branch;
-- one release at a time (`concurrency: release`), and the permissions it needs: `contents: write` for the release commit, the tags and the GitHub release, `pull-requests: write` and `issues: write` for the [PR comment](./../guide/pr-comment.md);
+- one release at a time (`concurrency: release`), and the permissions it needs: `contents: write` for the release commit, the tags and the GitHub release, `pull-requests: write` and `issues: write` for the [PR comment](./../guide/pr-comment.md), `statuses: write` for the [commit status](./../guide/release-progress.md) of the relizy action;
 - the [relizy action](./../guide/github-actions.md#the-relizy-action) `relizy/action@v2`, which sets up your package manager and Node version (`.nvmrc` or `.node-version`), installs from the lockfile and runs `relizy release --yes`, with only the secrets your config needs; or, when you choose the relizy CLI, [these steps written out](./../guide/github-actions.md#the-relizy-action) in the workflow;
 - a step reading the [outputs](./../config/release.md#report) of the release;
 - the update of npm, only when the job's npm is older than 11.15.0 (staged publishing and `npm trust` need it), to `npm@11`. The secret `NPM_TOKEN` is still passed when it exists, and an empty one means no token: Relizy then publishes with trusted publishing.

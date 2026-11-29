@@ -105,8 +105,8 @@ relizy merge-preview --pr-number 42 --comment
 ```
 
 - Relizy reads the pull request from the API of GitHub or GitLab (target branch, last commit, title) and computes the merge on the current checkout.
-- `--comment` updates the comment relizy already posted, never a second one. `--check` also sets the commit status. The `mergePreview` settings of the config only apply in the pipeline.
-- The checkout must be the last commit of the pull request, else nothing is posted.
+- `--comment` replaces the comment relizy already posted, never adds a second one. `--check` sets the commit status. `mergePreview.comment` and `mergePreview.check` of the config only apply in the pipeline.
+- The checkout must be the last commit of the pull request. Otherwise, nothing is posted and the preview is the next release of the current branch.
 - The token is the one of the config, else the one of the logged-in `gh` or `glab` (see [Tokens](./../config/overview.md#tokens)).
 
 When nothing is posted, the report says why in `mergePreview.posted.reason`: not asked (no `--comment`), or, with a warning of the command, no token, forge unknown (`repo.provider`), pull request not found or closed, checkout not its last commit, refused by the API.
