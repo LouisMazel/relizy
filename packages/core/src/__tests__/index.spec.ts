@@ -225,6 +225,7 @@ describe('Given the public API of @relizy/core', () => {
         'readReleaseWorkflows',
         'readWorkspacePackages',
         'redactSecrets',
+        'redactSecretsInText',
         'referencesCatalogEntries',
         'rejectStagedVersion',
         'remoteBranchExists',

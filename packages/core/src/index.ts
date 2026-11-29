@@ -69,7 +69,7 @@ export type { PublishAuth, PublishAuthMode, TrustedPublisherCheck } from './publ
 export { getMergedPullRequests, groupCommitsByPullRequest } from './pull-requests'
 export type { MergedPullRequest, PullRequestCommit } from './pull-requests'
 
-export { redactSecrets } from './redact'
+export { redactSecrets, redactSecretsInText } from './redact'
 export { getNpmRegistry, normalizeRegistryKey, resolveRegistryTargetsForPackage, resolveRegistryTargetsForPackages, withRegistryNpmrc } from './registry'
 export type { RegistryTargetsOptions } from './registry'
 export { formatReleaseStatus, parseReleaseStatus, readReleaseStatus, RELEASE_STATUS_CONTEXT } from './release-status'

@@ -148,8 +148,16 @@ const PRIVATE_KEY_REGEX = /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END
 const CREDENTIALS_URL_REGEX = /\b([a-z][a-z+.-]*:\/\/[^\s:/@]+):[^\s/@]+@/gi
 
 /**
- * A text (a diff) with the known formats of secrets masked: tokens, private
- * keys and passwords of URLs
+ * A text (a diff, a message) with the known formats of secrets masked: tokens,
+ * private keys and passwords of URLs. It lowers the odds of showing a secret, it
+ * does not remove them.
+ *
+ * @param text - The text
+ * @returns The text with the secrets replaced by `***`
+ * @example
+ * ```ts
+ * redactSecretsInText('token = "npm_abcdefghijklmnop"') // 'token = "***"'
+ * ```
  */
 export function redactSecretsInText(text: string): string {
   return text

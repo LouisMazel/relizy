@@ -82,9 +82,11 @@ function getDiffCommand({ commits, pullRequest, cwd }: { commits: string[], pull
 
   return commits.length > 0
     ? [
-        'show',
+        'log',
+        '--no-walk=unsorted',
+        '--no-merges',
+        '--patch',
         '--format=',
-        '--diff-merges=off',
         ...DIFF_OPTIONS,
         ...commits,
       ]
