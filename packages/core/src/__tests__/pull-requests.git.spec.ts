@@ -98,6 +98,11 @@ describe('Given pull requests merged with a merge commit', () => {
       expect(read()[0]!.hashes).toHaveLength(2)
     })
 
+    it('Then ignores the merge of a branch naming a pull request', () => {
+      merge('branch', ['feat: a'], ['Merge branch \'branch\' into main (#3)'])
+      expect(read()).toEqual([])
+    })
+
     it('Then ignores the merge of a branch without pull request', () => {
       merge('branch', ['feat: a'], ['Merge branch \'branch\''])
       expect(read()).toEqual([])
@@ -113,6 +118,13 @@ describe('Given pull requests merged with a merge commit', () => {
 
       expect(read().map(({ reference }) => reference)).toEqual(['#12'])
       expect(describeLines(group())).toEqual(['feat(): add OAuth', 'fix(): direct'])
+    })
+
+    it('Then the same branch of a fork is the one of a pull request', () => {
+      merge('develop', ['feat: a'], ['Merge pull request #13 from jane/develop', 'feat: add OAuth'])
+
+      expect(getMergedPullRequests({ from: 'v1.0.0', cwd: repository.cwd, owner: 'owner' })).toHaveLength(1)
+      expect(getMergedPullRequests({ from: 'v1.0.0', cwd: repository.cwd, owner: 'Jane' })).toHaveLength(0)
     })
 
     it('Then knows the branches given', () => {

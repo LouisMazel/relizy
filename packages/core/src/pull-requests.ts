@@ -55,6 +55,7 @@ function readLog({ from, to, cwd }: { from?: string, to: string, cwd: string }):
     read: () => runGitSync([
       '--no-pager',
       'log',
+      '--topo-order',
       range,
       '--pretty=%x1E%H%x1F%P%x1F%s%x1F%b',
     ], { cwd }).split(COMMIT_SEPARATOR).slice(1).map((record) => {
@@ -80,18 +81,21 @@ interface MergeMessage {
   title?: string
   /** The branch merged, when the message names it */
   branch?: string
+  /** The owner of the branch, on GitHub */
+  owner?: string
 }
 
 /** What the message of a merge commit says of its pull request, undefined for another merge (`Merge branch 'main' into feature`) */
 function parseMergeMessage({ subject, body }: LogCommit): MergeMessage | undefined {
   // GitHub, the owner of a fork before the branch
-  const github = /^Merge pull request #(\d+) from [^/\s]+\/(\S+)/.exec(subject)
+  const github = /^Merge pull request #(\d+) from ([^/\s]+)\/(\S+)/.exec(subject)
   if (github) {
     return {
       number: Number(github[1]),
       reference: `#${github[1]}`,
       title: getFirstLine(body),
-      branch: github[2],
+      branch: github[3],
+      owner: github[2],
     }
   }
 
@@ -119,7 +123,7 @@ function parseMergeMessage({ subject, body }: LogCommit): MergeMessage | undefin
   }
 
   // GitHub, with the title of the pull request as the message of the merge commit
-  const title = /^(\S.*) \(#(\d+)\)$/.exec(subject)
+  const title = /^(?!Merge )(\S.*) \(#(\d+)\)$/.exec(subject)
   return title
     ? {
         number: Number(title[2]),
@@ -129,21 +133,48 @@ function parseMergeMessage({ subject, body }: LogCommit): MergeMessage | undefin
     : undefined
 }
 
-/** The commits of the range reachable from `start`, itself included */
-function getReachable(start: string, parents: Map<string, string[]>): Set<string> {
-  const reachable = new Set<string>()
-  const queue = [start]
-
-  while (queue.length > 0) {
-    const hash = queue.pop()!
-    if (reachable.has(hash) || !parents.has(hash)) {
-      continue
+/**
+ * The commits of `head` that `target` does not have (`git rev-list target..head`),
+ * walked from the newest: it stops once only commits of `target` are left, so a
+ * merge costs what it merges, not the whole history.
+ */
+function getMergedHashes({ target, head, log, positions }: {
+  target: string
+  head: string
+  /** Sorted, each commit before its parents */
+  log: LogCommit[]
+  positions: Map<string, number>
+}): string[] {
+  /** The commits to walk, by position: whether `target` has them */
+  const queue = new Map<number, boolean>()
+  const merged: string[] = []
+  const add = (hash: string, inTarget: boolean) => {
+    const position = positions.get(hash)
+    if (position !== undefined) {
+      queue.set(position, inTarget || (queue.get(position) ?? false))
     }
-    reachable.add(hash)
-    queue.push(...parents.get(hash)!)
   }
 
-  return reachable
+  add(head, false)
+  add(target, true)
+
+  while ([
+    ...queue.values(),
+  ].includes(false)) {
+    const position = Math.min(...queue.keys())
+    const inTarget = queue.get(position)!
+    queue.delete(position)
+
+    const commit = log[position]!
+    if (!inTarget) {
+      merged.push(commit.hash)
+    }
+    for (const parent of commit.parents) {
+      add(parent, inTarget)
+    }
+  }
+
+  return merged
 }
 
 /**
@@ -158,6 +189,7 @@ function getReachable(start: string, parents: Map<string, string[]>): Set<string
  * @param options.to - The ref to read up to, `HEAD` by default
  * @param options.cwd - Directory of the repository
  * @param options.longLivedBranches - Names of long-lived branches, added to the usual ones (`main`, `develop`, `release/*`...)
+ * @param options.owner - Owner of the repository on GitHub: the `main` branch of a fork is not a long-lived one
  * @returns The pull requests, the latest merge first
  * @throws The git error (secrets redacted) when `git log` fails, e.g. an unknown ref
  * @example
@@ -166,14 +198,18 @@ function getReachable(start: string, parents: Map<string, string[]>): Set<string
  * // [{ number: 12, reference: '#12', title: 'feat: add OAuth', mergeHash: 'a1b2...', hashes: ['c3d4...'] }]
  * ```
  */
-export function getMergedPullRequests({ from, to = 'HEAD', cwd, longLivedBranches = [] }: {
+export function getMergedPullRequests({ from, to = 'HEAD', cwd, longLivedBranches = [], owner }: {
   from?: string
   to?: string
   cwd: string
   longLivedBranches?: string[]
+  owner?: string
 }): MergedPullRequest[] {
   const log = readLog({ from, to, cwd })
-  const parents = new Map(log.map(commit => [commit.hash, commit.parents]))
+  const positions = new Map(log.map((commit, position) => [commit.hash, position]))
+  const isLongLived = ({ branch, owner: branchOwner }: MergeMessage) => Boolean(branch)
+    && (!owner || !branchOwner || owner.toLowerCase() === branchOwner.toLowerCase())
+    && (LONG_LIVED_BRANCH_REGEX.test(branch!) || longLivedBranches.includes(branch!))
 
   const pullRequests = log.flatMap((commit) => {
     const [target, head] = commit.parents
@@ -182,14 +218,9 @@ export function getMergedPullRequests({ from, to = 'HEAD', cwd, longLivedBranche
       ? parseMergeMessage(commit)
       : undefined
 
-    if (!message || (message.branch && (LONG_LIVED_BRANCH_REGEX.test(message.branch) || longLivedBranches.includes(message.branch)))) {
+    if (!message || isLongLived(message)) {
       return []
     }
-
-    const merged = getReachable(target!, parents)
-    const hashes = [
-      ...getReachable(head!, parents),
-    ].filter(hash => !merged.has(hash))
 
     return [
       {
@@ -197,7 +228,12 @@ export function getMergedPullRequests({ from, to = 'HEAD', cwd, longLivedBranche
         reference: message.reference,
         ...(message.title && { title: message.title }),
         mergeHash: commit.hash,
-        hashes,
+        hashes: getMergedHashes({
+          target: target!,
+          head: head!,
+          log,
+          positions,
+        }),
       },
     ]
   })
