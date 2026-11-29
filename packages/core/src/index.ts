@@ -64,6 +64,8 @@ export { getAuthCommand, getPublishCommand, getPublishTag, isOtpError, isPayment
 export type { PublishToRegistryOptions } from './publish'
 export { checkTrustedPublisher, getPublishAuth, getUnsupportedRunnerReason } from './publish-auth'
 export type { PublishAuth, PublishAuthMode, TrustedPublisherCheck } from './publish-auth'
+export { getMergedPullRequests, groupCommitsByPullRequest } from './pull-requests'
+export type { MergedPullRequest, PullRequestCommit } from './pull-requests'
 
 export { redactSecrets } from './redact'
 export { getNpmRegistry, normalizeRegistryKey, resolveRegistryTargetsForPackage, resolveRegistryTargetsForPackages, withRegistryNpmrc } from './registry'
