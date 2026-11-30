@@ -1,5 +1,27 @@
 # Changelog
 
+## v2.5.0-beta.5 (2026-11-30)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.4...v2.5.0-beta.5)
+
+### 🩹 Fixes
+
+- Safer release push, resume hints and `relizy trust` dry run: a refused branch no longer leaves tags on the remote, and `relizy init` detects existing release workflows like `relizy trust` ([#245](https://github.com/LouisMazel/relizy/pull/245))
+
+  - The release commit and its tags are pushed with `git push --atomic --follow-tags`, so a protected branch refusing the commit leaves no orphan tag. Remotes without atomic push (Azure Repos) get the branch first, then the tags
+  - After a refused push, the hint gives `git push && git push --follow-tags` (only `git push` with `--no-git-tag`). If merging the moved branch failed, it no longer tells to push or re-run
+  - `trust({ dryRun: true })` returns `planned`, with the configurations a run would set up, or `missing` for a package not on npm, instead of `exists`
+  - `relizy init` detects the workflow that already releases the same way as `relizy trust`: the action between quotes or `relizy publish`, not a lone `--dry-run`
+  - The guide explains how to resume a release when the branch is protected, and the CI/CD docs now say to re-run the same commit with `--skip-existing-versions`
+
+### 🧪 Tests
+
+- **relizy:** Test-only fix for the release preview cache test, which needed a git identity unavailable in CI; nothing changes for users ([#244](https://github.com/LouisMazel/relizy/pull/244))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.4 (2026-11-29)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.3...v2.5.0-beta.4)

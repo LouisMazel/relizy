@@ -1,5 +1,23 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.5 (2026-11-30)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.4...@relizy/core@2.6.0-beta.5)
+
+### 🩹 Fixes
+
+- **core:** Release push is now all or nothing, and the CI workflow detection used by `relizy trust` and `relizy init` is more precise ([#245](https://github.com/LouisMazel/relizy/pull/245))
+
+  - `pushGitChanges` with `followTags` runs `git push --atomic --follow-tags`: a branch refused by protection no longer leaves the tags alone on the remote
+  - Remotes without atomic push (Azure Repos) get the branch first, then the tags once it is accepted, with a warning
+  - When the moved remote branch cannot be merged into the release commit, a `RejectedPushMergeError` (new export) is thrown; the tags are still pushed alone
+  - `readReleaseWorkflows` finds the `relizy/action` and the GitLab component, keeping only publishing jobs (not merge previews, other commands or `--dry-run`) with their environment
+  - `readReleaseWorkflows` follows the local files included by `.gitlab-ci.yml`, `extends`, anchors and `!reference`; the new `readCiFileJobs` export does the same for one CI file's content
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.4 (2026-11-30)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.3...@relizy/core@2.6.0-beta.4)
