@@ -75,6 +75,8 @@ export { getNpmRegistry, normalizeRegistryKey, resolveRegistryTargetsForPackage,
 export type { RegistryTargetsOptions } from './registry'
 export { formatReleaseStatus, parseReleaseStatus, readReleaseStatus, RELEASE_STATUS_CONTEXT } from './release-status'
 export type { ParsedReleaseStatus, ReleaseStatus, ReleaseStatusPhase, ReleaseStatusPost, ReleaseStatusUpdate } from './release-status'
+export { readCiFileJobs } from './release-workflows'
+export type { CiFileJobs, ReleaseJob } from './release-workflows'
 export { formatCompareChanges, formatReference, getRepoConfig, resolveRepoConfig } from './repo-config'
 export { detectRewrittenTag } from './rewritten-tags'
 export type { RewrittenTagCheck } from './rewritten-tags'

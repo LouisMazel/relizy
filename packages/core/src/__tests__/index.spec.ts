@@ -218,6 +218,7 @@ describe('Given the public API of @relizy/core', () => {
         'pushTagForce',
         'readCatalogEntries',
         'readChangedCode',
+        'readCiFileJobs',
         'readCommitMessageFile',
         'readDependencyFields',
         'readFilesAtCommits',
