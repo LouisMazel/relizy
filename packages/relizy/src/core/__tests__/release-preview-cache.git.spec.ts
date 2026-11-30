@@ -60,7 +60,8 @@ monorepo: { versionMode: 'selective', packages: ['packages/*'] },
     try {
       repository.git('clone', '--quiet', '--bare', repository.cwd, remote)
       repository.git('remote', 'add', 'origin', remote)
-      repository.git('--git-dir', remote, 'tag', '-a', 'v1.0.0-remote.1', '-m', 'tag', 'HEAD')
+      // A lightweight tag: the bare clone has no identity
+      repository.git('--git-dir', remote, 'tag', 'v1.0.0-remote.1', 'HEAD')
       expect(repository.git('tag')).not.toContain('remote')
       await previewRelease({ fetchTags: true })
       expect(repository.git('tag')).toContain('v1.0.0-remote.1')
