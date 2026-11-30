@@ -586,23 +586,25 @@ export async function rejectStagedVersion(options: StagedCallOptions & { stageId
 }
 
 /**
- * Where to approve staged versions on the web, with the 2FA of the account
- * (the "Staged Packages" tab of the account settings of npmjs.com, which
- * approves up to 100 versions at once)
+ * Where to approve staged versions on the web, with the 2FA of the account:
+ * the "Staged Packages" tab of the account settings of npmjs.com, for the
+ * account logged in to the site (`~` in the URL). It approves up to 100
+ * versions at once, one version per package (npm is rolling these batches
+ * out: an account may not have them yet)
  *
  * @param options - The registry.
  * @param options.registry - Registry URL.
  * @returns The npmjs.com URL, `undefined` for another registry.
  * @example
  * ```ts
- * getStagedApprovalUrl({ registry: 'https://registry.npmjs.org/' }) // 'https://www.npmjs.com/settings'
+ * getStagedApprovalUrl({ registry: 'https://registry.npmjs.org/' }) // 'https://www.npmjs.com/settings/~/staged-packages'
  * ```
  */
 export function getStagedApprovalUrl({ registry }: { registry: string }): string | undefined {
-  // The docs only say "in your account settings": the exact URL of the tab
-  // is read during the real validation
+  // npm replaces `~` with the logged in account (asking to log in first when
+  // needed): the link works for whoever approves and names nobody
   return isNpmjsRegistry(registry)
-    ? 'https://www.npmjs.com/settings'
+    ? 'https://www.npmjs.com/settings/~/staged-packages'
     : undefined
 }
 
@@ -679,7 +681,7 @@ async function waitWhileValidating(options: ApproveOptions, version: { name: str
  * - `getOtp()` only when npm needs a code it cannot get on the web (no `onWebAuth`, or the page expired), the code reused for every version, asked again only when npm refuses it, then the version retried;
  * - a version still `validating` (malware scan) is waited for (`waitMs` interval, `maxWaitMs` at most), then skipped;
  * - a version whose dependency was not approved is skipped;
- * - without `onWebAuth` and without code from `getOtp`, a version npm gives its web 2FA page for fails with reason `web-auth` and `url`.
+ * - without `onWebAuth` and without code from `getOtp`, a version npm gives its web 2FA page for fails with reason `web-auth` and `url`, the "Staged Packages" page (`getStagedApprovalUrl`).
  *
  * @param options - Registry, versions, code and runner.
  * @param options.cwd - Root of the project.
@@ -749,6 +751,7 @@ export async function approveStagedVersions(options: ApproveOptions): Promise<Ap
 
     if (!await askOtp(remaining)) {
       if (url) {
+        // Not the 2FA page first: nothing waits for its validation here, it would approve nothing
         return { status: 'failed', reason: 'web-auth', url: getStagedApprovalUrl(options) ?? url }
       }
       cancelled = true
