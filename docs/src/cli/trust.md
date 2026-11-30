@@ -26,7 +26,7 @@ It needs npm 11.15.0 or later and a package already on npm (trusted publishing c
 - **Idempotent**: an existing configuration is kept. One of the same workflow with other permissions or another environment is reported as `differs`, or revoked and recreated with `--replace`, after a confirmation that names each configuration.
 - **The permissions follow [`publish.staged`](./../config/publish.md#staged)**: direct publish for a package never staged, both direct and staged publish for a staged package (its canaries, and the tags out of `staged.tags`, are published directly). A workflow with the jobs `npm-staged` and `npm-direct` (environments) gets one configuration of each, so that npm enforces staging, see [Making npm enforce staging](./../guide/trusted-publishing.md#making-npm-enforce-staging).
 - **Proposes `publish.staged`**: when the configurations only allow staging, it shows the change and writes it in the config file after a confirmation. A config that is not a plain object literal gets the value printed instead.
-- **Unused configurations**: npm removes a new configuration that no publish used within 2 days. `relizy trust` lists the packages it set up with no release pending: run it again before their next release.
+- **New configurations expire**: a first successful publish within 2 days makes them permanent. `relizy trust` lists the packages it set up with no release pending. An expired configuration must be deleted (`npm trust revoke`, or the settings of the package on npmjs.com) before `relizy trust` creates it again: npm does not tell that it expired, and it may be reported as `exists`.
 
 The results are `created`, `exists`, `differs`, `replaced`, `missing` or `failed`, one per package. A dry run gives `planned` or `missing`.
 

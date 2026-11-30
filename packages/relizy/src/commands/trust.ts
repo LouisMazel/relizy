@@ -350,7 +350,7 @@ function getTrustMessage(results: TrustResult[], created: string[]): string {
     : `Trusted publishing set up for ${plural(created.length)}`
 }
 
-/** The packages created now that no release is pending for: their configuration expires in 2 days unused */
+/** The packages created now that no release is pending for: their configuration expires without a first publish within 2 days */
 async function getExpiringPackages(config: ResolvedRelizyConfig, created: string[]): Promise<string[]> {
   if (created.length === 0) {
     return []
@@ -590,9 +590,7 @@ function runTrust(options: TrustOptions): Promise<TrustResponse> {
         failed: results.length > 0 && results.every(result => result.status === 'failed'),
         notes: getTrustNotes(results),
         warnings: expiring.length > 0
-          ? [`npm removes a new trusted publisher unused for 2 days, and ${expiring.join(', ')} ha${expiring.length > 1
-              ? 've'
-              : 's'} no release pending: run "relizy trust" again before the next release`]
+          ? [`A first successful publish from the CI within 2 days makes a new trusted publisher permanent, or it expires and must be deleted before it is created again. No release pending: ${expiring.join(', ')}`]
           : [],
       })
 

@@ -93,7 +93,7 @@ It needs npm 11.15.0 or later, and it is never run by [`relizy init`](./../cli/i
 Then remove `NPM_TOKEN` from the secrets, or keep it for the first publish of the next new packages.
 
 ::: warning A new configuration expires
-npm removes a trusted publisher configuration that no successful publish used within 2 days. `relizy trust` lists the packages it set up with no release pending: run it again just before their next release.
+A new trusted publisher must complete a first successful publish within 2 days: it is then permanent. Without it, it expires: delete it (`npm trust revoke`, or the settings of the package on npmjs.com), then run `relizy trust` again just before the next release. `relizy trust` lists the packages it set up with no release pending. npm does not tell which configurations expired.
 :::
 
 ## The Calling Workflow and the Environments
@@ -152,7 +152,7 @@ With a token and an ID token at once, npm tries trusted publishing first and fal
 Before the bump, the [safety check](./../config/publish.md#safetycheck) of the publication does not run `npm whoami` with trusted publishing (it does not work with OIDC). Instead:
 
 - the npm that publishes must do the OIDC exchange (11.5.1 or later), and 11.15.0 or later to stage. Otherwise the release stops before the bump with the fix. pnpm 10 and earlier publish through npm; pnpm 11 and later publish by themselves.
-- **the pre-flight**: for each package the run publishes, Relizy does the exchange npm will do, four packages at a time, and throws the token away. It warns when npm does not trust the job, naming the package, the repository, the calling workflow, the environment and the fixes: `relizy trust`, the calling workflow (not a reusable one), the environment, a configuration unused for 2 days. In `relizy release` it runs right after the bump, on the packages the release publishes only. These are warnings: a run that would work is never stopped.
+- **the pre-flight**: for each package the run publishes, Relizy does the exchange npm will do, four packages at a time, and throws the token away. It warns when npm does not trust the job, naming the package, the repository, the calling workflow, the environment and the fixes: `relizy trust`, the calling workflow (not a reusable one), the environment, a configuration expired without a first publish within 2 days. In `relizy release` it runs right after the bump, on the packages the release publishes only. These are warnings: a run that would work is never stopped.
 - a package that is not on npm yet gets the way to create it.
 - a GitHub self-hosted runner or a GitLab self-managed instance gets a warning, as npm does not support trusted publishing there.
 - a publish that still fails with `ENEEDAUTH` says that npm did not trust the job, instead of the misleading error of npm.

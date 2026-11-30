@@ -311,7 +311,7 @@ export interface TrustResponse {
   proposedStaged?: StagedPublishing
   /** The proposed value was written in the config file */
   configWritten: boolean
-  /** The packages set up now with no release pending: their configuration expires unused in 2 days */
+  /** The packages set up now with no release pending: their configuration expires without a first publish within 2 days */
   expiring: string[]
 }
 

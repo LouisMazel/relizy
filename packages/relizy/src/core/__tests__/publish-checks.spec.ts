@@ -199,7 +199,7 @@ describe('Given the publish checks', () => {
 
       expect(logger.warn).toHaveBeenCalledTimes(2)
       expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Not on npm yet: new. Trusted publishing cannot create a package: publish its first version from your npm login'))
-      expect(logger.warn).toHaveBeenCalledWith('npm does not trust this job to publish a, b (acme/repo, workflow release.yml) (HTTP 404: no trusted publisher). Run "relizy trust" to set up its trusted publisher; it must name the calling workflow (not a reusable one) and the environment of the job. Created more than 2 days ago and never used? npm removed it: run "relizy trust" again. See https://relizy.dev/guide/trusted-publishing')
+      expect(logger.warn).toHaveBeenCalledWith('npm does not trust this job to publish a, b (acme/repo, workflow release.yml) (HTTP 404: no trusted publisher). Run "relizy trust" to set up its trusted publisher; it must name the calling workflow (not a reusable one) and the environment of the job. Created more than 2 days ago without a successful publish? It expired: delete it ("npm trust revoke", or the settings of the package on npmjs.com), then run "relizy trust" again. See https://relizy.dev/guide/trusted-publishing')
     })
 
     it('Then says nothing when npm cannot be asked', async () => {

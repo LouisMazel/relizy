@@ -116,7 +116,7 @@ export function getTrustedPublisherMismatchMessage({ packages, check }: { packag
 
   return `npm does not trust this job to publish ${packages.join(', ')}${describeJob()}${status}. `
     + 'Run "relizy trust" to set up its trusted publisher; it must name the calling workflow (not a reusable one) and the environment of the job. '
-    + 'Created more than 2 days ago and never used? npm removed it: run "relizy trust" again. '
+    + 'Created more than 2 days ago without a successful publish? It expired: delete it ("npm trust revoke", or the settings of the package on npmjs.com), then run "relizy trust" again. '
     + 'See https://relizy.dev/guide/trusted-publishing'
 }
 

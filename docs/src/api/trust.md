@@ -19,7 +19,7 @@ function trust(options?: Partial<TrustOptions>): Promise<TrustResponse>
 - `results`: one result per package, `{ name, status, reason?, publishers? }`, `status` `created`, `exists`, `differs`, `replaced`, `missing` or `failed`. With `dryRun`, `planned` (with `planned`, the configurations a run would set up: `{ source, allowPublish, allowStagePublish }`) or `missing`: npm only lists the existing configurations with a 2FA, so a dry run cannot tell `exists` nor `differs`;
 - `proposedStaged`: the [`publish.staged`](./../config/publish.md#staged) value the configurations ask for, when it differs from the config;
 - `configWritten`: the proposed value was written in the config file;
-- `expiring`: the packages set up now with no release pending, whose configuration npm removes after 2 days unused.
+- `expiring`: the packages set up now with no release pending, whose configuration expires without a first successful publish within 2 days.
 
 ## Options
 
