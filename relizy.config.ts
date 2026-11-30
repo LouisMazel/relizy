@@ -15,6 +15,7 @@ export default defineConfig({
         title: 'relizy',
         versionMode: 'selective',
         packages: ['packages/relizy'],
+        bump: { dependents: 'always' },
       },
       // @relizy/core has its own version line and its own `@relizy/core@x.y.z` tags
       {
