@@ -1,5 +1,17 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.4 (2026-11-30)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.3...@relizy/core@2.6.0-beta.4)
+
+### 🔥 Performance
+
+- **core:** Releases and previews are faster on monorepos with catalogs or moved packages: the same `package.json` at a given commit is now read from git only once per run ([d2abd08](https://github.com/LouisMazel/relizy/commit/d2abd08))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.3 (2026-11-29)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.2...@relizy/core@2.6.0-beta.3)
