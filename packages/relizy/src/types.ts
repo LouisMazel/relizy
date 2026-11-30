@@ -1,4 +1,4 @@
-import type { BumpReleaseType, CommitlintBuiltInRules, CommitlintChangelogLinter, CommitlintCommit, CommitlintCustomRuleOutcome, CommitlintRuleConfig, CommitlintRuleLevel, CommitlintRuleName, CommitlintRulesConfig, CommitlintCustomRule as CoreCommitlintCustomRule, CommitlintCustomRuleContext as CoreCommitlintCustomRuleContext, GitCommit, GitCommitAuthor, GitProvider, PackageBase, PackageManager, PrivatePackages, RawGitCommit, ReadPackage, Reference, RegistryTarget, RepoConfig, SemverBumpType, StagedEntry, StagedPublishing, TrustResult, WebAuthHandler } from '@relizy/core'
+import type { BumpReleaseType, CommitlintBuiltInRules, CommitlintChangelogLinter, CommitlintCommit, CommitlintCustomRuleOutcome, CommitlintRuleConfig, CommitlintRuleLevel, CommitlintRuleName, CommitlintRulesConfig, CommitlintCustomRule as CoreCommitlintCustomRule, CommitlintCustomRuleContext as CoreCommitlintCustomRuleContext, GitCommit, GitCommitAuthor, GitProvider, PackageBase, PackageManager, PrivatePackages, RawGitCommit, ReadPackage, Reference, RegistryTarget, RepoConfig, SemverBumpType, StagedEntry, StagedPublishing, TrustedPublisherSource, TrustResult, WebAuthHandler } from '@relizy/core'
 import type { CallSettings, LanguageModel } from 'ai'
 import type { ReleaseOverview, ReleaseReport, RelizyConfigOverrides, ResolvedRelizyConfig, RootPackage } from './core'
 import type { ApproveStepPackage, RelizyEventListener } from './core/events'
@@ -285,10 +285,28 @@ export interface TrustOptions {
   logLevel?: RelizyLogLevel
 }
 
+/** A trusted publisher configuration a dry run of `trust()` would set up */
+export interface PlannedTrustedPublisher {
+  /** The workflow (and its environment) or the pipeline npm would trust */
+  source: TrustedPublisherSource
+  /** Direct publish allowed */
+  allowPublish: boolean
+  /** Staged publish allowed */
+  allowStagePublish: boolean
+}
+
+/** The outcome of `trust()` for one package */
+export interface TrustPackageResult extends Omit<TrustResult, 'status'> {
+  /** `planned` in a dry run: npm only gives the configurations of a package with a 2FA, they are not read */
+  status: TrustResult['status'] | 'planned'
+  /** What a dry run would set up: an existing configuration would be kept */
+  planned?: PlannedTrustedPublisher[]
+}
+
 /** What `trust()` did */
 export interface TrustResponse {
-  /** One result per package: `created`, `exists`, `differs`, `replaced`, `missing` or `failed` */
-  results: TrustResult[]
+  /** One result per package: `created`, `exists`, `differs`, `replaced`, `missing` or `failed`, and in a dry run `planned` or `missing` */
+  results: TrustPackageResult[]
   /** The `publish.staged` the configurations ask for, when it differs from the config */
   proposedStaged?: StagedPublishing
   /** The proposed value was written in the config file */

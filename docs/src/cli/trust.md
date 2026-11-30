@@ -17,9 +17,9 @@ tags: [cli, trust, npm, publish, oidc, security]
 relizy trust [packages...] [options]
 ```
 
-Creates the [trusted publisher](./../guide/trusted-publishing.md) configurations of the public packages on npmjs.com, with your npm login (`npm login`) and **one 2FA code** for all of them. It reads what it needs from the release workflow: the workflow file (written by [`relizy init`](./init.md), running `relizy release` or `relizy publish`, or given with `--file`), the repository of the git remote and the environment of the releasing job. Nothing to repeat in the config.
+Creates the [trusted publisher](./../guide/trusted-publishing.md) configurations of the public packages on npmjs.com, with your npm login (`npm login`) and **one 2FA code** for all of them. It reads what it needs from the release workflow: the workflow file (written by [`relizy init`](./init.md), running `relizy release` or `relizy publish`, with the [relizy action](./../guide/github-actions.md#the-relizy-action) or [component](./../guide/gitlab-ci.md#the-relizy-component) too, or given with `--file`), the repository of the git remote and the environment of the releasing job. Nothing to repeat in the config.
 
-It needs npm 11.15.0 or later and a package already on npm (trusted publishing cannot create one: a package not on npm yet is reported as `missing`, with the way to create it). It never runs in a CI. The [global options](./commands.md#global-options) apply too: with `--dry-run`, it tells what would be set up without calling npm.
+It needs npm 11.15.0 or later and a package already on npm (trusted publishing cannot create one: a package not on npm yet is reported as `missing`, with the way to create it). It never runs in a CI. The [global options](./commands.md#global-options) apply too: with `--dry-run`, it tells what would be set up, without npm login nor 2FA. It only checks which packages are on npm: it cannot tell which configurations already exist (npm lists them with a 2FA), a real run keeps them.
 
 ## What It Does
 
@@ -28,7 +28,7 @@ It needs npm 11.15.0 or later and a package already on npm (trusted publishing c
 - **Proposes `publish.staged`**: when the configurations only allow staging, it shows the change and writes it in the config file after a confirmation. A config that is not a plain object literal gets the value printed instead.
 - **Unused configurations**: npm removes a new configuration that no publish used within 2 days. `relizy trust` lists the packages it set up with no release pending: run it again before their next release.
 
-The results are `created`, `exists`, `differs`, `replaced`, `missing` or `failed`, one per package.
+The results are `created`, `exists`, `differs`, `replaced`, `missing` or `failed`, one per package. A dry run gives `planned` or `missing`.
 
 ## Options
 

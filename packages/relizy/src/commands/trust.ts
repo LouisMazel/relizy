@@ -1,7 +1,7 @@
 import type { ReleaseWorkflow, StagedPublishing, TrustedPublisher, TrustedPublisherSource, TrustResult, WebAuthHandler } from '@relizy/core'
 import type { ResolvedRelizyConfig } from '../core'
 import type { CommandNote } from '../core/release-ui'
-import type { TrustOptions, TrustResponse } from '../types'
+import type { TrustOptions, TrustPackageResult, TrustResponse } from '../types'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { logger } from '@maz-ui/node'
@@ -365,6 +365,27 @@ async function getExpiringPackages(config: ResolvedRelizyConfig, created: string
   }
 }
 
+const MISSING_REASON = 'not on npm yet: publish its first version from your npm login (or with a token while tokens can still publish), then run relizy trust again'
+
+/**
+ * What a run would set up, without npm login: npm only lists the
+ * configurations with a 2FA, so nothing tells whether they exist already. Only
+ * a package that is not on npm is known, as in a run
+ */
+function planPackages({ names, config, wanted }: { names: string[], config: ResolvedRelizyConfig, wanted: WantedPublisher[] }): Promise<TrustPackageResult[]> {
+  return Promise.all(names.map(async (name): Promise<TrustPackageResult> => await isPackageOnRegistry({ name, registry: NPMJS, logger }) === false
+    ? { name, status: 'missing', reason: MISSING_REASON }
+    : {
+        name,
+        status: 'planned',
+        reason: 'dry run',
+        planned: wanted.map(({ source, permissions }) => ({
+          source,
+          ...(permissions ?? getPackagePermissions(config.publish.staged, name)),
+        })),
+      }))
+}
+
 /** Sets up the packages one by one, with the 2 s pause of the docs of npm between two of them */
 async function trustPackages({ names, config, wanted, options, otp, onWebAuth }: {
   names: string[]
@@ -378,7 +399,7 @@ async function trustPackages({ names, config, wanted, options, otp, onWebAuth }:
   for (const [index, name] of names.entries()) {
     emitStepItem('trust', { name, status: 'running' })
     const result = await isPackageOnRegistry({ name, registry: NPMJS, logger }) === false
-      ? { name, status: 'missing' as const, reason: 'not on npm yet: publish its first version from your npm login (or with a token while tokens can still publish), then run relizy trust again' }
+      ? { name, status: 'missing' as const, reason: MISSING_REASON }
       : await trustPackage({
           name,
           config,
@@ -495,17 +516,24 @@ function runTrust(options: TrustOptions): Promise<TrustResponse> {
       const wanted = getWantedPublishers({ workflows: selected, options })
 
       if (dryRun) {
+        const results = await planPackages({ names, config, wanted })
+        const count = results.filter(result => result.status === 'planned').length
         ui.complete({
-          message: `Would set up the trusted publishing of ${names.length} package${names.length > 1
-            ? 's'
-            : ''}`,
-          notes: names.map(name => ({
-            title: `${name}: would set up`,
-            lines: wanted.map(({ source, permissions }) => `${describeSource(source)}, ${describePermissions(permissions ?? getPackagePermissions(config.publish.staged, name))}`),
-          })),
+          message: `Would set up the trusted publishing of ${count} package${count === 1
+            ? ''
+            : 's'}`,
+          notes: results.map(({ name, planned, reason }) => planned
+            ? {
+                title: `${name}: would set up`,
+                lines: planned.map(({ source, ...permissions }) => `${describeSource(source)}, ${describePermissions(permissions)}`),
+              }
+            : {
+                title: `${name}: ${TRUST_STATUS_LABELS.missing}`,
+                lines: [reason!],
+              }),
         })
         return {
-          results: names.map(name => ({ name, status: 'exists' as const, reason: 'dry run' })),
+          results,
           configWritten: false,
           expiring: [],
         }

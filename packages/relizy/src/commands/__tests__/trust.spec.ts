@@ -306,6 +306,7 @@ describe('Given relizy trust', () => {
   it('Then calls nothing in a dry run, refuses in a CI and with an npm without npm trust', async () => {
     await run({ dryRun: true })
     expect(listTrustedPublishers).not.toHaveBeenCalled()
+    expect(createTrustedPublisher).not.toHaveBeenCalled()
 
     vi.mocked(getUploadNpmVersion).mockReturnValueOnce('11.14.1')
     await expect(run({ otp: '1' })).rejects.toThrow('relizy trust needs npm 11.15.0 or later')
@@ -313,6 +314,105 @@ describe('Given relizy trust', () => {
     vi.stubEnv('GITHUB_ACTIONS', 'true')
     await expect(run({ otp: '1' })).rejects.toThrow('from your npm login')
     expect(createTrustedPublisher).not.toHaveBeenCalled()
+  })
+
+  it('Then a dry run never tells a package is set up: npm does not give the configurations without 2FA', async () => {
+    vi.mocked(loadRelizyConfig).mockResolvedValue(createMockConfig({
+      bump: { type: 'patch' },
+      publish: {
+        args: [],
+        staged: {
+          packages: ['@s/core'],
+        },
+      },
+    }))
+    vi.mocked(readReleaseWorkflows).mockResolvedValue([
+      {
+        ...release,
+        jobs: [
+          { name: 'release', environment: 'npm' },
+        ],
+      },
+    ])
+    // Already set up on npm: a dry run cannot know it
+    vi.mocked(listTrustedPublishers).mockResolvedValue([
+      {
+        type: 'github',
+        file: 'release.yml',
+        repository: 'acme/repo',
+        environment: 'npm',
+        allowPublish: true,
+        allowStagePublish: true,
+        raw: {},
+      },
+    ])
+    vi.mocked(isPackageOnRegistry).mockImplementation(({ name }) => Promise.resolve(name === '@s/core'))
+
+    const response = await run({ dryRun: true })
+
+    expect(response).toEqual({
+      results: [
+        {
+          name: '@s/core',
+          status: 'planned',
+          // Read by the apps to recognize a simulation
+          reason: 'dry run',
+          planned: [
+            {
+              source: {
+                type: 'github',
+                file: 'release.yml',
+                repository: 'acme/repo',
+                environment: 'npm',
+              },
+              allowPublish: true,
+              allowStagePublish: true,
+            },
+          ],
+        },
+        {
+          name: '@s/cli',
+          status: 'missing',
+          reason: expect.stringContaining('not on npm yet'),
+        },
+      ],
+      configWritten: false,
+      expiring: [],
+    })
+    expect(listTrustedPublishers).not.toHaveBeenCalled()
+  })
+
+  it('Then a dry run plans a package when npm cannot be reached, and runs in a CI', async () => {
+    vi.stubEnv('GITHUB_ACTIONS', 'true')
+    vi.mocked(isPackageOnRegistry).mockResolvedValue(null)
+
+    const response = await run({ dryRun: true })
+
+    expect(response.results.map(result => result.status)).toEqual(['planned', 'planned'])
+  })
+
+  it('Then a dry run and a run set up the same configurations', async () => {
+    vi.mocked(readReleaseWorkflows).mockResolvedValue([
+      {
+        ...release,
+        jobs: [
+          { name: 'stable', environment: 'npm-staged' },
+          { name: 'next', environment: 'npm-direct' },
+        ],
+      },
+    ])
+
+    const { results } = await run({ dryRun: true })
+    await run({ otp: '1' })
+
+    const planned = results.flatMap(({ name, planned }) => (planned ?? []).map(publisher => ({ packageName: name, ...publisher })))
+    expect(planned).toHaveLength(4)
+    expect(vi.mocked(createTrustedPublisher).mock.calls.map(([{ packageName, source, allowPublish, allowStagePublish }]) => ({
+      packageName,
+      source,
+      allowPublish,
+      allowStagePublish,
+    }))).toEqual(planned)
   })
 
   it('Then needs a release workflow', async () => {
