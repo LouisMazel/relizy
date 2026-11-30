@@ -193,7 +193,7 @@ describe('Given relizy stage', () => {
         stageId: 'b2',
         status: 'failed',
         reason: 'web-auth',
-        url: 'https://www.npmjs.com/settings',
+        url: 'https://www.npmjs.com/settings/~/staged-packages',
       },
     ])
 

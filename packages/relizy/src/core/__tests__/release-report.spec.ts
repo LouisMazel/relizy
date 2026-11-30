@@ -249,7 +249,7 @@ describe('Given a release that staged versions', () => {
   })
 
   it('Then tells what awaits approval and how to approve it, in text and markdown', () => {
-    const awaiting = 'relizy@2.0.0, not installable until approved: relizy stage approve --all, or https://www.npmjs.com/settings'
+    const awaiting = 'relizy@2.0.0, not installable until approved: relizy stage approve --all, or https://www.npmjs.com/settings/~/staged-packages'
     expect(formatReleaseReportText(stagedRelease)).toContain(`Awaiting approval: ${awaiting}`)
     expect(formatReleaseReportMarkdown(stagedRelease)).toContain(`| **Awaiting approval** | ${awaiting} |`)
   })
