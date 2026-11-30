@@ -1,6 +1,7 @@
 import type { Buffer } from 'node:buffer'
 import { posix } from 'node:path'
 import { parseJSON, parseYAML } from 'confbox'
+import { cachedGitRead } from './git-cache'
 import { runGitSyncBuffer } from './git-exec'
 
 /**
@@ -199,7 +200,11 @@ export function readFilesAtCommits(cwd: string, objects: string[]): (string | un
 
 /** Content of a file at a commit, `undefined` when it does not exist there */
 function readFileAtCommit(cwd: string, revision: string, file: string): string | undefined {
-  return readFilesAtCommits(cwd, [`${revision}:${file}`])[0]
+  return cachedGitRead({
+    key: ['file-at-commit', revision, file],
+    cwd,
+    read: () => readFilesAtCommits(cwd, [`${revision}:${file}`])[0],
+  })
 }
 
 const changedEntriesCache = new Map<string, Set<string>>()
