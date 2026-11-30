@@ -155,7 +155,7 @@ Refused after the publish, the packages are on the registry: see [Resume a Relea
 
 ### Protected Branches
 
-A branch requiring pull requests or status checks rejects the push of the release commit, after the publish. Push with a token allowed to bypass the rule: see [Protected Branches and Rulesets](./github-actions.md#protected-branches-and-rulesets) on GitHub, [Protected Branches and Tags](./gitlab-ci.md#protected-branches-and-tags) on GitLab. Then re-run the release from the latest commit: Relizy stops on the tags already created and prints how to recover (see [Branch Safety](./../cli/release.md#branch-safety)).
+A branch requiring pull requests or status checks rejects the push of the release commit, after the publish. Push with a token allowed to bypass the rule: see [Protected Branches and Rulesets](./github-actions.md#protected-branches-and-rulesets) on GitHub, [Protected Branches and Tags](./gitlab-ci.md#protected-branches-and-tags) on GitLab. No tag is pushed without the commit. Then re-run the same commit with `--skip-existing-versions`, before merging anything: see [Resume a Release](./resume-a-release.md#the-branch-is-protected).
 
 ### npm Publish Fails
 

@@ -107,6 +107,25 @@ describe('Given a release that failed after its packages were published', () => 
     })
   })
 
+  describe('When the branch is protected: the remote refuses main only, and accepts the tags', () => {
+    it('Then no tag is pushed without its commit, and the commands of the resume hint end the release', async () => {
+      const hook = join(remote, 'hooks', 'update')
+      writeFileSync(hook, '#!/bin/sh\ntest "$1" != refs/heads/main\n')
+      chmodSync(hook, 0o755)
+
+      await expect(release({ yes: true })).rejects.toThrow()
+
+      expect(repository.git('tag')).toContain('v1.1.0')
+      expect(repository.git('--git-dir', remote, 'tag')).toBe('v1.0.0')
+
+      rmSync(hook)
+      repository.git('push', '--quiet')
+      repository.git('push', '--quiet', '--follow-tags')
+      expect(repository.git('--git-dir', remote, 'tag')).toContain('v1.1.0')
+      expect(repository.git('--git-dir', remote, 'rev-parse', 'main')).toBe(repository.git('rev-parse', 'HEAD'))
+    })
+  })
+
   describe('When the push is refused after the local commit and tag (W4), then the release is run again', () => {
     it('Then the re-run finds nothing to release, and pushing the commit with its tags ends the release', async () => {
       const hook = join(remote, 'hooks', 'pre-receive')

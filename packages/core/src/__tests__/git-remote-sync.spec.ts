@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, pushGitChanges } from '../git'
+import { assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, pushGitChanges, RejectedPushMergeError } from '../git'
 import { runGit, runGitSync } from '../git-exec'
 import { getGitUpstream, isAncestor, tagExists } from '../git-refs'
 
@@ -30,6 +30,7 @@ vi.mock('../git-refs', async importActual => ({
 const logger = {
   warn: vi.fn(),
   debug: vi.fn(),
+  error: vi.fn(),
 }
 
 type GitResponse = string | Error | (() => string)
@@ -70,7 +71,7 @@ function getExecutedCommands(): string[] {
 }
 
 function createPushRejectedError(reason = 'non-fast-forward') {
-  return Object.assign(new Error('Command failed: git push --follow-tags'), {
+  return Object.assign(new Error('Command failed: git push --atomic --follow-tags'), {
     stderr: ` ! [rejected]          develop -> develop (${reason})\nerror: failed to push some refs\n`,
   })
 }
@@ -240,7 +241,7 @@ describe('Given pushGitChanges function with a rejected push', () => {
         const commands = getExecutedCommands()
         expect(commands).toContain('fetch origin +refs/heads/develop:refs/remotes/origin/develop')
         expect(commands).toContain('merge --no-edit origin/develop')
-        expect(commands.filter(command => command === 'push --follow-tags')).toHaveLength(2)
+        expect(commands.filter(command => command === 'push --atomic --follow-tags')).toHaveLength(2)
       })
 
       it('Then passes --no-verify to the merge when noVerify is enabled', async () => {
@@ -263,7 +264,7 @@ describe('Given pushGitChanges function with a rejected push', () => {
       it('Then aborts the merge, pushes the tags and rejects with recovery instructions', async () => {
         mockGit({
           ...upstreamResponses,
-          'push --follow-tags': () => {
+          'push --atomic --follow-tags': () => {
             throw createPushRejectedError()
           },
           'merge --no-edit': new Error('CONFLICT (content): Merge conflict in package.json'),
@@ -275,7 +276,7 @@ describe('Given pushGitChanges function with a rejected push', () => {
           tags: ['v1.0.1'],
         }))
           .rejects
-          .toThrow('git fetch --tags && git merge v1.0.1 && git push')
+          .toThrow(new RejectedPushMergeError('origin/develop', ['v1.0.1']))
 
         const commands = getExecutedCommands()
         expect(commands).toContain('merge --abort')
@@ -286,7 +287,7 @@ describe('Given pushGitChanges function with a rejected push', () => {
         mockGit({
           ...upstreamResponses,
           'push origin': new Error('network error'),
-          'push --follow-tags': () => {
+          'push --atomic --follow-tags': () => {
             throw createPushRejectedError()
           },
           'merge --no-edit': new Error('CONFLICT (content): Merge conflict in package.json'),
@@ -320,10 +321,76 @@ describe('Given pushGitChanges function with a rejected push', () => {
     })
   })
 
+  describe('When the remote does not support atomic pushes', () => {
+    it.each([
+      'fatal: the receiving end does not support --atomic push\nfatal: the remote end hung up unexpectedly\n',
+      'fatal : le receveur ne gère pas les poussées avec --atomic\n',
+      'fatal: helper x does not support --atomic\n',
+    ])('Then pushes the branch, then the tags (%j)', async (stderr) => {
+      mockGit({
+        ...upstreamResponses,
+        'push --atomic': Object.assign(new Error('Command failed: git push --atomic --follow-tags'), { stderr }),
+      })
+
+      await pushGitChanges({ cwd: '/project', followTags: true, logger })
+
+      expect(getExecutedCommands()).toEqual(['push --atomic --follow-tags', 'push --no-follow-tags', 'push --follow-tags'])
+      expect(logger.warn).toHaveBeenCalledExactlyOnceWith('The remote does not support atomic pushes: pushing the branch first, then the tags')
+    })
+
+    it('Then the retry of a branch behind its remote does not try the atomic push again', async () => {
+      mockGit({
+        ...upstreamResponses,
+        'push --atomic': Object.assign(new Error('Command failed'), { stderr: 'fatal: the receiving end does not support --atomic push\n' }),
+        'push --no-follow-tags': rejectFirstPush(createPushRejectedError('fetch first')),
+      })
+
+      await pushGitChanges({ cwd: '/project', followTags: true, logger })
+
+      expect(getExecutedCommands().filter(command => command.startsWith('push') || command.startsWith('merge'))).toEqual([
+        'push --atomic --follow-tags',
+        'push --no-follow-tags',
+        'merge --no-edit origin/develop',
+        'push --no-follow-tags',
+        'push --follow-tags',
+      ])
+    })
+  })
+
+  it('When the tags are refused after the branch, on a remote without atomic push, Then the log gives the command that failed', async () => {
+    const tagsError = Object.assign(new Error('Command failed: git push --follow-tags'), { stderr: ' ! [remote rejected] v1.0.1 -> v1.0.1 (hook declined)\n' })
+    mockGit({
+      ...upstreamResponses,
+      'push --atomic': Object.assign(new Error('Command failed'), { stderr: 'fatal: the receiving end does not support --atomic push\n' }),
+      'push --follow-tags': tagsError,
+    })
+
+    await expect(pushGitChanges({ cwd: '/project', followTags: true, logger })).rejects.toBe(tagsError)
+
+    expect(logger.error).toHaveBeenCalledExactlyOnceWith('git push --follow-tags failed', tagsError)
+  })
+
+  describe('When the push is refused with --atomic elsewhere than in the refusal of git', () => {
+    it.each([
+      // The message of the error always holds the command
+      'fatal: unable to access the remote\n',
+      'remote: use a push without --atomic\nerror: failed to push some refs\n',
+      '18:57:41.860681 git.c:476  trace: built-in: git push --atomic --follow-tags\nfatal: Authentication failed\n',
+      ' ! [remote rejected] develop -> develop (no --atomic here)\n',
+    ])('Then never falls back (%j)', async (stderr) => {
+      const pushError = Object.assign(new Error('Command failed: git push --atomic --follow-tags'), { stderr })
+      mockGit({ ...upstreamResponses, push: pushError })
+
+      await expect(pushGitChanges({ cwd: '/project', followTags: true })).rejects.toBe(pushError)
+
+      expect(getExecutedCommands()).toEqual(['push --atomic --follow-tags'])
+    })
+  })
+
   describe('When the push fails for another reason', () => {
     it('Then rethrows the error without merging', async () => {
-      const pushError = Object.assign(new Error('Command failed: git push --follow-tags'), {
-        stderr: ' ! [remote rejected] develop -> develop (protected branch hook declined)\n',
+      const pushError = Object.assign(new Error('Command failed: git push --atomic --follow-tags'), {
+        stderr: ' ! [remote rejected] develop -> develop (protected branch hook declined)\n ! [remote rejected] v1.0.1 -> v1.0.1 (atomic push failure)\n',
       })
       mockGit({ ...upstreamResponses, push: pushError })
 

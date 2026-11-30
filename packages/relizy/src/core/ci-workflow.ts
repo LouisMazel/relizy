@@ -2,7 +2,7 @@ import type { CiProvider, PackageManager } from '@relizy/core'
 import type { InitAnswers, ProjectDetection } from './init'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { findCiFiles, getDefaultBranch, getExecCommand, getInstallDependenciesCommand, getNodeVersion, isPnpmPinned, tryGitSync } from '@relizy/core'
+import { findCiFiles, getDefaultBranch, getExecCommand, getInstallDependenciesCommand, getNodeVersion, isPnpmPinned, readCiFileJobs, tryGitSync } from '@relizy/core'
 
 /**
  * The release workflow written by `relizy init`: a GitHub Actions workflow
@@ -690,7 +690,7 @@ export function isGeneratedWorkflow(content: string): boolean {
 
 /**
  * The CI files already running relizy, relative to the root of the project:
- * the release (`relizy release`, the relizy action, the component) and the
+ * the release (read as `relizy trust` does, in the file that holds it) and the
  * merge preview (`relizy merge-preview`). The comments are skipped
  */
 export function findCiSetup(cwd: string, provider: CiProvider): { release?: string, mergePreview?: string } {
@@ -699,11 +699,7 @@ export function findCiSetup(cwd: string, provider: CiProvider): { release?: stri
   for (const { file, code } of findCiFiles(cwd, provider)) {
     // `merge-preview: true`: the deprecated input of the relizy action
     const mergePreview = /relizy merge-preview|relizy\/merge-preview@|merge-preview: true|command: ['"]?merge-preview\b/.test(code)
-    // A step of the relizy action runs relizy release unless its inputs give another command
-    const actionSteps = provider === 'github'
-      ? code.split('uses: relizy/action@').slice(1).map(step => step.split(/\n *- /)[0]!)
-      : []
-    const release = /relizy release|relizy\/release@/.test(code) || actionSteps.some(step => !/merge-preview: true|command: ['"]?(?!release\b)[a-z]/.test(step))
+    const release = readCiFileJobs({ provider, code }).publishes
     setup.release ??= release
       ? file
       : undefined

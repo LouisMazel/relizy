@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
-import { approveStagedVersions, assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, checkGitStatusIfDirty, fetchGitTags, prepareCiRepository } from '@relizy/core'
+import { approveStagedVersions, assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, checkGitStatusIfDirty, fetchGitTags, prepareCiRepository, RejectedPushMergeError } from '@relizy/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { anyHookContext, createMockConfig, setInteractiveTerminal } from '../../../tests/mocks'
 import { createCommitAndTags, executeHook, loadRelizyConfig, pushCommitAndTags, RelizyCancelError, rollbackModifiedFiles } from '../../core'
@@ -1388,6 +1388,23 @@ describe('Given the report of release', () => {
 
     // In CI the same commit is re-run, on a laptop the local commit is pushed: describeResumeHint tells both
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^2 versions are already published.* See https:\/\/relizy\.dev\/guide\/resume-a-release$/))
+    warn.mockRestore()
+  })
+
+  it('Then a branch that could not be merged into the release commit gives neither a push nor a re-run', async () => {
+    vi.mocked(bump).mockResolvedValue({
+      newVersion: '1.0.0',
+      oldVersion: '0.9.0',
+      bumpedPackages: [],
+      bumped: true,
+    })
+    vi.mocked(pushCommitAndTags).mockRejectedValueOnce(new RejectedPushMergeError('origin/main', ['v1.0.0']))
+    const warn = vi.spyOn(logger, 'warn')
+
+    await expect(release({})).rejects.toThrow('git fetch --tags && git merge v1.0.0 && git push')
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Merge the release commit as the error tells'))
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('--skip-existing-versions'))
     warn.mockRestore()
   })
 

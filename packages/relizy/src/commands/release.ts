@@ -5,7 +5,7 @@ import type { GitProvider, HookContext, PostedRelease, PublishResponse, ReleaseC
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
-import { assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, filterOutPrivatePackages, getCIName, getGitPushTarget, getHeadCommit, getPullRequestOutdatedWarning, getPullRequestPushWarning, isInCI, isPullRequestRun, plural, prepareCiRepository, withGitCache } from '@relizy/core'
+import { assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, filterOutPrivatePackages, getCIName, getGitPushTarget, getHeadCommit, getPullRequestOutdatedWarning, getPullRequestPushWarning, isInCI, isPullRequestRun, plural, prepareCiRepository, RejectedPushMergeError, withGitCache } from '@relizy/core'
 import { closeReleaseStatus, createCommandUi, createCommitAndTags, describeBumpResult, describeSyncResult, executeHook, getBumpResultDetails, getHookContext, getReleaseTagNames, getSyncSource, getSyncTargets, hasSyncFailures, isFancyUi, isRelizyCancelError, loadRelizyConfig, mergeConfig, pushCommitAndTags, rollbackModifiedFiles, startReleaseStatus, syncBranches, syncSafetyCheck, writeReleaseReport } from '../core'
 import { aiSafetyCheck, applyAIOverride, usesAIChangelog } from '../core/ai'
 import { describeApproval, runApprovalStep } from '../core/approve'
@@ -1222,6 +1222,8 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
       startCommit,
       ci: isInCI(),
       githubActions: Boolean(process.env.GITHUB_ACTIONS),
+      mergeFailed: error instanceof RejectedPushMergeError,
+      gitTag: config.release.gitTag,
     })
     if (hint) {
       logger.warn(hint)

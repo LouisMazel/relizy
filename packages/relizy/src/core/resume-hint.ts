@@ -12,11 +12,11 @@ const BEFORE_END_OF_PUSH = new Set([
  * How to resume a release that failed after publishing. In CI (the clone is
  * lost): re-run it from the same commit with `--skip-existing-versions`, never
  * after new commits (they would be tagged with versions that do not contain
- * them). On a laptop: the commit and tags left by a refused push are pushed,
- * the files of a failed commit restored before the same re-run. None when
+ * them). On a laptop: the commit and tags left by a refused push are pushed
+ * (the branch first, so no tag goes without its commit), the files of a failed commit restored before the same re-run. None when
  * nothing was published, or when the release failed after the push.
  */
-export function describeResumeHint({ failedStep, published, startCommit, ci = false, githubActions = false }: {
+export function describeResumeHint({ failedStep, published, startCommit, ci = false, githubActions = false, mergeFailed = false, gitTag = true }: {
   /** The step running when the release failed: `failedStep` of the report */
   failedStep: string
   /** The versions published, staged or already on the registry before the failure */
@@ -27,6 +27,10 @@ export function describeResumeHint({ failedStep, published, startCommit, ci = fa
   ci?: boolean
   /** The release runs in GitHub Actions: its re-run keeps the commit */
   githubActions?: boolean
+  /** The remote branch moved and could not be merged into the release commit: the error tells how to merge it (`RejectedPushMergeError`) */
+  mergeFailed?: boolean
+  /** The release creates tags (`release.gitTag`) */
+  gitTag?: boolean
 }): string | undefined {
   if (published === 0 || !BEFORE_END_OF_PUSH.has(failedStep)) {
     return undefined
@@ -37,9 +41,18 @@ export function describeResumeHint({ failedStep, published, startCommit, ci = fa
     : `${published} versions are`
   const see = `See ${RESUME_GUIDE_URL}`
 
+  // The branch moved and the tags may be pushed: neither a re-run nor a push works
+  if (mergeFailed) {
+    return `${versions} already published. Merge the release commit as the error tells, do not re-run the release before. ${see}`
+  }
+
   // A laptop keeps the release commit and its tags: push them
   if (!ci && failedStep === 'Push') {
-    return `${versions} already published, the release commit and its tags are local: push them with "git push --follow-tags". ${see}`
+    if (!gitTag) {
+      return `${versions} already published. Push the release commit: "git push". ${see}`
+    }
+
+    return `${versions} already published. Push the release commit, then its tags: "git push && git push --follow-tags". If the branch requires a pull request, merge the release commit with a merge commit (no squash nor rebase), then push the tags. ${see}`
   }
 
   const commit = startCommit

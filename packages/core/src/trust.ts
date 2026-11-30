@@ -3,8 +3,8 @@ import type { CoreLogger } from './types'
 import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
-import { parseYAML } from 'confbox'
 import { findCiFiles } from './ci-workflow'
+import { readCiFileJobs } from './release-workflows'
 import { resolveRepoConfig } from './repo-config'
 import { TrustedPublisherError } from './stage-publish'
 import { assertInteractiveNpmAuth, runNpmCommand, withWebAuth } from './staged'
@@ -398,84 +398,12 @@ export async function revokeTrustedPublisher(options: TrustCallOptions & { id: s
   ])
 }
 
-function readEnvironment(job: unknown): string | undefined {
-  if (typeof job !== 'object' || job === null) {
-    return undefined
-  }
-  const environment = (job as { environment?: unknown }).environment
-  if (typeof environment === 'string') {
-    return environment
-  }
-  if (typeof environment === 'object' && environment !== null && typeof (environment as { name?: unknown }).name === 'string') {
-    return (environment as { name: string }).name
-  }
-  return undefined
-}
-
-const RELEASES_WITH_RELIZY = /relizy(?:@\S+)?\s+(?:release|publish)\b|uses"?:\s*"?[^\s"]*\/relizy|relizy\/gitlab-component/
-
-/** Runs relizy for real somewhere: a workflow that only runs `relizy release --dry-run` publishes nothing */
-function publishesWithRelizy(code: string): boolean {
-  if (!RELEASES_WITH_RELIZY.test(code)) {
-    return false
-  }
-  const commands = code.match(/relizy(?:@\S+)?\s+(?:release|publish)\b.*/g) ?? []
-  return commands.length === 0 || commands.some(command => !command.includes('--dry-run'))
-}
-
-const RESERVED_GITLAB_KEYS = new Set([
-  'stages',
-  'variables',
-  'include',
-  'default',
-  'workflow',
-  'image',
-  'services',
-  'cache',
-  'before_script',
-  'after_script',
-  'spec',
-])
-
-function readJobs(provider: 'github' | 'gitlab', content: string): { name: string, environment?: string }[] {
-  let parsed: unknown
-  try {
-    // The spec header of a component file is separated by `---`: only the jobs part is read
-    parsed = parseYAML(content.split(/^---$/m).at(-1) ?? content)
-  }
-  catch {
-    return []
-  }
-  if (typeof parsed !== 'object' || parsed === null) {
-    return []
-  }
-
-  const entries = provider === 'github'
-    ? Object.entries((parsed as { jobs?: Record<string, unknown> }).jobs ?? {})
-    : Object.entries(parsed as Record<string, unknown>).filter(([name]) => !RESERVED_GITLAB_KEYS.has(name) && !name.startsWith('.'))
-
-  const jobs = entries.map(([name, job]) => ({
-    name,
-    job,
-    releases: RELEASES_WITH_RELIZY.test(JSON.stringify(job)),
-  }))
-  const releasing = jobs.filter(job => job.releases)
-
-  return (releasing.length > 0
-    ? releasing
-    : jobs).map(({ name, job }) => {
-    const environment = readEnvironment(job)
-    return environment
-      ? { name, environment }
-      : { name }
-  })
-}
-
 /**
  * The CI workflows that release with relizy: the GitHub Actions workflows and
  * the GitLab CI file written by `relizy init`, those running `relizy release`
- * or `relizy publish` (or the relizy action or component), and the files
- * given. For each one: the file name npm matches (the calling workflow on
+ * or `relizy publish` (or the relizy action or component, unless they run
+ * another command or `--dry-run`), and the files given. The local files
+ * `.gitlab-ci.yml` includes are read with it. For each one: the file name npm matches (the calling workflow on
  * GitHub, `.gitlab-ci.yml` on GitLab), the repository of the git remote, and
  * the jobs that release with their environment.
  *
@@ -498,8 +426,9 @@ export async function readReleaseWorkflows({ cwd, files = [], logger }: { cwd: s
     for (const ciFile of findCiFiles(cwd, provider)) {
       const raw = readFileSync(join(cwd, ciFile.file), 'utf8')
       const given = files.some(file => file === ciFile.file || basename(file) === basename(ciFile.file))
-      const generated = raw.startsWith(GENERATED_HEADER) && !raw.includes('guide/merge-preview')
-      if (!given && !generated && !publishesWithRelizy(ciFile.code)) {
+      const generated = raw.startsWith(GENERATED_HEADER) && !raw.split('\n', 1)[0]!.includes('guide/merge-preview')
+      const { publishes, jobs } = readCiFileJobs({ provider, code: ciFile.code, cwd })
+      if (!given && !generated && !publishes) {
         continue
       }
       // GitLab matches the CI config file of the project, not an included one
@@ -513,7 +442,7 @@ export async function readReleaseWorkflows({ cwd, files = [], logger }: { cwd: s
         path: ciFile.file,
         repository: repo?.repo,
         generated,
-        jobs: readJobs(provider, ciFile.code),
+        jobs,
       })
     }
   }
