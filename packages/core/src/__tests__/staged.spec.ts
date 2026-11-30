@@ -578,7 +578,7 @@ describe('Given the staged versions of npm', () => {
           stageId: B,
           status: 'failed',
           reason: 'web-auth',
-          url: 'https://www.npmjs.com/settings',
+          url: 'https://www.npmjs.com/settings/~/staged-packages',
         },
       ])
     })
@@ -661,7 +661,7 @@ describe('Given the staged versions of npm', () => {
   })
 
   it('Then gives the web page of npmjs only', () => {
-    expect(getStagedApprovalUrl({ registry: NPMJS })).toBe('https://www.npmjs.com/settings')
+    expect(getStagedApprovalUrl({ registry: NPMJS })).toBe('https://www.npmjs.com/settings/~/staged-packages')
     expect(getStagedApprovalUrl({ registry: 'https://npm.pkg.github.com/' })).toBeUndefined()
   })
 

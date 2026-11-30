@@ -55,7 +55,7 @@ const { results } = await stage({
 console.log(results.filter(result => result.status !== 'approved'))
 ```
 
-A version is `skipped` while it is still `validating`, when its dependency was not approved, or when the account has a security key (`web-auth`, with the `url` of the page to approve on).
+A version is `skipped` while it is still `validating` or when its dependency was not approved. It is `failed` when npm asks for its web 2FA and nothing validates it (`web-auth`, with the `url` of the page to approve on).
 
 ## An Application Flow
 
@@ -105,7 +105,7 @@ for (const { name, version, stageId } of staged) {
 
 `getStagedState` returns `validating` (npm scans the version, not approvable yet), `staged` (awaiting approval), `installable` (in the registry), `rejected-or-gone` or `unknown` (npm could not be asked). It never throws.
 
-`approveStagedVersions` approves only the versions it is given, in dependency order (`dependencies` names the other given versions a version depends on), tries each version without code first (or with `otp`), asks `getOtp` only when npm needs a code it cannot get on the web, once, and again only when npm refuses it, waits for a `validating` version (`waitMs`, `maxWaitMs`), and returns one result per version: `approved`, `skipped` or `failed`, with a `reason`. Every call has a `timeoutMs`. `onWebAuth({ url, purpose })` shows the web 2FA page npm offers (security key, passkey, or a code typed on the page): npm then gives a one-time token, and the approval goes on (checking "skip 2FA for the next 5 minutes" on the page covers the next versions). Without it, and without code from `getOtp`, the version gets `web-auth` with the `url` of the page. `getWebAuth(error)` and `waitForWebAuth({ doneUrl })` are the two halves, for an npm call of your own.
+`approveStagedVersions` approves only the versions it is given, in dependency order (`dependencies` names the other given versions a version depends on), tries each version without code first (or with `otp`), asks `getOtp` only when npm needs a code it cannot get on the web, once, and again only when npm refuses it, waits for a `validating` version (`waitMs`, `maxWaitMs`), and returns one result per version: `approved`, `skipped` or `failed`, with a `reason`. Every call has a `timeoutMs`. `onWebAuth({ url, purpose })` shows the web 2FA page npm offers (security key, passkey, or a code typed on the page): npm then gives a one-time token, and the approval goes on (checking "skip 2FA for the next 5 minutes" on the page covers the next versions). Without it, and without code from `getOtp`, the version gets `web-auth` with the `url` of the "Staged Packages" page of npmjs.com. `getWebAuth(error)` and `waitForWebAuth({ doneUrl })` are the two halves, for an npm call of your own.
 
 These functions throw an `InteractiveAuthRequiredError` (`E_INTERACTIVE_AUTH`) in a CI, under trusted publishing, or without an npm login: an application approves with the session of the user, where the user is. The typed errors of `@relizy/core` have a stable `code`: `StageRequiredError` (`E_STAGE_REQUIRED`), `VersionAlreadyStagedError` (`E_ALREADY_STAGED`), `StagingUnavailableError` (`E_STAGING_UNAVAILABLE`), `InteractiveAuthRequiredError` (`E_INTERACTIVE_AUTH`) and `TrustedPublisherError` (`E_TRUST`).
 

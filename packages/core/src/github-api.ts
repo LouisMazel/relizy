@@ -80,7 +80,7 @@ async function githubFetch<T>(config: GithubApiConfig, path: string, init: { met
  * @example
  * ```ts
  * const release = await createGithubRelease(
- *   { repo: { provider: 'github', domain: 'github.com', repo: 'maz-ui/relizy' }, tokens: { github: process.env.GITHUB_TOKEN } },
+ *   { repo: { provider: 'github', domain: 'github.com', repo: 'LouisMazel/relizy' }, tokens: { github: process.env.GITHUB_TOKEN } },
  *   { tag_name: 'v1.2.0', name: 'v1.2.0', body: '### Features\n- add x' },
  * )
  * ```

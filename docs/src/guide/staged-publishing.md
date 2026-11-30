@@ -98,12 +98,12 @@ See [`relizy stage`](./../cli/stage.md). What to know:
 - **One 2FA for the batch.** The versions are approved dependencies first. Relizy tries without code first: npm then offers its web 2FA (next point). A code is asked only when npm needs one, then reused, and asked again only when npm stops accepting it; `--otp` gives it upfront.
 - **`validating`**: npm scans each version for malware before it can be approved. Relizy waits for it (up to 5 minutes), then skips the version: run the command again later.
 - **A dependency not approved**: a version whose workspace dependency was not approved is skipped, so nothing installable depends on a version that is not.
-- **Web 2FA**: relizy prints the page of npm's web 2FA (an application gets it in `onWebAuth`), where you validate with your security key, passkey or code, waits for the validation and goes on. Check **skip 2FA for the next 5 minutes** on the page: one validation then covers the whole batch, otherwise each version asks again. An application without `onWebAuth` gets the `web-auth` reason and the address of the page.
+- **Web 2FA**: relizy prints the page of npm's web 2FA (an application gets it in `onWebAuth`), where you validate with your security key, passkey or code, waits for the validation and goes on. Check **skip 2FA for the next 5 minutes** on the page: one validation then covers the whole batch, otherwise each version asks again. An application without `onWebAuth` gets the `web-auth` reason and the address of the "Staged Packages" page, to approve on npmjs.com.
 - **Your login, not a token**: `NPM_TOKEN`, `NODE_AUTH_TOKEN` and `RELIZY_NPM_TOKEN` are blanked for these commands, and npm runs from a neutral directory, so no token nor project `.npmrc` hides your login. A token set as `NPM_CONFIG_//registry.npmjs.org/:_authToken` is not covered.
 
 ### On npmjs.com
 
-The staged versions are also approved in the "Staged Packages" tab of your account settings on [npmjs.com](https://www.npmjs.com/settings), up to 100 versions with one 2FA.
+The staged versions are also approved in the ["Staged Packages" tab](https://www.npmjs.com/settings/~/staged-packages) of your account settings on npmjs.com: up to 100 versions with one 2FA, one version per package (npm is rolling these batches out: your account may not have them yet).
 
 ## Releases From a CI
 

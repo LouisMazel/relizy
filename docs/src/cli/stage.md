@@ -35,7 +35,7 @@ The status is `validating` while npm scans the version for malware, then `staged
 
 Approves the staged versions of the given packages, of every package with `--all`, or of the ones you check in the terminal (all checked by default). The versions are approved dependencies first, with **one 2FA code for the batch**: Relizy asks again only when npm stops accepting it. A version still `validating` is waited for (up to 5 minutes), then skipped. A version whose dependency was not approved is skipped too.
 
-An account with a security key has no code to type: leave the code empty, Relizy prints the page of the web 2FA of npm and goes on once you validated it. Check **skip 2FA for the next 5 minutes** on the page to approve the whole batch with this validation, otherwise each version asks again. Otherwise, approve on [npmjs.com](https://www.npmjs.com/settings) (the tab of the staged packages), which approves up to 100 versions with one 2FA.
+An account with a security key has no code to type: Relizy prints the page of the web 2FA of npm and goes on once you validated it. Check **skip 2FA for the next 5 minutes** on the page to approve the whole batch with this validation, otherwise each version asks again. Otherwise, approve in the ["Staged Packages" tab](https://www.npmjs.com/settings/~/staged-packages) of npmjs.com, which approves up to 100 versions with one 2FA, one version per package (npm is rolling these batches out: your account may not have them yet).
 
 ### reject
 
