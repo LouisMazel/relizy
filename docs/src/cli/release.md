@@ -51,7 +51,8 @@ The packages are published **before** the release commit and its tags are pushed
 
 - **Branch up to date**: when the commit is pushed, relizy fetches the upstream branch during the checks and again right before publishing. If commits landed on it meanwhile, the release stops before publishing and restores the release files: run it again from the latest commit. `--dry-run` stops too, except on a pull request or a merge request, where it only warns: the commits pushed after it started get their own run. Skipped on a detached HEAD or a branch without upstream.
 - **Existing tags**: right after the bump, the release fails if a tag it would create already exists, and tells how to recover.
-- **Rejected push**: if the push is still rejected because the remote branch moved, relizy merges the remote branch into the release commit (the tags stay on the published commit) and pushes again. On a conflict, it aborts the merge, pushes the tags and prints the recovery command.
+- **All or nothing**: the commit and its tags are pushed together (`git push --atomic --follow-tags`). A refused branch leaves no tag on the remote. A remote without atomic push (Azure Repos) gets the branch first, then the tags.
+- **Rejected push**: if the push is still rejected because the remote branch moved, relizy merges the remote branch into the release commit (the tags stay on the published commit) and pushes again. On a conflict, it aborts the merge, pushes the tags alone (they keep the release commit) and prints the recovery command.
 - **Failed publication**: the files written by the release are restored.
 
 A release that failed after publishing is resumed from the same commit with `--skip-existing-versions`: see [Resume a Release](./../guide/resume-a-release.md).
