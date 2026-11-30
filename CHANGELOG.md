@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.5.0-beta.6 (2026-11-30)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.5...v2.5.0-beta.6)
+
+### 🩹 Fixes
+
+- **relizy:** `relizy trust` messages and docs now explain that a new trusted publisher becomes permanent after a first successful publish within 2 days, and otherwise expires ([77c70eb](https://github.com/LouisMazel/relizy/commit/77c70eb))
+
+  - An expired configuration must be deleted with `npm trust revoke`, or in the package settings on npmjs.com, before `relizy trust` creates it again
+  - npm does not report expiry, so an expired configuration may still show as `exists`
+  - The `relizy trust` warning and the publish pre-flight warning now give these steps, instead of only telling you to run `relizy trust` again
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.5 (2026-11-30)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.4...v2.5.0-beta.5)

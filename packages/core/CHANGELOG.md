@@ -1,5 +1,24 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.6 (2026-11-30)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.5...@relizy/core@2.6.0-beta.6)
+
+### 🩹 Fixes
+
+- **core:** `getStagedApprovalUrl` now returns the "Staged Packages" page of npm, `https://www.npmjs.com/settings/~/staged-packages`, instead of a link npm redirected to a package named `settings` ([4170d18](https://github.com/LouisMazel/relizy/commit/4170d18))
+
+  - npm replaces `~` with the logged in account, so the link works for whoever approves
+  - A staged version that needs web 2FA now fails with reason `web-auth` and this "Staged Packages" URL
+
+### 📖 Documentation
+
+- **core:** The documentation of the trusted publisher creation now says that an expired configuration must be revoked before it is created again ([1220e65](https://github.com/LouisMazel/relizy/commit/1220e65))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.5 (2026-11-30)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.4...@relizy/core@2.6.0-beta.5)
