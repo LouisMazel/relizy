@@ -327,7 +327,7 @@ export function getTrustArgs({ packageName, source, allowPublish, allowStagePubl
  * Create a trusted publisher configuration for a package (`npm trust
  * github|gitlab|circleci`), with the npm login and 2FA of a maintainer. A new
  * configuration must complete a first successful publish within 2 days, or
- * npm removes it.
+ * it expires: it must be revoked before it is created again.
  *
  * @param options - Package, source, permissions, code and runner.
  * @param options.cwd - Root of the project.
