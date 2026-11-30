@@ -15,6 +15,7 @@ describe('Given the public API of @relizy/core', () => {
         'PUBLISH_DEPENDENCY_FIELDS',
         'RELEASE_STATUS_CONTEXT',
         'RELIZY_BOT_IDENTITY',
+        'RejectedPushMergeError',
         'STAGED_PUBLISHING_NPM_VERSION',
         'STRICT_HEADER_PATTERN',
         'StageRequiredError',

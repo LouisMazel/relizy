@@ -360,6 +360,91 @@ export async function assertBranchUpToDateWithRemote({ cwd, logger }: { cwd: str
 }
 
 /**
+ * Thrown by `pushGitChanges` when the push was rejected because the remote
+ * branch moved, and its commits could not be merged into the release commit.
+ * The `tags` were pushed alone (when the remote accepted them), the message
+ * tells how to merge the release commit by hand.
+ */
+export class RejectedPushMergeError extends Error {
+  override name = 'RejectedPushMergeError'
+
+  /**
+   * Builds the error; `upstream` and `tags` are kept as readonly properties.
+   *
+   * @param upstream - The short remote-tracking name, e.g. `origin/main`
+   * @param tags - The tags of the release
+   * @param options - The options of `Error`
+   * @param options.cause - The git error of the failed fetch or merge
+   */
+  constructor(readonly upstream: string, readonly tags: string[], options?: { cause?: unknown }) {
+    super(
+      `Push rejected: "${upstream}" received new commits during the release, and they could not be merged automatically into the release commit.\n`
+      + 'The packages are already published, but the release commit is not on the branch.\n'
+      + `To recover, merge it manually: git fetch --tags && git merge ${tags[0] ?? 'HEAD'} && git push`,
+      options,
+    )
+  }
+}
+
+/**
+ * True when the remote does not support the atomic pushes (Azure Repos): git
+ * refuses the push before sending anything. The message is translated, but
+ * every language keeps `--atomic`; the lines of the remote (`remote:`) and of
+ * `GIT_TRACE` (a timestamp) are ignored, like the message of the error, which
+ * holds the command. Not the exit code: 128, but 1 over http.
+ */
+function isAtomicPushUnsupported(error: unknown): boolean {
+  const { stderr } = (error ?? {}) as { stderr?: unknown }
+  if (typeof stderr !== 'string' || /\[(?:remote )?rejected\]/.test(stderr)) {
+    return false
+  }
+
+  return stderr.split('\n').some(line => line.includes('--atomic') && !/^(?:remote:|\d)/.test(line.trim()))
+}
+
+/**
+ * The push of the release, called again by the recovery of a rejected push.
+ * With the tags, all or nothing: a tag is never pushed without its commit on
+ * the branch. A remote without atomic push gets the branch first, and the tags
+ * only once it is accepted. `getCommand` gives the last command run, for the logs.
+ */
+function createReleasePush({ pushArgs, followTags, cwd, logger }: { pushArgs: string[], followTags: boolean, cwd: string, logger?: CoreLogger }): { push: () => Promise<void>, getCommand: () => string } {
+  let atomic = followTags
+  let lastArgs = pushArgs
+
+  async function run(args: string[]): Promise<void> {
+    lastArgs = args
+    await runGit(args, { cwd })
+  }
+
+  async function push(): Promise<void> {
+    if (atomic || !followTags) {
+      try {
+        await run(pushArgs)
+        return
+      }
+      catch (error) {
+        if (!atomic || !isAtomicPushUnsupported(error)) {
+          throw error
+        }
+
+        atomic = false
+        logger?.warn?.('The remote does not support atomic pushes: pushing the branch first, then the tags')
+      }
+    }
+
+    // `--no-follow-tags`: the `push.followTags` of the git config would push the tags with the branch
+    await run(['push', '--no-follow-tags'])
+    await run(['push', '--follow-tags'])
+  }
+
+  return {
+    push,
+    getCommand: () => formatGitCommand(lastArgs),
+  }
+}
+
+/**
  * Recover from a push rejected because the remote branch received new commits
  * after the release started: merge the remote branch into the release commit
  * and push again. A merge (not a rebase) keeps the tags on the exact commit
@@ -367,14 +452,14 @@ export async function assertBranchUpToDateWithRemote({ cwd, logger }: { cwd: str
  * range so they show up in the next changelog.
  */
 async function recoverRejectedPush({
-  pushArgs,
+  push,
   tags,
   pushError,
   noVerify,
   cwd,
   logger,
 }: {
-  pushArgs: string[]
+  push: () => Promise<void>
   tags: string[]
   pushError: unknown
   noVerify: boolean
@@ -412,23 +497,18 @@ async function recoverRejectedPush({
       ], { cwd })
     }
 
-    const recoverRef = tags[0] ?? 'HEAD'
-
-    throw new Error(
-      `Push rejected: "${upstream.name}" received new commits during the release, and they could not be merged automatically into the release commit.\n`
-      + 'The packages are already published, but the release commit is not on the branch.\n'
-      + `To recover, merge it manually: git fetch --tags && git merge ${recoverRef} && git push`,
-      { cause: mergeError },
-    )
+    throw new RejectedPushMergeError(upstream.name, tags, { cause: mergeError })
   }
 
-  await runGit(pushArgs, { cwd })
+  await push()
 
   logger?.success?.(`Merged "${upstream.name}" into the release commit and pushed`)
 }
 
 /**
- * Push the release commit, and its tags with `followTags`. When the push is
+ * Push the release commit, and its tags with `followTags`, all or nothing
+ * (`--atomic`): a refused branch (protected...) never leaves the tags alone on
+ * the remote. A remote without atomic push gets the branch, then the tags, with a warning. When the push is
  * rejected because the remote branch moved, merges it into the release commit
  * and pushes again; if the merge fails, pushes the `tags` alone and throws
  * how to recover. With `dryRun`, only logs the command. Any other push failure
@@ -436,13 +516,13 @@ async function recoverRejectedPush({
  *
  * @param options - The options
  * @param options.cwd - Directory of the repository
- * @param options.followTags - Push the annotated tags reachable from the pushed commits (`--follow-tags`), false by default
+ * @param options.followTags - Push the annotated tags reachable from the pushed commits (`--atomic --follow-tags`), false by default
  * @param options.noVerify - Skip the git hooks of the merge made to recover a rejected push, false by default
  * @param options.dryRun - Only log the command, false by default
  * @param options.tags - The tags of the release, pushed alone when the rejected push cannot be recovered
  * @param options.beforePush - Runs before the push (not in dry-run), e.g. to check the access to the remote
  * @param options.logger - Receives the debug, info (dry-run), warning, error and success logs
- * @throws The git error (logged first) when the push fails for another reason than a rejection as behind, and that rejection when the branch has no upstream; an Error describing the manual recovery (`git fetch --tags && git merge <tag> && git push`) when merging the remote branch fails
+ * @throws The git error (logged first) when the push fails for another reason than a rejection as behind, and that rejection when the branch has no upstream; a `RejectedPushMergeError` describing the manual recovery (`git fetch --tags && git merge <tag> && git push`) when merging the remote branch fails
  * @example
  * ```ts
  * await pushGitChanges({ cwd, followTags: true, tags: ['v1.2.0'] })
@@ -459,7 +539,7 @@ export async function pushGitChanges({
 }: {
   /** Directory of the repository */
   cwd: string
-  /** Push the annotated tags reachable from the pushed commits (`--follow-tags`) */
+  /** Push the annotated tags reachable from the pushed commits (`--atomic --follow-tags`) */
   followTags?: boolean
   /** Skip the git hooks of the merge made to recover a rejected push */
   noVerify?: boolean
@@ -473,7 +553,7 @@ export async function pushGitChanges({
   logger?: CoreLogger
 }): Promise<void> {
   const pushArgs = followTags
-    ? ['push', '--follow-tags']
+    ? ['push', '--atomic', '--follow-tags']
     : ['push']
   const command = formatGitCommand(pushArgs)
 
@@ -486,17 +566,19 @@ export async function pushGitChanges({
 
   await beforePush?.()
 
+  const { push, getCommand } = createReleasePush({ pushArgs, followTags, cwd, logger })
+
   try {
-    await runGit(pushArgs, { cwd })
+    await push()
   }
   catch (error) {
     if (!isPushRejectedAsBehind(error)) {
-      logger?.error?.(`${command} failed`, error)
+      logger?.error?.(`${getCommand()} failed`, error)
       throw error
     }
 
     await recoverRejectedPush({
-      pushArgs,
+      push,
       tags,
       pushError: error,
       noVerify,

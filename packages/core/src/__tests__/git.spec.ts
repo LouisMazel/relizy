@@ -308,8 +308,8 @@ describe('Given pushGitChanges function', () => {
   it('Then pushes with the tags the commits reach when asked to follow them', async () => {
     await pushGitChanges({ cwd: '/project', followTags: true, logger })
 
-    expect(runGit).toHaveBeenCalledWith(['push', '--follow-tags'], { cwd: '/project' })
-    expect(logger.debug).toHaveBeenCalledWith('Executing: git push --follow-tags')
+    expect(runGit).toHaveBeenCalledWith(['push', '--atomic', '--follow-tags'], { cwd: '/project' })
+    expect(logger.debug).toHaveBeenCalledWith('Executing: git push --atomic --follow-tags')
   })
 
   it('Then pushes the commits only otherwise', async () => {
