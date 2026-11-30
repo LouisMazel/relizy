@@ -336,7 +336,7 @@ export async function postReleaseToTwitter({
     const tweet = await rwClient.v2.tweet(message)
 
     logger.info(`Tweet posted successfully! Tweet ID: ${tweet.data.id}`)
-    logger.info(`Tweet URL: https://twitter.com/i/web/status/${tweet.data.id}`)
+    logger.info(`Tweet URL: https://x.com/i/web/status/${tweet.data.id}`)
     recordLink({ step: 'social', label: 'Tweet', url: `https://x.com/i/web/status/${tweet.data.id}` })
 
     return tweet
