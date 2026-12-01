@@ -16,6 +16,7 @@ describe('Given isVersionAlreadyPublishedError function', () => {
     ['npm EPUBLISHCONFLICT', 'code EPUBLISHCONFLICT'],
     ['npm cannot publish over', 'You cannot publish over the previously published versions: 1.0.0.'],
     ['generic already exists', 'Version already exists'],
+    ['Artifactory pre-existing version (HTTP 403)', `Failed to publish package @scope/a@1.0.0-beta.0 (status 403 Forbidden) "message" : "Cannot modify pre-existing version '1.0.0-beta.0', aborting upload for: '@scope/a'"`],
     ['Artifactory repository conflict', 'artifact already exists in the repository'],
     ['bare HTTP 409', 'request failed with status 409 conflict'],
   ])('Then returns true for %s', (_label, message) => {

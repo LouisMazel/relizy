@@ -40,7 +40,8 @@ export interface VersionQueryOptions {
  * - npm public registry / verdaccio: `EPUBLISHCONFLICT`, `cannot publish over
  *   the previously published versions`, `you cannot publish over ...`;
  * - Nexus: `Repository does not allow updating assets` (HTTP 400);
- * - Artifactory/JFrog and others: `already exists` / `version already exists`;
+ * - Artifactory/JFrog and others: `Cannot modify pre-existing version` (HTTP
+ *   403), `already exists` / `version already exists`;
  * - a bare HTTP 409 Conflict from a registry that returns no message body.
  *
  * @param error - The error thrown by the publish command (any value).
@@ -67,6 +68,7 @@ export function isVersionAlreadyPublishedError(error: unknown): boolean {
     'does not allow updating assets',
     'version already exists',
     'already exists in the repository',
+    'cannot modify pre-existing version',
     'status 409',
     '409 conflict',
   ]
