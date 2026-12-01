@@ -1,5 +1,26 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.9 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.8...@relizy/core@2.6.0-beta.9)
+
+### 🩹 Fixes
+
+- **core:** Packages of an `independent` group that moved to another directory while releases continued in the former one now get the right changes and bumps ([#250](https://github.com/LouisMazel/relizy/pull/250))
+
+  - Commits start at the release of the package's version (such as `v6.21.0`), not at an old tag of its own or the start of the repository
+  - The same start applies to the stable version after its first prereleases, and to `provider-release` and `social` run alone
+  - Published peer dependency ranges are read from the package's former directory, so a breaking change of a peer dependency gives it a major
+
+- **core:** A `git pull` running at the same time as a release no longer fails with `Cannot rebase onto multiple branches`: fetches leave `.git/FETCH_HEAD` untouched ([#251](https://github.com/LouisMazel/relizy/pull/251))
+
+  - Fetches use `--no-write-fetch-head` on git 2.29 or later; older git versions keep the plain `git fetch`
+  - `getGitFetchArgs` is now exported from `@relizy/core` to build such fetch arguments
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.8 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.7...@relizy/core@2.6.0-beta.8)

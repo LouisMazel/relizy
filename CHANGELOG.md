@@ -1,5 +1,31 @@
 # Changelog
 
+## v2.5.0-beta.12 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.11...v2.5.0-beta.12)
+
+### 🩹 Fixes
+
+- Release checks and terminal output: `relizy release` fails before publishing when a version is already on a registry, and warnings are shown in titled boxes ([#250](https://github.com/LouisMazel/relizy/pull/250))
+
+  - Right after the bump, `release` (dry run included) asks every registry about every version and fails with the list of the versions taken, before anything is published
+  - This check is skipped with `--skip-existing-versions`, `safetyCheck: false` or `publish.safetyCheck: false`; a registry that does not answer is left to the publish
+  - Warnings, details and links appear in titled boxes instead of loose lines, so they no longer break the terminal timeline and warnings are shown in full
+  - When the changelog formatter fails, the warning now lists its errors, without the command; a long output is cut after 15 lines
+  - In CI, a warning of several lines is a single annotation, and the end of a long error is kept
+
+- Pull request comment and `FETCH_HEAD`: a missing or expired token no longer ends with "No pull request to comment", and relizy stops overwriting your `.git/FETCH_HEAD` ([#251](https://github.com/LouisMazel/relizy/pull/251))
+
+  - When the pull request cannot be commented (missing or expired token, GitLab job token), the step says `Pull request not commented: <cause>` and carries `reason` in its data
+  - The `prComment` step is then `failed` in the report and in `failed_steps`, and the `pr-comment` event is `step:failed`; the release goes on
+  - The fetches of `sync` and `merge-preview` no longer write `.git/FETCH_HEAD`, so a `git pull` running at the same time no longer fails
+  - The logs of the GitHub or GitLab release step show the URL of the release
+  - `merge-preview` logs why a comment was not posted when the terminal is not interactive
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.11 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.10...v2.5.0-beta.11)
