@@ -14,6 +14,7 @@ import { ensurePushAccess } from '../core/ci'
 import { runWithEvents } from '../core/events'
 import { takeReleaseFacts } from '../core/progress'
 import { runTrustedPublishingPreflight } from '../core/publish-checks'
+import { assertVersionsAvailable } from '../core/published-versions'
 import { attachStepLinks, getNpmLinks, getProviderReleaseLinks, getReleaseAI, getReleaseContent, getReleaseGit, getReleasePublish, isAwaitingApproval } from '../core/release-facts'
 import { describeTags } from '../core/release-report'
 import { describeResumeHint } from '../core/resume-hint'
@@ -643,6 +644,7 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
       done: describeBumpResult,
       data: getBumpStepData,
       // Already listed before the confirmation
+      detailsTitle: 'Versions',
       details: result => getBumpResultDetails(result, config.bump.yes || Boolean(options.onConfirm)),
       run: () => bump({
         dryRun,
@@ -693,6 +695,14 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
       await runTrustedPublishingPreflight({
         config,
         packages: filterOutPrivatePackages(bumpResult.bumpedPackages),
+      })
+    }
+
+    if (config.release.publish && config.safetyCheck && config.publish.safetyCheck) {
+      await guardBeforePublish({
+        config,
+        dryRun,
+        guard: () => assertVersionsAvailable({ config, packages: bumpResult.bumpedPackages }),
       })
     }
 
