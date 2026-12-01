@@ -1,13 +1,14 @@
 import type { BumpResultTruthy, SocialTemplateVariables, VersionMode } from '../types'
 import type { ResolvedRelizyConfig } from './config'
-import { extractVersionFromTag, formatRepoTag, getIndependentTag } from '@relizy/core'
+import { extractVersionFromRepoTag, extractVersionFromTag, formatRepoTag, getFirstCommit, getIndependentTag, isPrerelease, NEW_PACKAGE_MARKER } from '@relizy/core'
 import { readPackageJson } from './repo'
 
 export interface ReleaseOverviewPackage {
   name: string
   /**
    * Version the release compares against: the version of the previous tag
-   * (the last stable one for a graduation), else the version before the bump
+   * (the last stable one for a graduation), else the version before the bump.
+   * The new version for the first stable release of a package: nothing to compare with
    */
   oldVersion: string
   newVersion: string
@@ -77,15 +78,78 @@ function getProjectName(config: ResolvedRelizyConfig): string {
   return config.projectName || readPackageJson(config.cwd)?.name || ''
 }
 
-function toOverviewPackage(pkg: BumpResultTruthy['bumpedPackages'][number], tag: string, independent = false): ReleaseOverviewPackage {
+/** The first commit of the repository, undefined out of a git repository */
+function findFirstCommit(cwd: string): string | undefined {
+  try {
+    return getFirstCommit(cwd)
+  }
+  catch {
+    return undefined
+  }
+}
+
+/**
+ * The first stable release of what only had prereleases, nothing to compare
+ * with: a package starts at its creation, a repository at its first commit
+ */
+export function isFirstStableRelease({ fromTag, oldVersion, newVersion }: { fromTag?: string, oldVersion?: string, newVersion?: string }, config: ResolvedRelizyConfig): boolean {
+  return Boolean(fromTag && oldVersion && newVersion)
+    && !config.from
+    && isPrerelease(oldVersion!)
+    && !isPrerelease(newVersion!)
+    && (fromTag === NEW_PACKAGE_MARKER || fromTag === findFirstCommit(config.cwd))
+}
+
+/** The version of a repository tag: of its template, or of the default one */
+function getRepoTagVersion(tag: string, config: ResolvedRelizyConfig): string | undefined {
+  return extractVersionFromRepoTag(tag, config.templates.tagBody)
+    || (/^v?\d+\.\d+\.\d+/.test(tag)
+      ? extractVersionFromTag(tag)
+      : undefined)
+    || undefined
+}
+
+/**
+ * The previous released version a release compares with, so a graduation shows
+ * `6.15.0 → 6.16.0` rather than `6.16.0-beta.5 → 6.16.0`
+ */
+export function getComparedVersion({ pkg, config, independent = false }: {
+  pkg: { name?: string, fromTag?: string, oldVersion?: string, newVersion?: string }
+  config: ResolvedRelizyConfig
+  independent?: boolean
+}): string | undefined {
+  if (isFirstStableRelease(pkg, config)) {
+    return pkg.newVersion
+  }
+  if (!pkg.fromTag) {
+    return pkg.oldVersion
+  }
+  if (independent && pkg.fromTag.startsWith(`${pkg.name}@`)) {
+    return pkg.fromTag.slice(`${pkg.name}@`.length)
+  }
+
+  // A repository release an independent package starts at gave it its version. With `--from`, the tag can be any tag
+  const version = independent && config.from
+    ? undefined
+    : getRepoTagVersion(pkg.fromTag, config) ?? (independent
+      ? undefined
+      : extractVersionFromTag(pkg.fromTag, pkg.name))
+
+  return version || pkg.oldVersion
+}
+
+function toOverviewPackage({ pkg, tag, config, independent = false }: {
+  pkg: BumpResultTruthy['bumpedPackages'][number]
+  tag: string
+  config: ResolvedRelizyConfig
+  independent?: boolean
+}): ReleaseOverviewPackage {
+  const newVersion = pkg.newVersion || pkg.version
+
   return {
     name: pkg.name,
-    // The previous released version, so a graduation shows `6.15.0 → 6.16.0` rather than `6.16.0-beta.5 → 6.16.0`
-    // With `--from`, the tag can be the one of another package
-    oldVersion: (!independent || pkg.fromTag?.startsWith(`${pkg.name}@`)
-      ? extractVersionFromTag(pkg.fromTag, pkg.name)
-      : undefined) || pkg.oldVersion,
-    newVersion: pkg.newVersion || pkg.version,
+    oldVersion: getComparedVersion({ pkg, config, independent }) || pkg.oldVersion,
+    newVersion,
     tag,
     private: pkg.private,
   }
@@ -113,7 +177,12 @@ function toOverviewGroup({
       versionMode,
       packages: packages
         .filter(pkg => pkg.newVersion)
-        .map(pkg => toOverviewPackage(pkg, getIndependentTag({ name: pkg.name, version: pkg.newVersion! }), true)),
+        .map(pkg => toOverviewPackage({
+          pkg,
+          tag: getIndependentTag({ name: pkg.name, version: pkg.newVersion! }),
+          config,
+          independent: true,
+        })),
     }
   }
 
@@ -125,9 +194,9 @@ function toOverviewGroup({
     title,
     versionMode,
     version,
-    oldVersion: extractVersionFromTag(result.fromTag ?? '') || result.oldVersion,
+    oldVersion: getComparedVersion({ pkg: result, config }),
     tag,
-    packages: packages.map(pkg => toOverviewPackage(pkg, tag)),
+    packages: packages.map(pkg => toOverviewPackage({ pkg, tag, config })),
   }
 }
 

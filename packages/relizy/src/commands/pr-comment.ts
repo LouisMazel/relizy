@@ -2,11 +2,12 @@ import type { LogLevel } from '@maz-ui/node'
 import type { ReleaseOverview, RelizyEventListener, ResolvedRelizyConfig } from '../core'
 import type { BumpResultTruthy, PrCommentMode, ReleaseContext } from '../types'
 import { logger } from '@maz-ui/node'
-import { extractVersionFromTag, filterOutPrivatePackages, filterPrivatePackagesUnlessIncluded, formatUtcDate, getCurrentGitBranch, getHeadCommit, withGitCache } from '@relizy/core'
+import { filterOutPrivatePackages, filterPrivatePackagesUnlessIncluded, formatUtcDate, getCurrentGitBranch, getHeadCommit, withGitCache } from '@relizy/core'
 import { collectPackageBumps, detectPullRequestWithReason, formatReleaseReportMarkdown, getKnownReleaseVersions, getMonorepoPackagePatterns, getPrivatePackagesMode, getReleaseOverview, hasRepositoryVersion, isFancyUi, isPrereleaseOnlyRelease, loadRelizyConfig, postPrCommentWithReason, PR_COMMENT_MARKER, readPackageJson, readPackages, withoutPrivatePackages } from '../core'
 import { formatCommentCredit } from '../core/credit'
 import { runWithEvents } from '../core/events'
 import { recordLink, showPreview } from '../core/progress'
+import { getComparedVersion } from '../core/release-overview'
 import { getPrCommentStepData } from '../core/step-data'
 import { runCommand } from './run-command'
 
@@ -91,10 +92,11 @@ function buildMetadataLines({
 }
 
 function buildPackageTableLines(
+  config: ResolvedRelizyConfig,
   bumpedPackages: BumpResultTruthy['bumpedPackages'],
   packages?: Array<{ name: string, version: string }>,
 ): string[] {
-  const entries = collectPackageBumps({ bumpedPackages, packages })
+  const entries = collectPackageBumps({ bumpedPackages, packages, config })
   if (entries.length === 0) {
     return []
   }
@@ -319,7 +321,7 @@ function buildSuccessComment({
   // the raw package.json version so a graduation shows `6.15.0 → 6.16.0` rather
   // than `6.16.0-beta.5 → 6.16.0`, consistent with the changelog and the
   // per-package table below.
-  const previousVersion = extractVersionFromTag(bumpResult?.fromTag ?? '') || bumpResult?.oldVersion
+  const previousVersion = bumpResult && getComparedVersion({ pkg: bumpResult, config })
 
   lines.push(...buildMetadataLines({
     version,
@@ -333,7 +335,7 @@ function buildSuccessComment({
   const groupsOverview = getGroupsOverview(config, bumpResult)
   lines.push(...(groupsOverview
     ? buildGroupTableLines(groupsOverview)
-    : buildPackageTableLines(bumpedPackages, listedPackages)))
+    : buildPackageTableLines(config, bumpedPackages, listedPackages)))
 
   if (isPublishing) {
     lines.push(...buildPublishedInstallLines({

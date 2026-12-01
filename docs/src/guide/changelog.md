@@ -120,7 +120,7 @@ A changelog goes from the tag of the previous release to `HEAD`. The previous re
 - In standalone, `unified` and `selective` mode, the release tags follow [`templates.tagBody`](./../config/commit-templates.md#tagbody) (<code v-pre>v{{newVersion}}</code> by default), plus the `v1.2.3` and `1.2.3` formats. The `name@1.2.3` tags of packages released independently in the same repository are never used.
 - In `independent` mode, the release tags of a package are its `name@1.2.3` tags.
 - The previous release is the highest version strictly below the version released, and not above its major: a hotfix of an older version or a prerelease of the next one, tagged later on another branch, is never picked instead.
-- A stable release starts at the previous stable release: a graduation from `2.0.0-beta.3` to `2.0.0` starts at `v1.x`, not at the last beta.
+- A stable release starts at the previous stable release: a graduation from `2.0.0-beta.3` to `2.0.0` starts at `v1.x`, not at the last beta. A first stable release, after prereleases only, gets every commit since the beginning, or since the package was created.
 
 ::: tip Changing the tag template
 After changing `templates.tagBody`, the `v1.2.3` tags are still recognized. If the previous tags followed another custom template, Relizy warns about it: pass the tag of the previous release with `--from` for the first release with the new template.
