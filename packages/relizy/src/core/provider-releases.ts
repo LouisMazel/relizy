@@ -7,7 +7,7 @@ import { generateAIProviderReleaseBody, isAIProviderReleaseEnabled, isAIRewritin
 import { generateChangelog } from './changelog'
 import { loadRelizyConfig } from './config'
 import { reportProgress, showPreview } from './progress'
-import { getReleasedPackages, getReleasedRoot } from './released'
+import { getReleasedConfig, getReleasedPackages, getReleasedRoot } from './released'
 import { getPrivatePackagesMode, getRootPackage, readPackageJson } from './repo'
 import { resolveTags } from './tags'
 import { getPackagesOrBumpedPackages } from './utils'
@@ -344,7 +344,10 @@ export async function postProviderReleases(provider: ReleaseProvider, options: P
       return []
     }
     if (released) {
-      const releasedConfig = { ...config, to: released.tag }
+      const releasedConfig = {
+        ...getReleasedConfig(config),
+        to: released.tag,
+      }
       const rootPackage = await getRootPackage({
         config: releasedConfig,
         force: false,

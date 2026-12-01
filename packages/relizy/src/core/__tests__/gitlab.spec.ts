@@ -8,6 +8,7 @@ import { createGitlabRelease, gitlab } from '../gitlab'
 
 // Not tagged yet: see provider-release-changelog.git.spec.ts
 vi.mock('../released', () => ({
+  getReleasedConfig: vi.fn(config => config),
   getReleasedPackages: vi.fn(),
   getReleasedRoot: vi.fn(),
 }))
