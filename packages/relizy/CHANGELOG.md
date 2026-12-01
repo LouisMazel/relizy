@@ -1,5 +1,27 @@
 # Changelog
 
+## v2.5.0-beta.8 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.7...v2.5.0-beta.8)
+
+### 🩹 Fixes
+
+- **relizy:** AI-written changelog texts no longer leave empty backticks or parentheses when a link the author did not write is removed ([76d83ba](https://github.com/LouisMazel/relizy/commit/76d83ba))
+
+  - A link the author did not write is removed with its punctuation; if the sentence needs it, the commit text is kept
+  - A link the author wrote now stays when a comma or a period follows it
+
+- **relizy:** Links in AI-written changelog texts are now read like the forges do: only URLs the change author wrote exactly are kept ([4ce3b2a](https://github.com/LouisMazel/relizy/commit/4ce3b2a))
+
+  - A link is kept only when its URL is exactly the one the author wrote, whatever punctuation follows it
+  - Links written another way (`www.`, `HTTPS://`, HTML, emails) are left out too
+  - When the sentence needs a URL the author did not write, the raw commit text is kept
+  - Code such as `list[0](item)` is no longer mistaken for a link
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.7 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.6...v2.5.0-beta.7)
