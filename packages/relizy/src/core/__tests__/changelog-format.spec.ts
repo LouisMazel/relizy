@@ -175,7 +175,7 @@ describe('Given executeFormatCmd function', () => {
       files: changelogs('CHANGELOG.md'),
     })
 
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/^The changelogs were not formatted, eslint failed\n1 problem\n\nFix it, set changelog\.formatCmd .+$/))
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/^The changelogs may not be formatted, eslint failed\n1 problem\n\nFix it, set changelog\.formatCmd .+$/))
   })
 
   it('Then the warning has what the formatter says, without the command', async () => {

@@ -38,6 +38,8 @@ On a laptop, it tells to push the local commit and its tags, or to restore the f
 | A step after the push: `provider-release`, `sync`, `social`, `pr-comment` | The release is published and tagged                                         | The command of the step alone: `relizy provider-release`, `relizy sync`, `relizy social`, `relizy pr-comment`                                                      |
 | The process was killed                                                    | Files written by the bump and the changelog                                 | Restore the files (below), then one of the rows above                                                                                                              |
 
+A git hook (`pre-commit`, `commit-msg`) that refuses the release commit once packages are published does not fail the release: the commit is made again without the hooks, with a warning. Set [`release.noVerify`](./../config/release.md) to never run them.
+
 **Restore the files**: `git restore --staged --worktree .`, then delete the changelogs the release created (`git status` lists them). Check first that you have no change of your own: this drops every uncommitted change of the tracked files.
 
 The step that stopped the release is `failedStep` of the [report](./../config/release.md#report) (`Publish`, `Commit`, `Push`...): a script or an app reads it to pick the row.

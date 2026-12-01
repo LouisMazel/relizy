@@ -912,6 +912,8 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
     }
 
     currentStep = 'Commit'
+    // The merge of a rejected push has the same hooks
+    let pushConfig = config
     if (config.release.commit) {
       createdTags = await ui.step({
         name: 'commit-and-tag',
@@ -924,6 +926,15 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
         run: () => createCommitAndTags({
           config,
           noVerify: config.release.noVerify,
+          // Published: a hook must not lose the versions
+          onHooksSkipped: publishedCount > 0
+            ? () => {
+                pushConfig = {
+                  ...config,
+                  release: { ...config.release, noVerify: true },
+                }
+              }
+            : undefined,
           bumpedPackages: bumpResult.bumpedPackages,
           newVersion: bumpResult.newVersion,
           groups: bumpResult.groups,
@@ -965,7 +976,7 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
             await executeHook('before:push', config, dryRun, hookContext)
             const target = await getGitPushTarget(config.cwd)
             await pushCommitAndTags({
-              config,
+              config: pushConfig,
               dryRun,
               cwd: config.cwd,
               tags: createdTags,
