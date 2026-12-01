@@ -1,5 +1,22 @@
 # Changelog
 
+## v2.5.0-beta.10 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.9...v2.5.0-beta.10)
+
+### 🩹 Fixes
+
+- **relizy:** Release comments now go on the right pull request, and the credit in release notes is larger, with a different logo handling on private instances ([#248](https://github.com/LouisMazel/relizy/pull/248))
+
+  - A release run by a GitLab merge request pipeline or a GitHub `pull_request` event comments that pull request; `--pr-number` still takes priority
+  - A prerelease started by hand comments the open pull request of the branch; a prerelease started by a merge and stable versions still comment the merged one
+  - GitHub and GitLab release notes end with a line, then "Released with" and the relizy logo and name in bold, in the size of the text
+  - On private instances (GitLab self-managed, GitHub Enterprise Server), comments no longer load the relizy logo from its site; a `logo` set in `credit` stays
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.9 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.8...v2.5.0-beta.9)
