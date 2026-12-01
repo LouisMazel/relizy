@@ -2,6 +2,7 @@ import type { ReleaseReport, ReleaseStepReport, ResolvedRelizyConfig, SyncSource
 import type { StepCheck } from '../core/events'
 import type { AIRewrite, ReleaseLink } from '../core/progress'
 import type { GitProvider, HookContext, PostedRelease, PublishResponse, ReleaseContext, ReleaseOptions, SocialResult, SyncResult } from '../types'
+import type { PrCommentOutcome } from './pr-comment'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
@@ -19,10 +20,10 @@ import { attachStepLinks, getNpmLinks, getProviderReleaseLinks, getReleaseAI, ge
 import { describeTags } from '../core/release-report'
 import { describeResumeHint } from '../core/resume-hint'
 import { describePublishOutcome, getPublishStepLabel, getStagedVersions, getStagingShare, isStagingConfigured, markStagedExplicit } from '../core/staging'
-import { getBumpStepData, getProviderReleaseStepData, getSocialStepData, takeChangelogFiles, takeCommitAndTagStepData, takePrCommentStepData, takePublishStepData } from '../core/step-data'
+import { getBumpStepData, getProviderReleaseStepData, getSocialStepData, takeChangelogFiles, takeCommitAndTagStepData, takePublishStepData } from '../core/step-data'
 import { bump } from './bump'
 import { changelog } from './changelog'
-import { tryPostPrComment } from './pr-comment'
+import { describePrCommentOutcome, PR_COMMENT_STEP, tryPostPrComment } from './pr-comment'
 import { describeProviderReleaseResult, providerRelease, providerReleaseSafetyCheck } from './provider-release'
 import { publish, publishSafetyCheck } from './publish'
 
@@ -669,11 +670,8 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
 
       if (config.release.prComment) {
         await ui.step({
-          name: 'pr-comment',
+          ...PR_COMMENT_STEP,
           title: 'Post PR comment',
-          running: 'Commenting the pull request',
-          done: posted => posted ? 'Pull request commented' : 'No pull request to comment',
-          data: takePrCommentStepData,
           run: () => postPrComment({
             status: 'no-release',
             report: reportOf('nothing'),
@@ -1163,17 +1161,14 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
     }
 
     currentStep = 'PR comment'
-    let prCommentPosted = false
+    let prComment: PrCommentOutcome = { posted: false }
     if (config.release.prComment) {
       // The comment is the summary of the release so far
       await collectFacts()
       const reportSoFar = reportOf('released')
-      prCommentPosted = await ui.step({
-        name: 'pr-comment',
+      prComment = await ui.step({
+        ...PR_COMMENT_STEP,
         title: 'Post PR comment',
-        running: 'Commenting the pull request',
-        done: posted => posted ? 'Pull request commented' : 'No pull request to comment',
-        data: takePrCommentStepData,
         run: () => postPrComment({
           status: 'success',
           bumpResult,
@@ -1195,7 +1190,12 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
         }),
       })
     }
-    addStep('prComment', prCommentPosted, dryRun ? 'previewed' : 'posted')
+    if (prComment.reason) {
+      steps.push({ name: 'prComment', status: 'failed', detail: prComment.reason })
+    }
+    else {
+      addStep('prComment', prComment.posted, dryRun ? 'previewed' : 'posted')
+    }
 
     await collectFacts()
     const report = reportOf('released')
@@ -1220,7 +1220,11 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
     await collectFacts()
     const report = reportOf('failed', error)
 
-    await postPrComment({ status: 'failed', error: report.error, report })
+    // Out of a step: its cause has no line of its own
+    const comment = await postPrComment({ status: 'failed', error: report.error, report })
+    if (comment.reason) {
+      logger.warn(describePrCommentOutcome(comment))
+    }
     await executeHook('error:release', config, dryRun, hookContext)
 
     writeReleaseReport({ config, report })

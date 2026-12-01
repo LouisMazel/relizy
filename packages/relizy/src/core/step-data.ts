@@ -18,7 +18,6 @@ interface RecordedSteps {
   changelogs: ChangelogStepData['files']
   published: PublishStepPackage[]
   commit?: CommitAndTagStepData['commit']
-  prComment?: Omit<PrCommentStepData, 'posted'>
 }
 
 const RECORDED = Symbol('step data')
@@ -99,20 +98,17 @@ export function takeCommitAndTagStepData(tags: string[]): CommitAndTagStepData {
   }
 }
 
-/** The pull request about to be commented, none when not detected */
-export function recordPrComment(pr: { number: number, url: string } | null | undefined): void {
-  getRecorded().prComment = pr
-    ? { number: pr.number, url: pr.url }
-    : undefined
-}
-
-/** The pull request commented since the last call */
-export function takePrCommentStepData(posted: boolean): PrCommentStepData {
-  const recorded = getRecorded()
-  const pr = recorded.prComment
-  recorded.prComment = undefined
-
-  return { posted, ...pr }
+/** The comment of the pull request, with why it is not posted */
+export function getPrCommentStepData({ posted, pr, reason }: { posted: boolean, pr?: { number: number, url: string }, reason?: string }): PrCommentStepData {
+  return {
+    posted,
+    ...(pr
+      ? { number: pr.number, url: pr.url }
+      : {}),
+    ...(reason
+      ? { reason }
+      : {}),
+  }
 }
 
 /** The packages of a bump, with their version group */

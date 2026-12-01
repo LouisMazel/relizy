@@ -3,11 +3,11 @@ import type { ReleaseOverview, RelizyEventListener, ResolvedRelizyConfig } from 
 import type { BumpResultTruthy, PrCommentMode, ReleaseContext } from '../types'
 import { logger } from '@maz-ui/node'
 import { extractVersionFromTag, filterOutPrivatePackages, filterPrivatePackagesUnlessIncluded, formatUtcDate, getCurrentGitBranch, getHeadCommit, withGitCache } from '@relizy/core'
-import { collectPackageBumps, detectPullRequest, formatReleaseReportMarkdown, getKnownReleaseVersions, getMonorepoPackagePatterns, getPrivatePackagesMode, getReleaseOverview, hasRepositoryVersion, isPrereleaseOnlyRelease, loadRelizyConfig, postPrComment, PR_COMMENT_MARKER, readPackageJson, readPackages, withoutPrivatePackages } from '../core'
+import { collectPackageBumps, detectPullRequestWithReason, formatReleaseReportMarkdown, getKnownReleaseVersions, getMonorepoPackagePatterns, getPrivatePackagesMode, getReleaseOverview, hasRepositoryVersion, isFancyUi, isPrereleaseOnlyRelease, loadRelizyConfig, postPrCommentWithReason, PR_COMMENT_MARKER, readPackageJson, readPackages, withoutPrivatePackages } from '../core'
 import { formatCommentCredit } from '../core/credit'
 import { runWithEvents } from '../core/events'
 import { recordLink, showPreview } from '../core/progress'
-import { recordPrComment, takePrCommentStepData } from '../core/step-data'
+import { getPrCommentStepData } from '../core/step-data'
 import { runCommand } from './run-command'
 
 export interface PrCommentOptions {
@@ -409,12 +409,44 @@ export function buildCommentBody(params: CommentBodyParams): string {
     : comment
 }
 
-export function prComment(options: PrCommentOptions = {}): Promise<boolean> {
+export async function prComment(options: PrCommentOptions = {}): Promise<boolean> {
+  return (await commentWithOutcome(options)).posted
+}
+
+/** The comment of a pull request, with why it was not posted when there may be one */
+export interface PrCommentOutcome {
+  posted: boolean
+  pr?: { number: number, url: string }
+  /** No token, a refused request...: not given when there is just no pull request */
+  reason?: string
+}
+
+function commentWithOutcome(options: PrCommentOptions): Promise<PrCommentOutcome> {
   // One git cache for the run: the same refs and ranges are read for each package and each step
   return runWithEvents(options.onProgress, () => withGitCache(() => runPrComment(options)))
 }
 
-function runPrComment(options: PrCommentOptions = {}): Promise<boolean> {
+/** What the comment did: `Pull request #12 commented` */
+export function describePrCommentOutcome({ posted, pr, reason }: PrCommentOutcome): string {
+  if (posted) {
+    return `Pull request${formatPrNumber(pr)} commented`
+  }
+
+  return reason
+    ? `Pull request${formatPrNumber(pr)} not commented: ${reason}`
+    : 'No pull request to comment'
+}
+
+/** The step of the comment, the same in `relizy pr-comment` and in a release */
+export const PR_COMMENT_STEP = {
+  name: 'pr-comment',
+  running: 'Commenting the pull request',
+  done: describePrCommentOutcome,
+  failed: ({ reason }: PrCommentOutcome) => reason !== undefined,
+  data: getPrCommentStepData,
+} as const
+
+function runPrComment(options: PrCommentOptions): Promise<PrCommentOutcome> {
   return runCommand({
     name: 'pr-comment',
     label: 'PR comment',
@@ -430,15 +462,16 @@ function runPrComment(options: PrCommentOptions = {}): Promise<boolean> {
       },
     }),
     run: async ({ config, dryRun, ui }) => {
-      const { posted, pr } = await ui.step({
-        name: 'pr-comment',
-        running: 'Commenting the pull request',
-        done: ({ posted, pr }) => posted
-          ? `Pull request${formatPrNumber(pr)} commented`
-          : 'No pull request to comment',
-        data: ({ posted }) => takePrCommentStepData(posted),
+      const outcome = await ui.step({
+        ...PR_COMMENT_STEP,
         run: () => commentPullRequest({ config, options, dryRun }),
       })
+      const { posted, pr } = outcome
+
+      // The output of the API has no line for the step
+      if (outcome.reason && !isFancyUi()) {
+        logger.warn(describePrCommentOutcome(outcome))
+      }
 
       const number = formatPrNumber(pr)
       ui.complete(posted
@@ -453,9 +486,16 @@ function runPrComment(options: PrCommentOptions = {}): Promise<boolean> {
                 ]
               : [],
           }
-        : { message: 'No pull request to comment', nothing: true })
+        : {
+            // The step told why
+            message: outcome.reason
+              ? `Pull request${number} not commented`
+              : 'No pull request to comment',
+            nothing: true,
+            failed: outcome.reason !== undefined,
+          })
 
-      return posted
+      return outcome
     },
   })
 }
@@ -484,7 +524,7 @@ async function commentPullRequest({ config, options, dryRun }: {
   config: ResolvedRelizyConfig
   options: PrCommentOptions
   dryRun: boolean
-}): Promise<{ posted: boolean, pr?: { number: number, url: string } }> {
+}): Promise<PrCommentOutcome> {
   const branch = getCurrentGitBranch(config.cwd) ?? 'unknown'
   const date = formatUtcDate(new Date())
 
@@ -517,14 +557,13 @@ async function commentPullRequest({ config, options, dryRun }: {
     rootVersion,
   })
 
-  const pr = await detectPullRequest({
+  const { pr, reason } = await detectPullRequestWithReason({
     config,
     prNumber: options.prNumber,
     sha: options.releaseContext?.sha ?? getHeadCommit(config.cwd),
     prerelease: isPrereleaseOnlyRelease(config, getCommentedVersions(config, options.releaseContext)),
   })
 
-  recordPrComment(pr)
   if (pr) {
     recordLink({ step: 'prComment', label: `#${pr.number}`, url: pr.url })
   }
@@ -545,7 +584,14 @@ async function commentPullRequest({ config, options, dryRun }: {
       ...(pr
         ? { pr }
         : {}),
+      ...(reason
+        ? { reason }
+        : {}),
     }
+  }
+
+  if (reason) {
+    return { posted: false, reason }
   }
 
   if (!pr) {
@@ -553,7 +599,10 @@ async function commentPullRequest({ config, options, dryRun }: {
     return { posted: false }
   }
 
-  return { posted: await postPrComment({ config, pr, body }), pr }
+  return {
+    ...await postPrCommentWithReason({ config, pr, body }),
+    pr,
+  }
 }
 
 /**
@@ -571,14 +620,14 @@ export async function tryPostPrComment({
   releaseContext: ReleaseContext
   prNumber?: number
   dryRun: boolean
-}): Promise<boolean> {
+}): Promise<PrCommentOutcome> {
   if (!config.release.prComment) {
     logger.info('Skipping PR comment (--no-pr-comment)')
-    return false
+    return { posted: false }
   }
 
   try {
-    return await prComment({
+    return await commentWithOutcome({
       prNumber,
       dryRun,
       config,
@@ -586,7 +635,11 @@ export async function tryPostPrComment({
     })
   }
   catch (error) {
-    logger.warn('PR comment posting failed:', error)
-    return false
+    return {
+      posted: false,
+      reason: error instanceof Error
+        ? error.message
+        : String(error),
+    }
   }
 }

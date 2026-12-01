@@ -73,28 +73,39 @@ vi.mock('../social', async importActual => ({
   social: vi.fn(),
   socialSafetyCheck: vi.fn(),
 }))
-vi.mock('../pr-comment', () => {
+vi.mock('../pr-comment', async (importActual) => {
   const prComment = vi.fn()
   // Test double mirroring the real gate + delegation so the assertions below can
   // keep targeting `prComment`. The real `tryPostPrComment` logic is unit-tested
   // in pr-comment.spec.ts.
   const tryPostPrComment = vi.fn(async ({ config, releaseContext, prNumber, dryRun }: any) => {
     if (!config.release.prComment) {
-      return false
+      return { posted: false }
     }
     try {
-      return await prComment({
+      const result = await prComment({
         prNumber,
         dryRun,
         config,
         releaseContext,
       })
+      return typeof result === 'object'
+        ? result
+        : {
+            posted: Boolean(result),
+          }
     }
     catch {
-      return false
+      return { posted: false }
     }
   })
-  return { prComment, tryPostPrComment }
+  const { describePrCommentOutcome, PR_COMMENT_STEP } = await importActual<typeof import('../pr-comment')>()
+  return {
+    prComment,
+    tryPostPrComment,
+    describePrCommentOutcome,
+    PR_COMMENT_STEP,
+  }
 })
 
 // The commands run as in a terminal, where the bump is confirmed (`confirmBump` is mocked)
@@ -1776,6 +1787,39 @@ describe('Given the output of release in CI', () => {
       report: expect.objectContaining({ status: 'nothing' }),
     }))
     expect(output.join('')).toMatch(/✔ No pull request to comment {2}\d+ms\n/)
+  })
+
+  it('Then tells why the pull request of a failed release is not commented', async () => {
+    vi.mocked(loadRelizyConfig).mockResolvedValue(createMockConfig({
+      bump: { type: 'patch' },
+      release: { prComment: true },
+    }))
+    vi.mocked(bump).mockRejectedValue(new Error('bump failed'))
+    vi.mocked(prComment).mockResolvedValue({ posted: false, reason: 'no GitLab token' } as any)
+    const warn = vi.spyOn(logger, 'warn')
+
+    await expect(release({ safetyCheck: false })).rejects.toThrow('bump failed')
+
+    expect(warn).toHaveBeenCalledWith('Pull request not commented: no GitLab token')
+  })
+
+  it('Then tells why the pull request is not commented', async () => {
+    vi.mocked(loadRelizyConfig).mockResolvedValue(createMockConfig({
+      bump: { type: 'patch' },
+      release: { prComment: true },
+    }))
+    vi.mocked(bump).mockResolvedValue({
+      bumped: true,
+      oldVersion: '0.9.0',
+      newVersion: '1.0.0',
+      bumpedPackages: [],
+    })
+    vi.mocked(prComment).mockResolvedValue({ posted: false, reason: 'no GitLab token' } as any)
+
+    const report = await release({ safetyCheck: false })
+
+    expect(output.join('')).toMatch(/▲ Pull request not commented: no GitLab token {2}\d+ms\n/)
+    expect(report.steps).toContainEqual({ name: 'prComment', status: 'failed', detail: 'no GitLab token' })
   })
 
   it('Then tells when there is nothing to release', async () => {

@@ -51,7 +51,7 @@ pnpm exec relizy release --yes --pr-number 42
     args: --pr-number ${{ github.event.pull_request.number }}
 ```
 
-Without pull request, the comment is skipped with the warning `No PR/MR detected. Use --pr-number to specify one manually.` In dry-run, the preview shows `PR: Not detected`.
+Without pull request, the comment is skipped with the warning `No PR/MR detected. Use --pr-number to specify one manually.` In dry-run, the preview shows `PR: Not detected`. Without a token that can comment, the step tells why instead: `Pull request not commented: no GitLab token...`. The release goes on.
 
 ## Tokens
 
