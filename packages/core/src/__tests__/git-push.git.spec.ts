@@ -14,7 +14,8 @@ describe('Given pushGitChanges with a real remote', () => {
   let remote: string
   const warn = vi.fn()
   const remoteGit = (...args: string[]) => execFileSync('git', ['--git-dir', remote, ...args], { encoding: 'utf8' }).trim()
-  const push = () => pushGitChanges({
+  const push = (options: { mergeTrailers?: string[] } = {}) => pushGitChanges({
+    ...options,
     cwd: repository.cwd,
     followTags: true,
     tags,
@@ -66,6 +67,29 @@ describe('Given pushGitChanges with a real remote', () => {
     repository.git('update-ref', 'refs/remotes/origin/main', `${released}~1`)
     repository.git('switch', '--quiet', 'main')
   }
+
+  describe('When the rejected push is recovered with a merge', () => {
+    const TRAILERS = ['Co-authored-by: A <a@b.c>', 'Co-authored-by: D <d@e.f>']
+
+    beforeEach(() => commitOnRemote({ 'other.js': 'x' }))
+
+    it('Then the merge commit has the message of git without trailers', async () => {
+      await push()
+
+      expect(remoteGit('log', '-1', '--format=%B', 'main')).toContain('Merge remote-tracking branch \'origin/main\'')
+      expect(remoteGit('log', '-1', '--format=%(trailers)', 'main')).toBe('')
+    })
+
+    it('Then git reads the trailers given, the released commit and its tags unchanged', async () => {
+      const released = repository.git('rev-parse', 'HEAD')
+
+      await push({ mergeTrailers: TRAILERS })
+
+      expect(remoteGit('log', '-1', '--format=%s', 'main')).toBe('Merge remote-tracking branch \'origin/main\'')
+      expect(remoteGit('log', '-1', '--format=%(trailers)', 'main')).toBe(TRAILERS.join('\n'))
+      expect(remoteGit('rev-parse', 'v1.1.0^{commit}')).toBe(released)
+    })
+  })
 
   describe.each([
     { atomic: true },

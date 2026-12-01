@@ -5,7 +5,7 @@ import { isInCI } from './ci-env'
 import { plural } from './format'
 import { clearGitCache } from './git-cache'
 import { formatGitCommand, runGit, tryGit } from './git-exec'
-import { getGitStatus, getGitUpstream, isAncestor, tagExists } from './git-refs'
+import { getCurrentGitBranch, getGitStatus, getGitUpstream, isAncestor, tagExists } from './git-refs'
 
 /**
  * Git writes and checks of a release: the working directory, the commit, the
@@ -444,6 +444,15 @@ function createReleasePush({ pushArgs, followTags, cwd, logger }: { pushArgs: st
   }
 }
 
+/** The message git gives to the merge of a remote branch, to write it with trailers */
+function getRecoveryMergeMessage(upstream: string, branch: string): string {
+  const into = ['main', 'master'].includes(branch)
+    ? ''
+    : ` into ${branch}`
+
+  return `Merge remote-tracking branch '${upstream}'${into}`
+}
+
 /**
  * Recover from a push rejected because the remote branch received new commits
  * after the release started: merge the remote branch into the release commit
@@ -456,6 +465,7 @@ async function recoverRejectedPush({
   tags,
   pushError,
   noVerify,
+  mergeTrailers,
   cwd,
   logger,
 }: {
@@ -463,6 +473,7 @@ async function recoverRejectedPush({
   tags: string[]
   pushError: unknown
   noVerify: boolean
+  mergeTrailers: string[]
   cwd: string
   logger?: CoreLogger
 }): Promise<void> {
@@ -481,6 +492,14 @@ async function recoverRejectedPush({
       '--no-edit',
       ...(noVerify
         ? ['--no-verify']
+        : []),
+      ...(mergeTrailers.length > 0
+        ? [
+            '-m',
+            getRecoveryMergeMessage(upstream.name, getCurrentGitBranch(cwd)),
+            '-m',
+            mergeTrailers.join('\n'),
+          ]
         : []),
       upstream.name,
     ], { cwd })
@@ -520,6 +539,7 @@ async function recoverRejectedPush({
  * @param options.noVerify - Skip the git hooks of the merge made to recover a rejected push, false by default
  * @param options.dryRun - Only log the command, false by default
  * @param options.tags - The tags of the release, pushed alone when the rejected push cannot be recovered
+ * @param options.mergeTrailers - The trailers (`Co-authored-by: ...`) of the merge commit made to recover a rejected push, none by default
  * @param options.beforePush - Runs before the push (not in dry-run), e.g. to check the access to the remote
  * @param options.logger - Receives the debug, info (dry-run), warning, error and success logs
  * @throws The git error (logged first) when the push fails for another reason than a rejection as behind, and that rejection when the branch has no upstream; a `RejectedPushMergeError` describing the manual recovery (`git fetch --tags && git merge <tag> && git push`) when merging the remote branch fails
@@ -534,6 +554,7 @@ export async function pushGitChanges({
   noVerify = false,
   dryRun = false,
   tags = [],
+  mergeTrailers = [],
   beforePush,
   logger,
 }: {
@@ -547,6 +568,8 @@ export async function pushGitChanges({
   dryRun?: boolean
   /** The tags of the release, pushed alone when the rejected push cannot be recovered */
   tags?: string[]
+  /** The trailers of the merge commit made to recover a rejected push */
+  mergeTrailers?: string[]
   /** Runs before the push (not in dry-run), e.g. to check the access to the remote */
   beforePush?: () => void | Promise<void>
   /** Receives the debug, info (dry-run), warning, error and success logs */
@@ -582,6 +605,7 @@ export async function pushGitChanges({
       tags,
       pushError: error,
       noVerify,
+      mergeTrailers,
       cwd,
       logger,
     })
