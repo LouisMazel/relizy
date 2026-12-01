@@ -134,7 +134,7 @@ The line at the end of what Relizy publishes: the [comments](./../guide/pr-comme
 
 The notes of a release show it larger, under a line. The comments on a private instance (GitLab self-managed, GitHub Enterprise Server) have no logo of Relizy: the browser of each reader would load it from its site. A `logo` set in `credit` is always shown.
 
-On Slack and Teams it is a link without the logo. A Slack [`template`](./social.md#slack-template) is posted as is, without it; with several Teams cards, only the last one has it. It never takes the place of the changelog: a message already full is posted without it.
+On Slack and Teams it is a link without the logo. A Slack message with it has no link previews, as Slack would show the one of the site. A Slack [`template`](./social.md#slack-template) is posted as is, without it; with several Teams cards, only the last one has it. It never takes the place of the changelog: a message already full is posted without it.
 
 - `true`: Relizy, with its logo and a link
 - `{ name, url, logo }`: another tool instead of Relizy, e.g. the application running it

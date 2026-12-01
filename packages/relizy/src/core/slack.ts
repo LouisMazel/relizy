@@ -644,6 +644,17 @@ function mapWebhookError(status: number, body: string): string | null {
   return null
 }
 
+/**
+ * Without the previews of the links when the message has the credit: Slack
+ * would show the one of its site, larger than the release. They are turned off
+ * for a whole message only.
+ */
+function getUnfurlOptions(blocks: any[]): { unfurl_links?: false, unfurl_media?: false } {
+  return blocks.some(block => block.type === 'context')
+    ? { unfurl_links: false, unfurl_media: false }
+    : {}
+}
+
 async function postViaWebhook({ url, blocks, text }: {
   url: string
   blocks: any[]
@@ -652,7 +663,11 @@ async function postViaWebhook({ url, blocks, text }: {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ blocks, text }),
+    body: JSON.stringify({
+      blocks,
+      text,
+      ...getUnfurlOptions(blocks),
+    }),
   })
 
   if (!response.ok) {
@@ -685,7 +700,12 @@ async function postViaWebApi({ token, channel, blocks, text }: {
 
     logger.debug(`Posting message to Slack channel: ${channel}`)
 
-    const result = await client.chat.postMessage({ channel, blocks, text })
+    const result = await client.chat.postMessage({
+      channel,
+      blocks,
+      text,
+      ...getUnfurlOptions(blocks),
+    })
 
     logger.success(`Message posted successfully! Channel: ${result.channel}, Timestamp: ${result.ts}`)
 
