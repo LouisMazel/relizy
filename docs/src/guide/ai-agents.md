@@ -86,11 +86,11 @@ It also provides prompts: `write-commit`, `prepare-release`, `setup-relizy`, `mi
 }
 ```
 
-```toml [~/.codex/config.toml]
+```toml [.codex/config.toml]
 [mcp_servers.relizy]
 command = "npx"
 args = [
-  "-y",
+  "--no-install",
   "relizy",
   "mcp"
 ]

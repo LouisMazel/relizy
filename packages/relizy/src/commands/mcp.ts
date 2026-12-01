@@ -89,7 +89,7 @@ function printMcpInitHints(result: SetupAgentsResult, options: McpInitOptions): 
   }
 
   if (options.rules !== false && result.targets.includes('agents-md')) {
-    note(`Codex, Cline and Zed read AGENTS.md: to give them the MCP server too, add ${command} to their MCP config.`, 'Codex, Cline and Zed')
+    note(`Cline and Zed read AGENTS.md: to give them the MCP server too, add ${command} to their MCP config.`, 'Cline and Zed')
   }
 }
 

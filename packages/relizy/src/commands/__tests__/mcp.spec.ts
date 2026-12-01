@@ -148,7 +148,7 @@ describe('Given mcpInit', () => {
       expect(intro).toHaveBeenCalledWith(expect.stringContaining('relizy mcp init'))
       expect(note).toHaveBeenCalledWith(expect.stringContaining('would create  AGENTS.md'), expect.stringContaining('for claude, agents-md'))
       expect(note).toHaveBeenCalledWith(expect.stringContaining('add relizy to the devDependencies'), expect.any(String))
-      expect(note).toHaveBeenCalledWith(expect.stringContaining('Codex, Cline and Zed read AGENTS.md'), expect.any(String))
+      expect(note).toHaveBeenCalledWith(expect.stringContaining('Cline and Zed read AGENTS.md'), expect.any(String))
       expect(outro).toHaveBeenCalledWith('Dry run, nothing written')
     })
   })
