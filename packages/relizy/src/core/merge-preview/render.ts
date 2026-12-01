@@ -81,10 +81,17 @@ function describeReason({ pkg, group, result }: { pkg: MergePreviewPackage, grou
   })
 }
 
+/** The change of a version: the new one alone for a first stable release, which compares with nothing */
+function formatVersionChange(oldVersion: string, newVersion: string): string {
+  return oldVersion === newVersion
+    ? `${code(newVersion)} (first stable)`
+    : `${code(oldVersion)} → ${code(newVersion)}`
+}
+
 function formatGroupTable(group: ReleaseOverviewGroup, outcome: MergePreviewOutcome, result: MergePreviewResult): string[] {
   const rows = group.packages.map((overviewPackage) => {
     const pkg = outcome.packages.find(candidate => candidate.name === overviewPackage.name)
-    const version = `${code(overviewPackage.oldVersion)} → ${code(overviewPackage.newVersion)}`
+    const version = formatVersionChange(overviewPackage.oldVersion, overviewPackage.newVersion)
     const why = pkg
       ? describeReason({ pkg, group, result })
       : ''
@@ -116,7 +123,7 @@ function formatOutcome(outcome: MergePreviewOutcome, result: MergePreviewResult)
     lines.push('')
     if (overview.groups.length > 1 || group.version) {
       const version = group.version
-        ? `${code(group.oldVersion ?? '')} → ${code(group.version)}`
+        ? formatVersionChange(group.oldVersion ?? '', group.version)
         : ''
       const tag = group.tag
         ? `(tag ${code(group.tag)})`
@@ -255,7 +262,9 @@ function getGroupLines({ group, outcome, result }: { group: ReleaseOverviewGroup
       name: overviewPackage.private
         ? `${overviewPackage.name} (private)`
         : overviewPackage.name,
-      oldVersion: overviewPackage.oldVersion,
+      oldVersion: overviewPackage.oldVersion === overviewPackage.newVersion
+        ? 'first stable'
+        : overviewPackage.oldVersion,
       newVersion: overviewPackage.newVersion,
       reason: pkg
         ? describeTerminalReason({ pkg, group, result })
