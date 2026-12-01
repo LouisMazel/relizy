@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.5.0-beta.14 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.13...v2.5.0-beta.14)
+
+### 🩹 Fixes
+
+- **relizy:** A git hook (`pre-commit` or `commit-msg`) that refuses the release commit no longer loses a release whose packages are already published ([#253](https://github.com/LouisMazel/relizy/pull/253))
+
+  - Once packages are published, the commit is made again without the hooks from the files relizy staged, with a warning showing what the hook said
+  - With nothing published, or another cause such as signature or identity, the release fails as before; `release.noVerify` still skips the hooks from the start
+  - The warning of a failed changelog formatter now says the changelogs "may not be formatted"
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.13 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.12...v2.5.0-beta.13)
