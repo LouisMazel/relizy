@@ -108,6 +108,7 @@ describe('Given the public API of @relizy/core', () => {
         'getFirstCommit',
         'getGhCliToken',
         'getGitDiff',
+        'getGitFetchArgs',
         'getGitPath',
         'getGitPushTarget',
         'getGitStatus',

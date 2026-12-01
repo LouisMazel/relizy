@@ -122,7 +122,7 @@ describe('Given fetchGitTags function', () => {
 
       await fetchGitTags()
 
-      expect(runGit).toHaveBeenCalledWith(['fetch', '--tags'], { cwd: undefined })
+      expect(runGit).toHaveBeenCalledWith(['fetch', '--no-write-fetch-head', '--tags'], { cwd: undefined })
     })
 
     it('Then uses provided cwd', async () => {
@@ -130,7 +130,7 @@ describe('Given fetchGitTags function', () => {
 
       await fetchGitTags({ cwd: '/project/path' })
 
-      expect(runGit).toHaveBeenCalledWith(['fetch', '--tags'], { cwd: '/project/path' })
+      expect(runGit).toHaveBeenCalledWith(['fetch', '--no-write-fetch-head', '--tags'], { cwd: '/project/path' })
     })
 
     it('Then logs debug messages', async () => {

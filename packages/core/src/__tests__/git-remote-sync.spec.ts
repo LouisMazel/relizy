@@ -165,7 +165,7 @@ describe('Given assertBranchUpToDateWithRemote function', () => {
 
       await expect(assertBranchUpToDateWithRemote({ cwd: '/project', logger })).resolves.toBeUndefined()
 
-      expect(getExecutedCommands()).toContain('fetch origin +refs/heads/develop:refs/remotes/origin/develop')
+      expect(getExecutedCommands()).toContain('fetch --no-write-fetch-head origin +refs/heads/develop:refs/remotes/origin/develop')
       expect(getExecutedCommands()).toContain('rev-list --count HEAD..refs/remotes/origin/develop')
     })
   })
@@ -239,7 +239,7 @@ describe('Given pushGitChanges function with a rejected push', () => {
         })
 
         const commands = getExecutedCommands()
-        expect(commands).toContain('fetch origin +refs/heads/develop:refs/remotes/origin/develop')
+        expect(commands).toContain('fetch --no-write-fetch-head origin +refs/heads/develop:refs/remotes/origin/develop')
         expect(commands).toContain('merge --no-edit origin/develop')
         expect(commands.filter(command => command === 'push --atomic --follow-tags')).toHaveLength(2)
       })

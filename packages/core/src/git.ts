@@ -4,7 +4,7 @@ import { isPushRejectedAsBehind } from './ci'
 import { isInCI } from './ci-env'
 import { plural } from './format'
 import { clearGitCache } from './git-cache'
-import { formatGitCommand, runGit, tryGit } from './git-exec'
+import { formatGitCommand, getGitFetchArgs, runGit, tryGit } from './git-exec'
 import { getCurrentGitBranch, getGitStatus, getGitUpstream, isAncestor, tagExists } from './git-refs'
 
 /**
@@ -108,7 +108,7 @@ export function checkGitStatusIfDirty({ cwd, logger }: { cwd: string, logger?: C
 export async function fetchGitTags({ cwd, logger }: { cwd?: string, logger?: CoreLogger } = {}): Promise<void> {
   logger?.debug?.('Fetching git tags from remote')
   try {
-    await runGit(['fetch', '--tags'], { cwd })
+    await runGit(getGitFetchArgs(['--tags']), { cwd })
     logger?.debug?.('Git tags fetched successfully')
   }
   catch (error) {
@@ -280,7 +280,7 @@ export async function createGitTags({
 }
 
 async function fetchUpstream(upstream: GitUpstream, cwd: string): Promise<void> {
-  await runGit(['fetch', upstream.remote, `+${upstream.mergeRef}:${upstream.trackingRef}`], { cwd })
+  await runGit(getGitFetchArgs([upstream.remote, `+${upstream.mergeRef}:${upstream.trackingRef}`]), { cwd })
   clearGitCache()
 }
 
