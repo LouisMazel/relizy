@@ -571,7 +571,7 @@ export default defineConfig({
     ],
     optimizeDeps: {
       exclude: ['@maz-ui/icons'],
-      include: ['maz-ui/**/*', '@maz-ui/themes/**/*', '@maz-ui/translations'],
+      include: ['@maz-ui/themes/**/*', '@maz-ui/translations'],
     },
     build: {
       target: 'esnext',
