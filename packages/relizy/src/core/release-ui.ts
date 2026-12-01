@@ -254,6 +254,11 @@ export interface ReleaseStep<T> {
    */
   details?: (result: T) => string[]
   /**
+   * Title of the box of the details
+   * @default 'Details'
+   */
+  detailsTitle?: string
+  /**
    * The step did not stop the release but failed (a provider release, a post)
    */
   failed?: (result: T) => boolean
@@ -389,6 +394,79 @@ interface StepNote extends ProgressOptions {
  * The output of the steps: the logs of relizy are captured (and written to
  * the log file), each renderer decides what it shows.
  */
+/** Lines of the box of the error, the rest is in the log file */
+const MAX_ERROR_LINES = 12
+/** Lines of a box of warning, the rest is in the log file */
+const MAX_WARNING_LINES = 20
+/** A longer first line is not a title */
+const MAX_WARNING_TITLE_LENGTH = 60
+
+/** A box of warning: its title and its lines */
+interface WarningBox {
+  title: string
+  /** Warnings of a line, apart from each other */
+  isList?: boolean
+  lines: string[]
+}
+
+/**
+ * The warnings as boxes: one of several lines has its own, titled by its first
+ * line when it is short, the ones of a line share one
+ */
+function toWarningBoxes(messages: string[]): WarningBox[] {
+  const warnings = [
+    ...new Set(messages.map(message => message.trim()).filter(Boolean)),
+  ].map(message => message.split('\n').map(line => line.trimEnd()))
+  const single = warnings.filter(lines => lines.length === 1).flat()
+  const boxes = warnings.filter(lines => lines.length > 1).map(([first, ...rest]): WarningBox => {
+    const title = first!.replace(/^⚠️\s*/, '').replace(/[:.]$/, '')
+
+    return title.length <= MAX_WARNING_TITLE_LENGTH
+      ? { title, lines: rest }
+      : {
+          title: 'Warning',
+          lines: [
+            first!.replace(/^⚠️\s*/, ''),
+            ...rest,
+          ],
+        }
+  })
+
+  return [
+    ...(single.length > 0
+      ? [
+          {
+            title: single.length > 1
+              ? 'Warnings'
+              : 'Warning',
+            lines: single,
+            isList: true,
+          },
+        ]
+      : []),
+    ...boxes,
+  ].map(({ lines, ...box }) => ({
+    ...box,
+    lines: lines.length > MAX_WARNING_LINES
+      ? [
+          ...lines.slice(0, MAX_WARNING_LINES),
+          `… and ${lines.length - MAX_WARNING_LINES} more lines in the log file`,
+        ]
+      : lines,
+  }))
+}
+
+/** The lines of an error: the last one tells how to go on */
+function cutError(lines: string[]): string[] {
+  return lines.length > MAX_ERROR_LINES
+    ? [
+        ...lines.slice(0, MAX_ERROR_LINES - 2),
+        `… and ${lines.length - MAX_ERROR_LINES + 1} more lines`,
+        lines.at(-1)!,
+      ]
+    : lines
+}
+
 abstract class StepUi implements ReleaseUi {
   protected logs: CapturedLog[] = []
   protected notes: StepNote[] = []
@@ -478,12 +556,9 @@ abstract class StepUi implements ReleaseUi {
     setActiveUi(undefined)
   }
 
-  /** The warnings of the step, on one line each */
-  protected takeWarnings(): string[] {
-    const warnings = this.logs.filter(({ type }) => type === 'warn').map(({ message }) => message.split('\n')[0]!.replace(/:$/, ''))
-    return [
-      ...new Set(warnings),
-    ]
+  /** The warnings of the step, as boxes */
+  protected takeWarnings(): WarningBox[] {
+    return toWarningBoxes(this.logs.filter(({ type }) => type === 'warn').map(({ message }) => message))
   }
 
   async step<T>(step: ReleaseStep<T>): Promise<T> {
@@ -592,7 +667,7 @@ abstract class StepUi implements ReleaseUi {
       : String(error)
 
     return [
-      ...message.split('\n').filter(line => line.trim()).slice(0, 6).map(line => line.trim()),
+      ...cutError(message.split('\n').map(line => line.trim()).filter(Boolean)),
       dim(`Full log: ${this.logFilePath}`),
     ]
   }
@@ -733,17 +808,21 @@ class PrettyUi extends StepUi {
     this.startSpinner()
   }
 
+  private printWarnings(): void {
+    for (const { title, lines } of this.takeWarnings()) {
+      note(lines.join('\n'), paint(['yellow', 'bold'], title))
+    }
+  }
+
   private printStepLogs(): void {
     if (this.options.verbose) {
       const lines = this.logs.filter(({ type }) => INFO_TYPES.has(type)).flatMap(({ message }) => message.split('\n'))
       if (lines.length > 0) {
-        log.message(dim(lines.join('\n')))
+        note(dim(lines.join('\n')), dim('Logs'))
       }
     }
 
-    for (const warning of this.takeWarnings()) {
-      log.warn(warning)
-    }
+    this.printWarnings()
   }
 
   protected onStepDone<T>(step: ReleaseStep<T>, result: T, duration: string): void {
@@ -764,7 +843,7 @@ class PrettyUi extends StepUi {
 
     const details = step.details?.(result) ?? []
     if (details.length > 0) {
-      log.message(details.join('\n'))
+      note(details.join('\n'), bold(step.detailsTitle ?? 'Details'))
     }
 
     this.printNotes()
@@ -801,9 +880,7 @@ class PrettyUi extends StepUi {
     this.spin?.clear()
 
     // What the user must know before answering, not after
-    for (const warning of this.takeWarnings()) {
-      log.warn(warning)
-    }
+    this.printWarnings()
     this.logs = this.logs.filter(({ type }) => type !== 'warn')
 
     try {
@@ -840,11 +917,13 @@ class PrettyUi extends StepUi {
     }
 
     if (details.length > 0) {
-      log.message(details.join('\n'))
+      note(details.join('\n'), bold('Details'))
     }
 
     if (links.length > 0) {
-      log.message(formatLinks(links).map(url => paint('cyan', url)).join('\n'))
+      note(formatLinks(links).map(url => paint('cyan', url)).join('\n'), bold(links.length > 1
+        ? 'Links'
+        : 'Link'))
     }
 
     const duration = dim(formatDuration(Date.now() - this.startedAt))
@@ -895,6 +974,11 @@ class PrettyUi extends StepUi {
         ? 'Release failed'
         : `relizy ${this.command} failed`))
   }
+}
+
+/** The text of a GitHub annotation, on a line */
+function escapeAnnotation(text: string): string {
+  return text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
 }
 
 class CiUi extends StepUi {
@@ -984,7 +1068,11 @@ class CiUi extends StepUi {
     this.lastLog = message
     // The logs of the step go in its collapsible group
     if (INFO_TYPES.has(type) || type === 'warn' || ERROR_TYPES.has(type)) {
-      for (const line of message.split('\n')) {
+      // A warning is shown in full after the group
+      const lines = type === 'warn'
+        ? [message.split('\n')[0]!]
+        : message.split('\n')
+      for (const line of lines) {
         this.write(line
           ? `  ${line}`
           : '')
@@ -1021,11 +1109,26 @@ class CiUi extends StepUi {
   }
 
   private writeWarnings(): void {
-    for (const warning of this.takeWarnings()) {
-      this.write(this.provider === 'github'
-        ? `::warning title=relizy::${warning}`
-        : paint('yellow', `▲ ${warning}`))
+    for (const { title, lines, isList } of this.takeWarnings()) {
+      const warnings = isList
+        ? lines.map(line => [line])
+        : [
+            [title, ...lines],
+          ]
+
+      for (const [first, ...rest] of warnings) {
+        this.writeWarning([first!, ...rest])
+      }
     }
+  }
+
+  private writeWarning([first, ...rest]: string[]): void {
+    this.write(this.provider === 'github'
+      ? `::warning title=relizy::${escapeAnnotation([first, ...rest].join('\n'))}`
+      : [
+          paint('yellow', `▲ ${first}`),
+          ...rest.map(line => line && `  ${line}`),
+        ].join('\n'))
   }
 
   protected onStepDone<T>(step: ReleaseStep<T>, result: T, duration: string): void {
@@ -1084,9 +1187,7 @@ class CiUi extends StepUi {
     }
 
     for (const warning of warnings) {
-      this.write(this.provider === 'github'
-        ? `::warning title=relizy::${warning}`
-        : paint('yellow', `▲ ${warning}`))
+      this.writeWarning(warning.split('\n'))
     }
 
     for (const line of details) {
@@ -1145,7 +1246,7 @@ class CiUi extends StepUi {
     const title = `${failedStep ?? 'Release'} failed`
 
     if (this.provider === 'github') {
-      this.write(`::error title=relizy: ${title}::${lines.join('%0A')}`)
+      this.write(`::error title=relizy: ${title}::${escapeAnnotation(lines.join('\n'))}`)
     }
     else {
       this.write(paint(['red', 'bold'], `✖ ${title}`))

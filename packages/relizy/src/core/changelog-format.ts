@@ -112,6 +112,19 @@ export function resolveFormatCommand({ config, files }: { config: ResolvedRelizy
   }
 }
 
+/** Lines of the output of a formatter shown with its failure */
+const MAX_OUTPUT_LINES = 15
+
+/** What the formatter says, without the command (it lists every changelog) */
+function getFormatterOutput(error: unknown): string {
+  const lines = getErrorMessage(error).split('\n').filter(line => line.trim() && !line.startsWith('Command failed:'))
+  const shown = lines.slice(0, MAX_OUTPUT_LINES)
+
+  return lines.length > shown.length
+    ? [...shown, `… and ${lines.length - shown.length} more lines`].join('\n')
+    : shown.join('\n')
+}
+
 /**
  * Format the changelogs written (see `resolveFormatCommand()`). The failure of
  * a detected formatter is only a warning: the changelogs are written.
@@ -147,8 +160,13 @@ export async function executeFormatCmd({
   logger.debug(`Running format command: ${format.command}`)
 
   try {
-    await execPromise(format.command, {
+    // The errors of a formatter are on its standard output: on the error one, they are in the error thrown
+    await execPromise(format.formatter
+      ? `${format.command} 1>&2`
+      : format.command, {
       noStderr: true,
+      // Told below, without the command nor the stack
+      noError: true,
       noStdout: true,
       logLevel: config.logLevel,
       cwd: config.cwd,
@@ -164,7 +182,7 @@ export async function executeFormatCmd({
       throw new Error(`Format command failed: ${getErrorMessage(error)}`, { cause: error })
     }
 
-    logger.warn(`The changelogs were not formatted, ${format.formatter} failed: set changelog.formatCmd to choose the command, or false to skip the formatting\n${getErrorMessage(error)}`)
+    logger.warn(`The changelogs were not formatted, ${format.formatter} failed\n${getFormatterOutput(error)}\n\nFix it, set changelog.formatCmd to choose the command, or false to skip the formatting`)
   }
   finally {
     clearGitCache()

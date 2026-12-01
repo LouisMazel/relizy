@@ -133,7 +133,7 @@ describe('Given init command', () => {
       expect(readJson('package.json').scripts.prepare).toBeUndefined()
       expect(readJson('package.json').scripts.release).toBe('relizy release')
       expect(existsSync(join(cwd, '.git/hooks/commit-msg'))).toBe(false)
-      expect(vi.mocked(log.warn)).toHaveBeenCalledWith('relizy is not installed: the commit-msg hook and the prepare script are not written, they would stop the commits and "pnpm install" - install relizy, then run "npx relizy init" again')
+      expect(vi.mocked(note)).toHaveBeenCalledWith('relizy is not installed: the commit-msg hook and the prepare script are not written, they would stop the commits and "pnpm install" - install relizy, then run "npx relizy init" again', expect.any(String))
       expect(vi.mocked(outro)).toHaveBeenCalledWith(expect.stringContaining('relizy is ready'))
     })
 
@@ -158,7 +158,7 @@ describe('Given init command', () => {
       expect(result.written).toBe(true)
       expect(readJson('package.json').scripts.prepare).toBe('relizy commitlint --install')
       expect(existsSync(join(cwd, '.git/hooks/commit-msg'))).toBe(true)
-      expect(vi.mocked(log.warn)).toHaveBeenCalledWith('Build scripts of other dependencies of the project await the approval of pnpm (relizy has none): run "pnpm approve-builds", "pnpm install" stops on them until then')
+      expect(vi.mocked(note)).toHaveBeenCalledWith('Build scripts of other dependencies of the project await the approval of pnpm (relizy has none): run "pnpm approve-builds", "pnpm install" stops on them until then', expect.any(String))
     })
 
     it('Then pnpm failing again restores the files it changed, and writes nothing that runs relizy', async () => {
@@ -302,7 +302,7 @@ describe('Given init command', () => {
 
       expect(result.written).toBe(true)
       expect(result.agents).toBeUndefined()
-      expect(vi.mocked(log.warn)).toHaveBeenCalledWith(expect.stringContaining('AI agents not set up - The rules of relizy for the agents are missing'))
+      expect(vi.mocked(note)).toHaveBeenCalledWith(expect.stringContaining('AI agents not set up - The rules of relizy for the agents are missing'), expect.any(String))
       vi.unstubAllEnvs()
     })
 
@@ -320,7 +320,7 @@ describe('Given init command', () => {
       }))
       expect(read('relizy.config.mjs')).toBe(config)
       expect(existsSync(join(cwd, 'relizy.config.ts'))).toBe(false)
-      expect(vi.mocked(log.info)).toHaveBeenCalledWith('A relizy config already exists (relizy.config.mjs): kept, run with --force to replace it')
+      expect(vi.mocked(note)).toHaveBeenCalledWith('A relizy config already exists (relizy.config.mjs): kept, run with --force to replace it', 'relizy config')
       expect(read('.git/hooks/commit-msg')).toContain('relizy commitlint --edit')
       // The secrets follow the kept config: Slack, nothing published
       const workflow = read('.github/workflows/release.yml')
@@ -345,7 +345,7 @@ describe('Given init command', () => {
 
       expect(result.hook).toBeUndefined()
       expect(read('.git/hooks/commit-msg')).toBe('#!/bin/sh\nnpx commitlint --edit "$1"\n')
-      expect(vi.mocked(log.warn)).toHaveBeenCalledWith(expect.stringContaining('A commit-msg hook already exists'))
+      expect(vi.mocked(note)).toHaveBeenCalledWith(expect.stringContaining('A commit-msg hook already exists'), expect.any(String))
       expect(readJson('package.json').scripts.prepare).toBeUndefined()
     })
 
@@ -357,7 +357,7 @@ describe('Given init command', () => {
 
       expect(result.hook).toMatchObject({ status: 'added' })
       expect(read('.husky/commit-msg')).toBe('pnpm exec ls-lint\nnpx --no -- relizy commitlint --edit "$1"\n')
-      expect(vi.mocked(log.warn)).not.toHaveBeenCalledWith(expect.stringContaining('A commit-msg hook already exists'))
+      expect(vi.mocked(note)).not.toHaveBeenCalledWith(expect.stringContaining('A commit-msg hook already exists'), expect.any(String))
       expect(vi.mocked(log.success)).toHaveBeenCalledWith('Added relizy commitlint to the commit-msg hook (.husky/commit-msg)')
       const [changes] = notes().find(([, title]) => title === 'Changes')!
       expect(changes).toContain('update   commit-msg hook adds relizy commitlint at its end')
@@ -392,7 +392,7 @@ describe('Given init command', () => {
 
       expect(vi.mocked(confirm)).toHaveBeenCalledWith(expect.objectContaining({ message: 'Add relizy commitlint to the commit-msg hook (.husky/commit-msg)?', initialValue: true }))
       expect(read('.husky/commit-msg')).toBe('#!/usr/bin/env sh\necho "checking"\n')
-      expect(vi.mocked(log.warn)).toHaveBeenCalledWith(expect.stringContaining('A commit-msg hook already exists (.husky/commit-msg): kept'))
+      expect(vi.mocked(note)).toHaveBeenCalledWith(expect.stringContaining('A commit-msg hook already exists (.husky/commit-msg): kept'), expect.any(String))
     })
 
     it.each([
@@ -409,7 +409,7 @@ describe('Given init command', () => {
 
       expect(result.hook).toBeUndefined()
       expect(read('.husky/commit-msg')).toBe(content)
-      expect(vi.mocked(log.warn)).toHaveBeenCalledWith(`A commit-msg hook already exists (.husky/commit-msg): kept, add "npx --no -- relizy commitlint --edit "$1"" to it to check the commit messages`)
+      expect(vi.mocked(note)).toHaveBeenCalledWith(`A commit-msg hook already exists (.husky/commit-msg): kept, add "npx --no -- relizy commitlint --edit "$1"" to it to check the commit messages`, expect.any(String))
     })
 
     it('Then adds the prepare script for a hook of .git/hooks already installed', async () => {
@@ -726,7 +726,7 @@ describe('Given init command', () => {
       expect(result.workflow).toBeUndefined()
       expect(result.mergePreview).toEqual({ file: '.github/workflows/merge-preview.yml' })
       expect(read('.github/workflows/release.yml')).toBe('name: Mine\n')
-      expect(vi.mocked(log.warn)).toHaveBeenCalledWith('.github/workflows/release.yml already exists: the release workflow is not generated')
+      expect(vi.mocked(note)).toHaveBeenCalledWith('.github/workflows/release.yml already exists: the release workflow is not generated', expect.any(String))
     })
 
     it('Then adds only the merge preview to a project already set up with --only merge-preview', async () => {
@@ -972,7 +972,7 @@ describe('Given init command', () => {
 
       expect(result.written).toBe(true)
       expect(result.hook).toBeUndefined()
-      expect(vi.mocked(log.warn)).toHaveBeenCalledWith(expect.stringContaining('commit-msg hook not installed'))
+      expect(vi.mocked(note)).toHaveBeenCalledWith(expect.stringContaining('commit-msg hook not installed'), expect.any(String))
     })
 
     it('Then warns to remove the relizy key of the package.json it replaces', async () => {
@@ -985,7 +985,7 @@ describe('Given init command', () => {
       await init({ cwd, yes: true, force: true })
 
       expect(existsSync(join(cwd, 'package.json'))).toBe(true)
-      expect(vi.mocked(log.warn)).toHaveBeenCalledWith(expect.stringContaining('"relizy" key of the package.json'))
+      expect(vi.mocked(note)).toHaveBeenCalledWith(expect.stringContaining('"relizy" key of the package.json'), expect.any(String))
     })
 
     describe('And answering the questions', () => {

@@ -150,7 +150,6 @@ async function runList({ config, ui, names, registry }: { config: ResolvedRelizy
       : `${entries.length} staged version${entries.length > 1
         ? 's'
         : ''}`,
-    details: describeEntries,
     data: entries => ({ versions: entries }),
     run: () => listStagedVersions({
       cwd: config.cwd,
