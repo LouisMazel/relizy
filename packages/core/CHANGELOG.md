@@ -1,5 +1,20 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.7 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.6...@relizy/core@2.6.0-beta.7)
+
+### 🚀 Features
+
+- **core:** `pushGitChanges` accepts a new `mergeTrailers` option: trailers such as `Co-authored-by: ...` added to the merge commit made when the remote branch moved during a release ([#246](https://github.com/LouisMazel/relizy/pull/246))
+
+  - Without `mergeTrailers`, the merge commit keeps git's usual message and nothing changes
+  - With it, the merge commit keeps git's usual message ("Merge remote-tracking branch ...") and ends with the trailers; the released commit and its tags stay unchanged
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.6 (2026-11-30)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.5...@relizy/core@2.6.0-beta.6)

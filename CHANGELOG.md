@@ -1,5 +1,31 @@
 # Changelog
 
+## v2.5.0-beta.7 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.6...v2.5.0-beta.7)
+
+### 🚀 Features
+
+- **relizy:** Relizy credits itself, or your application, in what it commits and publishes, with new `credit` and `coAuthor` options, and `relizy social` alone now announces the last release correctly ([#246](https://github.com/LouisMazel/relizy/pull/246))
+
+  - `credit` (on by default) adds the relizy logo and a link to PR comments, merge previews, sync pull requests, GitHub/GitLab release notes and the CI summary. Slack and Teams get a link when there is room. `CHANGELOG.md` files and tweets never have it
+  - Set `credit` to `false` to remove it, or to `{ name, url, logo }` to credit another tool, such as the application running relizy
+  - `coAuthor` (on by default) ends the release commit, the sync merge commit and the merge of a rejected push with `Co-authored-by: relizy[bot] <noreply@relizy.dev>`. Set it to `false` or `{ name, email }` to change it
+  - `relizy social` alone now posts what the release posted, without later commits. It no longer posts nothing in `independent` mode, and with version groups it includes independent packages and uses the right root version
+  - With `bump.preid` in the config, `social` and `provider-release` alone no longer fail, and a tag of something else (`deploy-2024.1.0`) is no longer taken for a release
+
+### 🩹 Fixes
+
+- **relizy:** The logged link of a posted tweet now uses `x.com` instead of `twitter.com` ([9cc05fa](https://github.com/LouisMazel/relizy/commit/9cc05fa))
+
+### 🧪 Tests
+
+- **relizy:** The link to approve staged packages now points to the npm staged packages page, ``, instead of the general npm settings page ([3abadee](https://github.com/LouisMazel/relizy/commit/3abadee))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.6 (2026-11-30)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.5...v2.5.0-beta.6)
