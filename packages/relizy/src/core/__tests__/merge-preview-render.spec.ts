@@ -116,7 +116,7 @@ function resultOf(overrides: Partial<MergePreviewResult> = {}): MergePreviewResu
 
 describe('Given the merge preview of a pull request', () => {
   it('When the merge releases packages, Then lists them with what the pull request brings', () => {
-    expect(formatMergePreviewMarkdown(resultOf())).toBe([
+    expect(formatMergePreviewMarkdown(resultOf(), { credit: true })).toBe([
       '<!-- relizy-merge-preview -->',
       '### 🔮 If you merge this pull request',
       '',
@@ -130,7 +130,7 @@ describe('Given the merge preview of a pull request', () => {
       '| b | `1.0.0` → `1.1.0` | `main`: 1 fix |',
       '| c | `1.0.0` → `1.1.0` | depends on `a` |',
       '',
-      '<sub>Computed on `main@abc1234` + this pull request `@def4567` · commits kept: the repository does not allow squash merges · by relizy</sub>',
+      '<sub>Computed on `main@abc1234` + this pull request `@def4567` · commits kept: the repository does not allow squash merges · by <a href="https://relizy.dev"><img src="https://relizy.dev/logo.svg" alt="" width="12" height="12"> relizy</a></sub>',
     ].join('\n'))
   })
 
@@ -143,7 +143,7 @@ describe('Given the merge preview of a pull request', () => {
           packages: [],
         },
       },
-    }))
+    }), { credit: true })
 
     expect(markdown).toContain('relizy releases **nothing**: no commit since the last release changes a version.')
   })
@@ -159,7 +159,7 @@ describe('Given the merge preview of a pull request', () => {
         outcome,
         squashOutcome,
       },
-    }))
+    }), { credit: true })
 
     expect(markdown).toContain('With a merge commit or a rebase, relizy releases **3 packages**')
     expect(markdown).toContain('With a **squash merge**, relizy releases **3 packages**')
@@ -175,7 +175,7 @@ describe('Given the merge preview of a pull request', () => {
         commitlint: [],
         warnings: ['Could not check the registry'],
       },
-    }))
+    }), { credit: true })
 
     expect(markdown).toContain('#### ❌ The release of the merge would fail\n\n- The tag v1.1.0 already exists')
     expect(markdown).toContain('> ⚠️ Could not check the registry')
@@ -190,7 +190,7 @@ describe('Given the merge preview of a pull request', () => {
         ],
         warnings: [],
       },
-    }))
+    }), { credit: true })
 
     expect(markdown).toContain('#### ⚠️ Commits not following the commit convention\n\nThey fail `relizy commitlint`, not the release: the merge preview does not fail on them.\n\n- 6148a2c "feat: 3.1.0": The subject "3.1.0" is too short')
     expect(markdown).not.toContain('would fail')
@@ -204,7 +204,7 @@ describe('Given the merge preview of a pull request', () => {
     it('Then lists the squash commit, and folds the dropped commits', () => {
       expect(formatMergePreviewMarkdown(resultOf({
         checks: checks([dropped, squashCommit]),
-      }))).toContain([
+      }), { credit: true })).toContain([
         '#### ⚠️ Commits not following the commit convention',
         '',
         'They fail `relizy commitlint`, not the release: the merge preview does not fail on them.',
@@ -222,7 +222,7 @@ describe('Given the merge preview of a pull request', () => {
     it('Then only folds them when the squash commit passes', () => {
       expect(formatMergePreviewMarkdown(resultOf({
         checks: checks([dropped]),
-      }))).toContain([
+      }), { credit: true })).toContain([
         'They fail `relizy commitlint`, not the release: the merge preview does not fail on them.',
         '',
         '<details><summary>1 commit not kept by the squash merge</summary>',
@@ -235,7 +235,7 @@ describe('Given the merge preview of a pull request', () => {
           { kind: 'commitlint', message: 'If you squash merge: the squash commit "feat: The app (#4)": The subject starts with an uppercase letter', merge: 'squash' },
           { kind: 'commitlint', message: 'def4567 "wip": The subject "wip" does not describe the change', merge: 'kept' },
         ]),
-      }))
+      }), { credit: true })
 
       expect(markdown).toContain('- def4567 "wip": The subject "wip" does not describe the change\n- If you squash merge: the squash commit')
       expect(markdown).not.toContain('<details>')
@@ -263,7 +263,7 @@ describe('Given the merge preview of a pull request', () => {
     const result = resultOf()
     result.context!.pullRequest = { ...result.context!.pullRequest, provider: 'gitlab', kind: 'merge request' }
 
-    const markdown = formatMergePreviewMarkdown(result)
+    const markdown = formatMergePreviewMarkdown(result, { credit: true })
 
     expect(markdown).toContain('### 🔮 If you merge this merge request')
     expect(markdown).toContain('this MR: 1 feature')

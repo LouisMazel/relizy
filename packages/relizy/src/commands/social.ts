@@ -428,6 +428,7 @@ async function handleSlackPost({
         postMaxLength: slackConfig.postMaxLength,
         changelogFormat: getSlackChangelogFormat(config),
         announcement,
+        credit: config.credit,
         dryRun,
       })
 
@@ -1440,6 +1441,7 @@ async function handleTeamsPost({ config, versions, overview, rootTag, hasGroups,
         webhookUrl,
         badge: teamsConfig.badge,
         locale: teamsConfig.locale,
+        credit: config.credit,
         dryRun,
       })
       await executeHook('success:teams', config, dryRun, hookContext)

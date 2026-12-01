@@ -124,6 +124,7 @@ export function getDefaultConfig(cwd = process.cwd()) {
     },
     scopeMap: {},
     coAuthor: true as NonNullable<RelizyConfig['coAuthor']>,
+    credit: true as NonNullable<RelizyConfig['credit']>,
     release: {
       canary: false,
       commit: true,
@@ -347,6 +348,20 @@ function assertValidCoAuthor(config: Pick<ResolvedConfig, 'coAuthor'>): void {
   }
 }
 
+/** `credit` is `true`, `false` or `{ name, url, logo }`, with http(s) URLs */
+function assertValidCredit(config: Pick<ResolvedConfig, 'credit'>): void {
+  const credit: unknown = config.credit
+  if (credit === undefined || typeof credit === 'boolean') {
+    return
+  }
+
+  const { name, url, logo } = (credit ?? {}) as Record<string, unknown>
+  const isUrl = (value: unknown) => typeof value === 'string' && /^https?:\/\/\S+$/.test(value)
+  if (typeof name !== 'string' || !name.trim() || /[\r\n]/.test(name) || !isUrl(url) || (logo !== undefined && !isUrl(logo))) {
+    throw new ConfigOptionError('credit', 'credit must be true, false or { name: \'My app\', url: \'https://my-app.com\', logo: \'https://my-app.com/logo.svg\' } (logo is optional)')
+  }
+}
+
 function setupLogger(logLevel?: LogLevel) {
   if (logLevel) {
     logger.setLevel(logLevel)
@@ -508,6 +523,7 @@ function applyOverridesToBaseConfig(baseConfig: ResolvedRelizyConfig, overrides?
   const config = mergeConfig(overrides, profileOptions, copyPlainObjects(baseConfig)) as ResolvedRelizyConfig
   // An application gives its identity with the overrides, often over a config already resolved
   assertValidCoAuthor(config)
+  assertValidCredit(config)
   // The hooks of the overrides come after the ones of the config, they do not replace them
   if (overrides?.hooks) {
     config.hooks = chainHooks(baseConfig.hooks, overrides.hooks as HookConfig)
@@ -692,6 +708,7 @@ export async function loadRelizyConfig(options?: LoadRelizyConfigOptions): Promi
   assertValidStaged(results.config)
   assertValidApprove(results.config)
   assertValidCoAuthor(results.config)
+  assertValidCredit(results.config)
   validateVersionGroups(results.config as ResolvedRelizyConfig)
 
   logger.verbose('User config:', formatJson(results.config.changelog))

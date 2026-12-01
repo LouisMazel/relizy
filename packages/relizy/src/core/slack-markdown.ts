@@ -250,7 +250,7 @@ function escapeMrkdwnUrl(url: string): string {
     .replaceAll('|', '%7C')
 }
 
-function formatMrkdwnLink(url: string, label: string): string {
+export function formatMrkdwnLink(url: string, label: string): string {
   if (!isAbsoluteUrl(url)) {
     return escapeMrkdwn(label)
   }

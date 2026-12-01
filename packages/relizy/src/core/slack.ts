@@ -2,9 +2,10 @@ import type { SlackChangelogFormat, SlackCredentials, SlackOptions, SlackRelease
 import type { PackageBumpEntry } from './packages'
 import type { SlackRichTextBlock } from './slack-markdown'
 import { logger } from '@maz-ui/node'
+import { RELEASE_CREDIT_LABEL, resolveCredit } from './credit'
 import { showPreview } from './progress'
 import { fillSocialTemplate } from './release-overview'
-import { markdownToSlackMrkdwn, markdownToSlackRichText, richTextToPlainText, SLACK_HEADER_MAX_LENGTH, SLACK_MAX_BLOCKS, SLACK_RICH_TEXT_MESSAGE_MAX_LENGTH, SLACK_SECTION_MAX_LENGTH, sliceSlackText } from './slack-markdown'
+import { formatMrkdwnLink, markdownToSlackMrkdwn, markdownToSlackRichText, richTextToPlainText, SLACK_HEADER_MAX_LENGTH, SLACK_MAX_BLOCKS, SLACK_RICH_TEXT_MESSAGE_MAX_LENGTH, SLACK_SECTION_MAX_LENGTH, sliceSlackText } from './slack-markdown'
 
 /**
  * Get Slack token from config
@@ -414,6 +415,42 @@ function getSlackButtons(variables: SocialTemplateVariables, announcement: Slack
 }
 
 /**
+ * The last line of the message, small and grey. Without the logo: Slack shows
+ * neither SVG, nor a message whose image it cannot get
+ */
+function getSlackCreditBlocks(credit: SlackOptions['credit']): any[] {
+  const resolved = resolveCredit({ credit })
+  const text = resolved
+    ? `${RELEASE_CREDIT_LABEL} ${formatMrkdwnLink(resolved.url, resolved.name)}`
+    : ''
+
+  return text && text.length <= SLACK_SECTION_MAX_LENGTH
+    ? [
+        {
+          type: 'context',
+          elements: [
+            { type: 'mrkdwn', text },
+          ],
+        },
+      ]
+    : []
+}
+
+/** The blocks followed by the credit, when Slack still accepts the message with it: it never takes the place of the changelog */
+function addCreditBlocks(blocks: any[], credit: SlackOptions['credit']): any[] {
+  const withCredit = [
+    ...blocks,
+    ...getSlackCreditBlocks(credit),
+  ]
+  const isTooLong = withCredit.length > SLACK_MAX_BLOCKS
+    || (blocks.some(block => block.type === 'rich_text') && JSON.stringify(withCredit).length > SLACK_RICH_TEXT_MESSAGE_MAX_LENGTH)
+
+  return isTooLong
+    ? blocks
+    : withCredit
+}
+
+/**
  * Format the Slack message using blocks.
  * - `summary` format: the changelog is a single mrkdwn section (2500 chars by default).
  * - `full` format: the changelog is rendered as rich_text blocks, commit bodies
@@ -421,7 +458,7 @@ function getSlackButtons(variables: SocialTemplateVariables, announcement: Slack
  *   always by Slack's limits (50 blocks, ~13,200 chars for rich text messages).
  * Every block is kept within Slack's limits so the post is never rejected.
  */
-export function formatSlackMessage({ variables, changelog, template, contributors = [], packages = [], postMaxLength, changelogFormat = 'summary', announcement }: {
+export function formatSlackMessage({ variables, changelog, template, contributors = [], packages = [], postMaxLength, changelogFormat = 'summary', announcement, credit }: {
   template?: string
   variables: SocialTemplateVariables
   /**
@@ -436,6 +473,10 @@ export function formatSlackMessage({ variables, changelog, template, contributor
    * Announcement of a single version: its message and its links (the buttons)
    */
   announcement?: SlackOptions['announcement']
+  /**
+   * Credit of the last line, not added to a `template`
+   */
+  credit?: SlackOptions['credit']
 }): any[] {
   const contributorsLine = contributors.length > 0
     ? contributors.map(n => `• ${n}`).join('\n')
@@ -579,12 +620,12 @@ export function formatSlackMessage({ variables, changelog, template, contributor
     }
   }
 
-  return [
+  return addCreditBlocks([
     headerBlock,
     ...leadingBlocks,
     ...changelogBlocks,
     ...trailingBlocks,
-  ]
+  ], credit)
 }
 
 function mapWebhookError(status: number, body: string): string | null {
@@ -698,6 +739,7 @@ export async function postReleaseToSlack({
   postMaxLength,
   changelogFormat,
   announcement,
+  credit,
   dryRun = false,
 }: SlackOptions) {
   const useWebhook = Boolean(webhookUrl)
@@ -721,6 +763,7 @@ export async function postReleaseToSlack({
     postMaxLength,
     changelogFormat,
     announcement,
+    credit,
   })
   const fallbackText = variables.releaseTitle
 
@@ -730,7 +773,9 @@ export async function postReleaseToSlack({
     const preview = blocks
       .map((b: any) => b.type === 'rich_text'
         ? richTextToPlainText(b as SlackRichTextBlock)
-        : b.text?.text ?? '')
+        : b.text?.text ?? (b.type === 'context'
+          ? b.elements[0].text
+          : ''))
       .filter(Boolean)
       .join('\n\n')
     const target = useWebhook

@@ -1,3 +1,4 @@
+import type { ResolvedRelizyConfig } from '../config'
 import type { ReleaseOverviewGroup } from '../release-overview'
 import type { CommandNote, CommandOutcome } from '../release-ui'
 import type { MergePreviewContext } from './context'
@@ -5,6 +6,7 @@ import type { MergePreviewCommit, MergePreviewOutcome, MergePreviewPackage, Merg
 import type { MergePreviewChecks, MergePreviewProblem } from './problems'
 import type { MergePreviewSquashMode } from './squash'
 import { plural } from '@relizy/core'
+import { formatCredit } from '../credit'
 import { MERGE_PREVIEW_MARKER } from '../pr-comment'
 import { describeCommitCounts, formatPackageRows } from '../release-ui'
 
@@ -133,10 +135,11 @@ const SQUASH_LABELS: Record<MergePreviewSquashMode, string> = {
   both: 'merge method unknown',
 }
 
-function formatFooter(result: MergePreviewResult): string {
+/** Where the preview was computed, in markdown */
+function formatComputedOn(result: MergePreviewResult): string {
   const { context, plan } = result
   if (!context) {
-    return `<sub>Computed on ${code(result.branch)} by relizy</sub>`
+    return `Computed on ${code(result.branch)}`
   }
 
   const target = code(`${context.pullRequest.targetBranch}@${context.targetSha.slice(0, 7)}`)
@@ -145,9 +148,16 @@ function formatFooter(result: MergePreviewResult): string {
   if (plan) {
     parts.push(`${SQUASH_LABELS[plan.squash.mode]}: ${plan.squash.reason}`)
   }
-  parts.push('by relizy')
 
-  return `<sub>${parts.join(' · ')}</sub>`
+  return parts.join(' · ')
+}
+
+function formatFooter(result: MergePreviewResult, config: Pick<ResolvedRelizyConfig, 'credit'>): string {
+  const credit = formatCredit(config)
+
+  return `<sub>${formatComputedOn(result)}${credit
+    ? ` · by ${credit}`
+    : ''}</sub>`
 }
 
 const COMMITLINT_TITLE = 'Commits not following the commit convention'
@@ -173,7 +183,7 @@ function groupCommitlint(problems: MergePreviewProblem[]): { landing: MergePrevi
  * The merge preview in markdown: the comment of the pull request, the summary
  * of the CI job
  */
-export function formatMergePreviewMarkdown(result: MergePreviewResult): string {
+export function formatMergePreviewMarkdown(result: MergePreviewResult, config: Pick<ResolvedRelizyConfig, 'credit'>): string {
   const { plan, checks } = result
   const lines = [MERGE_PREVIEW_MARKER, `### 🔮 ${getTitle(result)}`, '']
 
@@ -212,7 +222,7 @@ export function formatMergePreviewMarkdown(result: MergePreviewResult): string {
     lines.push('', ...checks.warnings.map(warning => `> ⚠️ ${warning}`))
   }
 
-  lines.push('', formatFooter(result))
+  lines.push('', formatFooter(result, config))
 
   return lines.join('\n')
 }
@@ -300,10 +310,7 @@ function hasPublishedPackages(group: ReleaseOverviewGroup): boolean {
 
 /** Where the preview was computed, in plain text */
 function getTerminalFooter(result: MergePreviewResult): string {
-  return formatFooter(result)
-    .replace(/<\/?sub>/g, '')
-    .replaceAll('`', '')
-    .replace(/ (?:· )?by relizy$/, '')
+  return formatComputedOn(result).replaceAll('`', '')
 }
 
 /**

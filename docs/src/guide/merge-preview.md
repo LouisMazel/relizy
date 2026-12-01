@@ -166,7 +166,7 @@ relizy releases **2 packages** from `main`, published with the dist-tag `latest`
 | maz-ui      | `5.2.0` → `5.3.0` | this PR: 1 feature |
 | @maz-ui/mcp | `5.2.0` → `5.3.0` | `main`: 1 fix      |
 
-<sub>Computed on `main@abc1234` + this pull request `@def5678` · commits kept: the repository does not allow squash merges · by relizy</sub>
+<sub>Computed on `main@abc1234` + this pull request `@def5678` · commits kept: the repository does not allow squash merges · by <a href="https://relizy.dev">relizy</a></sub>
 ```
 
 The footer tells the commit of the target branch the preview was computed on: the preview runs at each push of the pull request, not when the target branch moves on. The release of the merge always computes the versions again.

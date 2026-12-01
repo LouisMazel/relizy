@@ -2149,6 +2149,10 @@ export interface SlackOptions {
    */
   announcement?: { message?: string, links: SocialLink[] }
   /**
+   * Credit of the last line of the message, not added to a `template`
+   */
+  credit?: boolean | Credit
+  /**
    * Run without side effects
    * @default false
    */
@@ -2165,6 +2169,16 @@ export interface SlackPackageEntry {
   newVersion?: string
   version: string
   hasTransition: boolean
+}
+
+/** The tool credited in what relizy publishes (`credit`) */
+export interface Credit {
+  /** Its name */
+  name: string
+  /** The http(s) URL of its site, linked by the name */
+  url: string
+  /** The http(s) URL of its logo, shown before the name; none by default */
+  logo?: string
 }
 
 export interface TemplatesConfig {
@@ -2521,6 +2535,16 @@ export interface RelizyConfig {
    * @default true
    */
   coAuthor?: boolean | GitIdentity
+  /**
+   * The credit at the end of what relizy publishes: the comments of the pull requests,
+   * the pull requests of a branch sync, the notes of the provider releases, the summary
+   * of the CI job, the Slack messages (without `template`) and the Teams cards (as a link, without
+   * the logo). Never in the `CHANGELOG.md` files nor the tweets. `true` credits relizy,
+   * `{ name, url, logo }` another tool instead, e.g. the application running relizy,
+   * `false` nobody.
+   * @default true
+   */
+  credit?: boolean | Credit
   /**
    * Monorepo config
    */

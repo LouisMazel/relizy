@@ -168,7 +168,7 @@ describe('Given a release that published without staging', () => {
       Provider release: 1 release on github
       Social media: Skipped"
     `)
-    expect(formatReleaseReportMarkdown(detailed)).toMatchInlineSnapshot(`
+    expect(formatReleaseReportMarkdown(detailed, { credit: true })).toMatchInlineSnapshot(`
       "## 🚀 Released relizy \`2.0.0\`
 
       | Step | Result |
@@ -188,7 +188,7 @@ describe('Given a release that published without staging', () => {
       | --- | --- |
       | \`relizy\` | \`1.14.3\` → \`2.0.0\` |
 
-      <sub>\`main\` · 2026-11-28 01:44 UTC · by [relizy](https://relizy.dev)</sub>
+      <sub>\`main\` · 2026-11-28 01:44 UTC · by <a href="https://relizy.dev"><img src="https://relizy.dev/logo.svg" alt="" width="12" height="12"> relizy</a></sub>
       "
     `)
     expect(getReleaseReportOutputs(detailed)).toMatchInlineSnapshot(`
@@ -251,7 +251,7 @@ describe('Given a release that staged versions', () => {
   it('Then tells what awaits approval and how to approve it, in text and markdown', () => {
     const awaiting = 'relizy@2.0.0, not installable until approved: relizy stage approve --all, or https://www.npmjs.com/settings/~/staged-packages'
     expect(formatReleaseReportText(stagedRelease)).toContain(`Awaiting approval: ${awaiting}`)
-    expect(formatReleaseReportMarkdown(stagedRelease)).toContain(`| **Awaiting approval** | ${awaiting} |`)
+    expect(formatReleaseReportMarkdown(stagedRelease, { credit: true })).toContain(`| **Awaiting approval** | ${awaiting} |`)
   })
 
   it('Then tells nothing once every staged version is approved', () => {
@@ -289,7 +289,7 @@ describe('Given the renderers of the release report', () => {
   })
 
   it('Then renders a release as markdown, with a table per version group', () => {
-    const markdown = formatReleaseReportMarkdown(released)
+    const markdown = formatReleaseReportMarkdown(released, { credit: true })
 
     expect(markdown).toContain('## 🚀 Released maz-ui `5.2.1`, @maz-ui/eslint-config `5.1.0`')
     expect(markdown).toContain('### maz-ui `5.2.1` (selective)\n\n| Package | Version |\n| --- | --- |\n| `maz-ui` | `5.2.0` → `5.2.1` |')
@@ -345,7 +345,7 @@ describe('Given the renderers of the release report', () => {
         ],
       },
     } satisfies ReleaseReport
-    const markdown = formatReleaseReportMarkdown(many)
+    const markdown = formatReleaseReportMarkdown(many, { credit: true })
 
     expect(getReleaseName(released)).toBe('maz-ui 5.2.1, @maz-ui/eslint-config 5.1.0')
     expect(getReleaseName(many)).toBe('5 packages of maz-ui')
@@ -374,8 +374,8 @@ describe('Given the renderers of the release report', () => {
       ],
     }) satisfies ReleaseReport
 
-    expect(formatReleaseReportMarkdown(report(2))).toContain('| ✅ **Provider release** | 2 releases on github<br>[v1](https://github.com/acme/lib/releases/tag/v1) · [v2](https://github.com/acme/lib/releases/tag/v2) |')
-    expect(formatReleaseReportMarkdown(report(3))).toContain('| ✅ **Provider release** | 3 releases on github |')
+    expect(formatReleaseReportMarkdown(report(2), { credit: true })).toContain('| ✅ **Provider release** | 2 releases on github<br>[v1](https://github.com/acme/lib/releases/tag/v1) · [v2](https://github.com/acme/lib/releases/tag/v2) |')
+    expect(formatReleaseReportMarkdown(report(3), { credit: true })).toContain('| ✅ **Provider release** | 3 releases on github |')
   })
 
   it('Then gives why a step did nothing in the terminal, and leaves it out of the markdown', () => {
@@ -388,7 +388,7 @@ describe('Given the renderers of the release report', () => {
       ],
     } satisfies ReleaseReport
 
-    const markdown = formatReleaseReportMarkdown(report)
+    const markdown = formatReleaseReportMarkdown(report, { credit: true })
     expect(markdown).toContain('| ✅ **Publish** |')
     expect(markdown).not.toContain('Social media')
     expect(markdown).not.toContain('PR comment')
@@ -397,7 +397,7 @@ describe('Given the renderers of the release report', () => {
   })
 
   it('Then renders the summary of a release as markdown: what each step did, with its links', () => {
-    const markdown = formatReleaseReportMarkdown(detailed)
+    const markdown = formatReleaseReportMarkdown(detailed, { credit: true })
 
     expect(markdown).toContain('| **Content** | 11 features · 7 fixes · 7 breaking · 2 contributors |')
     // A link replaces its label in the value, else follows it
@@ -409,13 +409,13 @@ describe('Given the renderers of the release report', () => {
     expect(markdown).toContain('| **Install** | `pnpm add relizy@2.0.0` |')
     // The packages and their versions, even for a single package
     expect(markdown).toContain('### Packages\n\n| Package | Version |\n| --- | --- |\n| `relizy` | `1.14.3` → `2.0.0` |')
-    expect(markdown).toMatch(/<sub>`main` · \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · by \[relizy\]\(https:\/\/relizy\.dev\)<\/sub>\n$/)
+    expect(markdown).toMatch(/<sub>`main` · \d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC · by <a href="https:\/\/relizy\.dev">.+ relizy<\/a><\/sub>\n$/)
   })
 
   it('Then tells a dry run, nothing to release and a failure apart', () => {
-    expect(formatReleaseReportMarkdown({ ...detailed, dryRun: true, released: false })).toContain('## 🧪 Dry run: relizy `2.0.0`\n\nNothing was written nor published.')
-    expect(formatReleaseReportMarkdown(nothing)).toContain('## ℹ️ Nothing to release\n\nNo commit since the last release triggers a new version.')
-    expect(formatReleaseReportMarkdown({ ...nothing, status: 'failed', error: 'npm publish failed\nat line 2' })).toContain('## ❌ Release failed\n\n```text\nnpm publish failed\nat line 2\n```\n')
+    expect(formatReleaseReportMarkdown({ ...detailed, dryRun: true, released: false }, { credit: true })).toContain('## 🧪 Dry run: relizy `2.0.0`\n\nNothing was written nor published.')
+    expect(formatReleaseReportMarkdown(nothing, { credit: true })).toContain('## ℹ️ Nothing to release\n\nNo commit since the last release triggers a new version.')
+    expect(formatReleaseReportMarkdown({ ...nothing, status: 'failed', error: 'npm publish failed\nat line 2' }, { credit: true })).toContain('## ❌ Release failed\n\n```text\nnpm publish failed\nat line 2\n```\n')
   })
 
   it('Then a failure gives its step and its whole error, without the versions of the release', () => {
@@ -426,7 +426,7 @@ describe('Given the renderers of the release report', () => {
       steps: detailed.steps.filter(step => step.name === 'changelog'),
       failedStep: 'Publish',
       error: 'before:publish hook failed: Published files missing after the build:\nmaz-ui: dist/index.js',
-    })
+    }, { credit: true })
 
     expect(markdown).toContain('## ❌ Release failed at the Publish step\n\n```text\nbefore:publish hook failed: Published files missing after the build:\nmaz-ui: dist/index.js\n```\n')
     expect(markdown).not.toContain('| Package |')
@@ -442,7 +442,7 @@ describe('Given the renderers of the release report', () => {
       steps: detailed.steps.filter(step => ['changelog', 'publish', 'commit'].includes(step.name)),
       failedStep: 'Push',
       error: Array.from({ length: 25 }, (_, index) => `line ${index + 1}`).join('\n'),
-    })
+    }, { credit: true })
 
     expect(markdown).toContain('| ✅ **Publish** | [relizy@2.0.0](https://www.npmjs.com/package/relizy/v/2.0.0) · latest · registry.npmjs.org |')
     expect(markdown).not.toContain('Commit and tags')
@@ -599,8 +599,8 @@ describe('Given writeReleaseReport function', () => {
     expect(output).toContain('previous=1\nreleased=true\nstatus=released\nversion=5.2.1\n')
     expect(JSON.parse(output.split('\n').find(line => line.startsWith('report='))!.slice('report='.length))).toEqual(released)
     // The multiline summary, between its delimiters
-    expect(output).toContain(`summary<<RELIZY_SUMMARY_EOF\n${formatReleaseReportMarkdown(released).trimEnd()}\nRELIZY_SUMMARY_EOF\n`)
-    expect(readFileSync(join(cwd, 'summary'), 'utf8')).toBe(formatReleaseReportMarkdown(released))
+    expect(output).toContain(`summary<<RELIZY_SUMMARY_EOF\n${formatReleaseReportMarkdown(released, { credit: true }).trimEnd()}\nRELIZY_SUMMARY_EOF\n`)
+    expect(readFileSync(join(cwd, 'summary'), 'utf8')).toBe(formatReleaseReportMarkdown(released, { credit: true }))
   })
 
   it('Then writes nothing to GitHub Actions outside of it or with github disabled', () => {
@@ -655,7 +655,7 @@ describe('Given writeReleaseReport function', () => {
 
     expect(JSON.parse(readFileSync(join(cwd, 'reports/relizy.json'), 'utf8'))).toEqual(nothing)
     expect(readFileSync(join(cwd, 'relizy.env'), 'utf8')).toBe('RELIZY_RELEASED=false\nRELIZY_STATUS=nothing\nRELIZY_VERSION=\nRELIZY_TAGS=\nRELIZY_PACKAGES=\nRELIZY_BRANCH=\nRELIZY_COMMIT=\nRELIZY_DIST_TAGS=\nRELIZY_URLS=\nRELIZY_SYNCED_BRANCHES=\nRELIZY_FAILED_STEPS=\n')
-    expect(readFileSync(join(cwd, 'reports/summary.md'), 'utf8')).toBe(formatReleaseReportMarkdown(nothing))
+    expect(readFileSync(join(cwd, 'reports/summary.md'), 'utf8')).toBe(formatReleaseReportMarkdown(nothing, { credit: true }))
   })
 
   it('Then writes a dotenv file without space, to source it', () => {

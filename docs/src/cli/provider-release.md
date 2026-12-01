@@ -16,7 +16,7 @@ tags: [cli, provider-release, github, gitlab, releases]
 relizy provider-release [options]
 ```
 
-`provider-release` is a [step of `release`](./release.md#steps), after the push: the tags of the releases must be on the remote. Alone, it creates the release of the current version, with the changelog of the commits between the previous release tag and its own as notes. In `independent` mode, and with version groups, only the versions of the last release are created. A prerelease version is marked as a prerelease.
+`provider-release` is a [step of `release`](./release.md#steps), after the push: the tags of the releases must be on the remote. Alone, it creates the release of the current version, with the changelog of the commits between the previous release tag and its own as notes. In `independent` mode, and with version groups, only the versions of the last release are created. A prerelease version is marked as a prerelease. The notes end with the [credit](./../config/overview.md#credit).
 
 The provider is `--provider`, else [`repo.provider`](./../config/overview.md#repo), else detected from the repository (`github` or `gitlab`). The command exits with code `1` when a release fails. On Bitbucket, which has no release API, the step creates nothing (the tags of the release are its only trace). The [global options](./commands.md#global-options) apply too (`--dry-run`, `--group`, `--no-safety-check`...).
 

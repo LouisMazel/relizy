@@ -630,6 +630,78 @@ describe('Given loadRelizyConfig function', () => {
     })
   })
 
+  describe('When credit or coAuthor is set', () => {
+    const load = (options: object) => {
+      vi.mocked(loadConfig).mockResolvedValue({
+        config: { cwd: '/project', ...options },
+        _configFile: 'relizy.config.ts',
+      } as any)
+      return loadRelizyConfig()
+    }
+
+    it.each([
+      { credit: true },
+      { credit: false },
+      {
+        credit: { name: 'App', url: 'https://app.dev' },
+      },
+      {
+        coAuthor: { name: 'app[bot]', email: 'bot@app.dev' },
+      },
+    ])('Then accepts %j', async (options) => {
+      await expect(load(options)).resolves.toBeDefined()
+    })
+
+    it.each([
+      {
+        credit: { name: 'App' },
+      },
+      {
+        credit: { name: 'App', url: 'javascript:alert(1)' },
+      },
+      {
+        credit: { name: 'App', url: 'https://app.dev', logo: 'logo.svg' },
+      },
+      {
+        coAuthor: { name: 'app', email: 'a b' },
+      },
+      {
+        coAuthor: { name: ' app', email: 'a@b.c' },
+      },
+    ])('Then refuses %j', async (options) => {
+      await expect(load(options)).rejects.toThrow('must be true, false or {')
+    })
+
+    it('Then an override replaces the whole identity of the config', () => {
+      expect(mergeConfig(
+        {
+          credit: { name: 'App', url: 'https://app.dev' },
+          coAuthor: { name: 'z' },
+        },
+        {
+          credit: { name: 'Other', url: 'https://o.dev', logo: 'https://o.dev/l.svg' },
+          coAuthor: { name: 'a', email: 'a@b.c' },
+        },
+      )).toEqual({
+        credit: { name: 'App', url: 'https://app.dev' },
+        coAuthor: { name: 'z' },
+      })
+    })
+
+    it('When the config is already resolved, Then checks the overrides too', async () => {
+      const baseConfig = await load({
+        coAuthor: { name: 'a', email: 'a@b.c' },
+      })
+
+      await expect(loadRelizyConfig({
+        baseConfig,
+        overrides: {
+          coAuthor: { name: 'z' },
+        },
+      })).rejects.toThrow('coAuthor must be')
+    })
+  })
+
   describe('When templates.tagBody repeats {{newVersion}}', () => {
     it('Then fails, as the version could not be read back from the tags', async () => {
       vi.mocked(loadConfig).mockResolvedValue({
