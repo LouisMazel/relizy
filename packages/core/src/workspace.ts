@@ -1,6 +1,6 @@
 import type { CoreLogger, PackageBase, PrivatePackages, ReadPackage } from './types'
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import fastGlob from 'fast-glob'
 import { topologicalSort } from './dependencies'
 import { GLOB_IGNORE } from './glob'
@@ -86,7 +86,7 @@ export function globDirsAbsolute(cwd: string, globs?: string[]): Set<string> {
  * The packages of the directories matched by `patterns` (the root when there
  * is none), without the `ignored` directories and, in a workspace, the private
  * packages unless `privatePackages` is `release`. A directory without
- * `package.json` is skipped, an error while reading a pattern is reported with
+ * `package.json` is skipped (debug message only, `logger.fail` for the root), an error while reading a pattern is reported with
  * `logger.error` and the other patterns still apply.
  *
  * @param options - The options
@@ -140,6 +140,12 @@ export function readPackages({
 
         if (ignoredDirs.has(matchPath))
           continue
+
+        // A directory without package.json is not a package (e.g. ignored files left by another branch)
+        if (resolve(matchPath) !== resolve(cwd) && !existsSync(join(matchPath, 'package.json'))) {
+          logger?.debug?.(`No package.json in ${matchPath} - ignored`)
+          continue
+        }
 
         const packageBase = readPackageJson(matchPath, logger)
 

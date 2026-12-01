@@ -50,7 +50,8 @@ export interface CommitlintBuiltInRules {
    */
   'scope-required': 'always' | 'never' | 'when-bumping'
   /**
-   * The scope designates a package touched by the commit.
+   * The scope designates a package touched by the commit. When several packages
+   * share the scope (the same folder name), touching one of them is enough.
    * @default 'error'
    */
   'scope-matches-files': never
