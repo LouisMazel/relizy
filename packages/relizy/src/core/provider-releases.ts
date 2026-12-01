@@ -10,6 +10,7 @@ import { addReleaseCredit } from './credit'
 import { reportProgress, showPreview } from './progress'
 import { getReleasedConfig, getReleasedPackages, getReleasedRoot } from './released'
 import { getPrivatePackagesMode, getRootPackage, readPackageJson } from './repo'
+import { getReleaseUrl } from './social'
 import { resolveTags } from './tags'
 import { getPackagesOrBumpedPackages } from './utils'
 
@@ -70,6 +71,11 @@ async function postRelease({
   logger.debug(`Publishing release ${release.tag} to ${provider.name}...`)
   reportProgress(`Creating the ${provider.name} release ${release.tag}`)
   await provider.create({ config, release, dryRun })
+
+  const url = getReleaseUrl(config, release.tag)
+  if (url) {
+    logger.info(`${provider.name} release: ${url}`)
+  }
 }
 
 /**
