@@ -325,6 +325,36 @@ function warnUnrecognizedTags({ tags, tagBody, cwd, logger }: { tags: string[], 
 }
 
 /**
+ * The first stable version of what only had prereleases: the prereleases are
+ * not a release to start at, its commits are all of them. Not a stable version
+ * with prerelease tags only (the push of its tags failed): see `selectPreviousTag`.
+ */
+function isFirstStable({ previousVersion, pkg, graduating, released = false, releaseTag, cwd }: {
+  /** The version of the previous tag */
+  previousVersion: string | null
+  pkg: ReadPackage
+  graduating: boolean
+  released?: boolean
+  /** The tag of the version, read when it is released */
+  releaseTag: string
+  cwd: string
+}): boolean {
+  if (!previousVersion || !semver.valid(previousVersion) || !isPrerelease(previousVersion)) {
+    return false
+  }
+  if (released) {
+    const { major, minor, patch } = semver.parse(previousVersion)!
+    const before = readPackageAtRef({ name: pkg.name, ref: `${releaseTag}~1`, cwd })?.version
+
+    // The version can be higher than the one of its prereleases (a breaking change since)
+    return !isPrerelease(pkg.version)
+      && (pkg.version === `${major}.${minor}.${patch}` || Boolean(before && isPrerelease(before)))
+  }
+
+  return graduating && isPrerelease(pkg.version)
+}
+
+/**
  * Gets the tag of the previous repository release: the repository tags (see
  * `getRepoTags`) are filtered and picked by `selectPreviousTag`.
  */
@@ -691,7 +721,14 @@ async function resolveFromTagIndependent({
     }
   }
 
-  if (versionRef === NEW_PACKAGE_MARKER || !lastPackageTag) {
+  if (versionRef === NEW_PACKAGE_MARKER || !lastPackageTag || isFirstStable({
+    previousVersion: lastPackageTag.slice(`${pkg.name}@`.length),
+    pkg,
+    graduating,
+    released,
+    releaseTag: getIndependentTag({ name: pkg.name, version: pkg.version }),
+    cwd,
+  })) {
     // For new packages without any tags, return a marker instead of the first commit.
     // This prevents ENOBUFS errors when getGitDiff tries to analyze all commits
     // from the beginning of a large repository.
@@ -757,7 +794,18 @@ async function resolveFromTagUnified({
     logger,
   })
 
-  if (lastRepoTag) {
+  const previousVersion = lastRepoTag && ((tagBody && extractVersionFromRepoTag(lastRepoTag, tagBody)) || extractVersionFromLegacyRepoTag(lastRepoTag))
+
+  if (lastRepoTag && !isFirstStable({
+    previousVersion: previousVersion || null,
+    pkg,
+    graduating,
+    released,
+    releaseTag: tagBody
+      ? formatRepoTag(tagBody, pkg.version)
+      : `v${pkg.version}`,
+    cwd,
+  })) {
     return lastRepoTag
   }
 

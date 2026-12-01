@@ -125,6 +125,41 @@ describe('Given a package moved on a branch while main releases it in its former
     expect(await resolve('@x/new', 'packages/new', { version: '7.0.0-beta.0', graduating: true })).toBe(NEW_PACKAGE_MARKER)
   })
 
+  it('When a new package only had prereleases, Then its first stable version starts at its creation', async () => {
+    writePackage('packages/new', '@x/new', '7.0.0-beta.0')
+    repository.commit('feat: a new package')
+    repository.git('tag', '-a', '@x/new@7.0.0-beta.0', '-m', 'x')
+
+    expect(await resolve('@x/new', 'packages/new', { version: '7.0.0-beta.0', graduating: true })).toBe(NEW_PACKAGE_MARKER)
+    expect(await resolve('@x/new', 'packages/new', { version: '7.0.0', released: true })).toBe(NEW_PACKAGE_MARKER)
+    // The next prerelease still starts at the previous one
+    expect(await resolve('@x/new', 'packages/new', { version: '7.0.0-beta.0' })).toBe('@x/new@7.0.0-beta.0')
+  })
+
+  it('When the first stable version is higher than its prereleases, Then it starts at its creation once released too', async () => {
+    writePackage('packages/new', '@x/new', '1.1.0-beta.0')
+    repository.commit('feat: a new package')
+    repository.git('tag', '-a', '@x/new@1.1.0-beta.0', '-m', 'x')
+    writePackage('packages/new', '@x/new', '2.0.0')
+    repository.commit('chore(release): 2.0.0')
+    repository.git('tag', '-a', '@x/new@2.0.0', '-m', 'x')
+
+    expect(await resolve('@x/new', 'packages/new', { version: '2.0.0', released: true })).toBe(NEW_PACKAGE_MARKER)
+  })
+
+  it('When the tags of a stable version were never pushed, Then the next one still starts at the last prerelease', async () => {
+    writePackage('packages/new', '@x/new', '1.0.0-beta.0')
+    repository.commit('feat: a new package')
+    repository.git('tag', '-a', '@x/new@1.0.0-beta.0', '-m', 'x')
+    writePackage('packages/new', '@x/new', '1.0.0')
+    repository.commit('chore: 1.0.0')
+    writePackage('packages/new', '@x/new', '1.0.1')
+    repository.commit('chore(release): 1.0.1')
+    repository.git('tag', '-a', '@x/new@1.0.1', '-m', 'x')
+
+    expect(await resolve('@x/new', 'packages/new', { version: '1.0.1', released: true })).toBe('@x/new@1.0.0-beta.0')
+  })
+
   it('When the repository release left the package at an older version, Then it starts at the release of this version', async () => {
     repository.git('switch', '--quiet', 'main')
     repository.writeJson('.', { name: 'root', version: '6.22.0', private: true })
