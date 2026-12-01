@@ -1,5 +1,17 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.11 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.10...@relizy/core@2.6.0-beta.11)
+
+### 🩹 Fixes
+
+- **core:** The first stable version of a package that only had prereleases now starts at the package's (or repository's) creation, instead of the last prerelease, so changelog, release notes and posts hold every commit ([e3d2ba4](https://github.com/LouisMazel/relizy/commit/e3d2ba4))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.10 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.9...@relizy/core@2.6.0-beta.10)

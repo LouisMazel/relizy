@@ -1,5 +1,21 @@
 # Changelog
 
+## v2.5.0-beta.15 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.14...v2.5.0-beta.15)
+
+### 🩹 Fixes
+
+- **relizy:** Version comparisons in release comments and merge previews: a stable release now compares with the last stable version instead of a prerelease ([747d027](https://github.com/LouisMazel/relizy/commit/747d027))
+
+  - A package joining an `independent` group compares with the repository release it starts at, such as `6.21.0 → 7.0.0`, not `7.0.0-beta.0 → 7.0.0`
+  - A first stable release shows its version alone, marked "first stable" in the merge preview
+  - Tags from a custom `templates.tagBody` are now read when finding the previous version
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.14 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.13...v2.5.0-beta.14)
