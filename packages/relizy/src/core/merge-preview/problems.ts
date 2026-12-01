@@ -3,13 +3,13 @@ import type { ResolvedRelizyConfig } from '../config'
 import type { MergePreviewContext } from './context'
 import type { MergePreviewOutcome, MergePreviewPlan } from './plan'
 import { logger } from '@maz-ui/node'
-import { getCommitsInRange, getWorkspacePackages, isNpmjsRegistry, listStagedVersions, mapWithConcurrency, parseGitCommit, tryGit } from '@relizy/core'
+import { getCommitsInRange, getWorkspacePackages, isNpmjsRegistry, listStagedVersions, parseGitCommit, tryGit } from '@relizy/core'
 import { getApprovalBlocker } from '../approve'
 import { getTitleMode, hasRelizyCommitMsgHook, lintCommitMessage } from '../commitlint'
 import { isSetInUserConfig } from '../config'
 import { getReleaseTagNames } from '../git'
-import { getNpmRegistry, resolveRegistryTargetsForPackage, resolveRegistryTargetsForPackages } from '../npm-registry'
-import { isVersionPublished } from '../npm-versions'
+import { getNpmRegistry, resolveRegistryTargetsForPackages } from '../npm-registry'
+import { getVersionsToPublish } from '../published-versions'
 
 /**
  * What would make the release of the merge fail, or release a broken result.
@@ -52,40 +52,19 @@ function getOutcomes(plan: MergePreviewPlan): MergePreviewOutcome[] {
     : [plan.outcome]
 }
 
-/** The registry is asked about several packages at the same time */
-const VERSION_CHECKS_CONCURRENCY = 8
-
 async function checkPublishedVersions(config: ResolvedRelizyConfig, outcome: MergePreviewOutcome, checks: MergePreviewChecks): Promise<void> {
   if (!config.release.publish || !outcome.bumpResult.bumped) {
     return
   }
 
   const packages = outcome.bumpResult.bumpedPackages.filter(pkg => !pkg.private && pkg.newVersion)
-  const queries = packages.flatMap((pkg) => {
-    const registryTargets = resolveRegistryTargetsForPackage(pkg, config)
-    return registryTargets.map(registryTarget => ({ pkg, registryTarget, isSeveral: registryTargets.length > 1 }))
-  })
-  const results = await mapWithConcurrency(queries, VERSION_CHECKS_CONCURRENCY, ({ pkg, registryTarget }) => isVersionPublished({
-    pkg,
-    version: pkg.newVersion!,
-    config,
-    packageManager: config.publish.packageManager,
-    registryTarget,
-    preferHttp: true,
-  }))
 
-  for (const [index, { pkg, registryTarget, isSeveral }] of queries.entries()) {
-    const published = results[index]
-    const version = pkg.newVersion!
-    // The registry is only named when the package is published to several ones, as the publish does
-    const registry = isSeveral
-      ? ` (${registryTarget.name ?? registryTarget.registry ?? 'default'})`
-      : ''
+  for (const { tag, registry, published } of await getVersionsToPublish({ config, packages })) {
     if (published) {
-      checks.problems.push({ kind: 'version-taken', message: `${pkg.name}@${version} is already published${registry}: the publish would fail. Check the versions in the package.json files, they are behind the latest release` })
+      checks.problems.push({ kind: 'version-taken', message: `${tag} is already published${registry}: the publish would fail. Check the versions in the package.json files, they are behind the latest release` })
     }
     else if (published === null) {
-      checks.warnings.push(`Could not check whether ${pkg.name}@${version} is already published${registry}`)
+      checks.warnings.push(`Could not check whether ${tag} is already published${registry}`)
     }
   }
 

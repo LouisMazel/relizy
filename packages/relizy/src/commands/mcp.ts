@@ -1,7 +1,7 @@
 import type { AgentTarget, SetupAgentsChange, SetupAgentsResult } from '@maz-ui/node'
 import type { SetupRelizyAgentsOptions } from '../core/agents'
 import process from 'node:process'
-import { cancel, intro, log, note, outro } from '@clack/prompts'
+import { cancel, intro, note, outro } from '@clack/prompts'
 import { logger } from '@maz-ui/node'
 import { isInCI } from '@relizy/core'
 import { askAgentTargets, findOutdatedRules, setupPrepareScript, setupRelizyAgents } from '../core/agents'
@@ -85,11 +85,11 @@ function printMcpInitHints(result: SetupAgentsResult, options: McpInitOptions): 
   }
 
   if (options.mcp !== false && !result.localMcpServer) {
-    log.info(`The MCP server runs through ${command}: add relizy to the devDependencies of the project to start the installed version, then run ${c.cyan('relizy mcp init')} again.`)
+    note(`The MCP server runs through ${command}: add relizy to the devDependencies of the project to start the installed version, then run ${c.cyan('relizy mcp init')} again.`, 'MCP server')
   }
 
   if (options.rules !== false && result.targets.includes('agents-md')) {
-    log.info(`Codex, Cline and Zed read AGENTS.md: to give them the MCP server too, add ${command} to their MCP config.`)
+    note(`Codex, Cline and Zed read AGENTS.md: to give them the MCP server too, add ${command} to their MCP config.`, 'Codex, Cline and Zed')
   }
 }
 

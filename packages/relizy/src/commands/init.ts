@@ -645,7 +645,7 @@ async function installRelizy(cwd: string, command: string): Promise<boolean> {
   try {
     await runInstall(cwd, `${command} --config.strict-dep-builds=false`)
     progress.stop('Installed relizy')
-    log.warn('Build scripts of other dependencies of the project await the approval of pnpm (relizy has none): run "pnpm approve-builds", "pnpm install" stops on them until then')
+    note('Build scripts of other dependencies of the project await the approval of pnpm (relizy has none): run "pnpm approve-builds", "pnpm install" stops on them until then', 'Build scripts')
     return true
   }
   catch (error) {
@@ -658,9 +658,9 @@ function installHook(cwd: string, { force, add }: { force: boolean, add: boolean
     return installCommitMsgHook({ cwd, force, add })
   }
   catch (error) {
-    log.warn(`commit-msg hook not installed - ${error instanceof Error
+    note(`commit-msg hook not installed - ${error instanceof Error
       ? error.message
-      : String(error)}`)
+      : String(error)}`, 'commit-msg hook')
     return undefined
   }
 }
@@ -691,7 +691,7 @@ async function askHook(cwd: string, interactive: boolean, kept: KeptStep[]): Pro
       initialValue: true,
     }))
     if (!add) {
-      log.warn(`A commit-msg hook already exists (${other}): kept, add "${COMMIT_MSG_HOOK_COMMAND}" to it to check the commit messages`)
+      note(`A commit-msg hook already exists (${other}): kept, add "${COMMIT_MSG_HOOK_COMMAND}" to it to check the commit messages`, 'commit-msg hook')
     }
     return { install: add, force: false, add }
   }
@@ -701,7 +701,7 @@ async function askHook(cwd: string, interactive: boolean, kept: KeptStep[]): Pro
     initialValue: false,
   }))
   if (!replace) {
-    log.warn(`A commit-msg hook already exists (${other}): kept, add "${COMMIT_MSG_HOOK_COMMAND}" to it to check the commit messages`)
+    note(`A commit-msg hook already exists (${other}): kept, add "${COMMIT_MSG_HOOK_COMMAND}" to it to check the commit messages`, 'commit-msg hook')
   }
   return { install: replace, force: replace, add: false }
 }
@@ -769,9 +769,9 @@ function setUpAgents(cwd: string, targets: AgentTarget[]): SetupAgentsResult | u
     return result
   }
   catch (error) {
-    log.warn(`AI agents not set up - ${error instanceof Error
+    note(`AI agents not set up - ${error instanceof Error
       ? error.message
-      : String(error)} (run relizy mcp init later)`)
+      : String(error)} (run relizy mcp init later)`, 'AI agents')
     return undefined
   }
 }
@@ -799,7 +799,7 @@ async function planWorkflowFile({ cwd, file, label, interactive }: {
     return { ...file, replace: true }
   }
 
-  log.warn(`${file.path} already exists: ${label} is not generated`)
+  note(`${file.path} already exists: ${label} is not generated`, 'File kept')
   return undefined
 }
 
@@ -1160,7 +1160,7 @@ async function askExistingConfig(existing: string, options: InitOptions, interac
     return 'replace'
   }
   if (!interactive) {
-    log.info(`A relizy config already exists (${existing}): kept, run with --force to replace it`)
+    note(`A relizy config already exists (${existing}): kept, run with --force to replace it`, 'relizy config')
     return 'keep'
   }
 
@@ -1371,7 +1371,7 @@ async function runInit({ options, detection, configFile, interactive }: {
     log.success(`Created ${relative(cwd, configFile)}`)
 
     if (existing === 'package.json') {
-      log.warn('Remove the "relizy" key of the package.json: it is merged with the new config file')
+      note('Remove the "relizy" key of the package.json: it is merged with the new config file', 'package.json')
     }
   }
 
@@ -1380,7 +1380,7 @@ async function runInit({ options, detection, configFile, interactive }: {
     log.success('Updated package.json')
   }
   if (!installed && (plan.hook || 'prepare' in plan.scripts)) {
-    log.warn(`relizy is not installed: the commit-msg hook and the prepare script are not written, they would stop the commits and "${detection.packageManager} install" - install relizy, then run "npx relizy init" again`)
+    note(`relizy is not installed: the commit-msg hook and the prepare script are not written, they would stop the commits and "${detection.packageManager} install" - install relizy, then run "npx relizy init" again`, 'relizy is not installed')
   }
 
   const installedHook = plan.hook && installed

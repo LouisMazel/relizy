@@ -9,6 +9,7 @@ import { createCommitAndTags, executeHook, loadRelizyConfig, pushCommitAndTags, 
 import { ensurePushAccess } from '../../core/ci'
 import { recordAIRewrite } from '../../core/progress'
 
+import { assertVersionsAvailable } from '../../core/published-versions'
 import { recordStagedVersion } from '../../core/staging'
 import { bump } from '../bump'
 import { changelog } from '../changelog'
@@ -22,6 +23,9 @@ import { social, socialSafetyCheck } from '../social'
 const ROOT_PACKAGE_NAME = (JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { name: string }).name
 
 // The git functions of @relizy/core called by the command
+vi.mock('../../core/published-versions', () => ({
+  assertVersionsAvailable: vi.fn().mockResolvedValue(undefined),
+}))
 vi.mock('@relizy/core', async importActual => ({
   ...await importActual<typeof import('@relizy/core')>(),
   checkGitStatusIfDirty: vi.fn(),
@@ -1542,6 +1546,33 @@ describe('Given the output of release in CI', () => {
       expect.stringMatching(/^ {4}Install +pnpm add pkg-a@1\.0\.0$/),
       expect.stringMatching(new RegExp(`^✔ Released ${ROOT_PACKAGE_NAME} 1\\.0\\.0 {2}\\d+ms$`)),
     ]))
+  })
+
+  it('Then checks the versions on the registries before writing the changelogs', async () => {
+    const bumpedPackages = [
+      {
+        name: 'pkg-a',
+        path: '/pkg-a',
+        version: '0.9.0',
+        oldVersion: '0.9.0',
+        newVersion: '1.0.0',
+        commits: [],
+        reason: 'commits',
+      },
+    ] as any
+    vi.mocked(bump).mockResolvedValue({
+      newVersion: '1.0.0',
+      oldVersion: '0.9.0',
+      bumped: true,
+      bumpedPackages,
+    })
+    vi.mocked(assertVersionsAvailable).mockRejectedValueOnce(new Error('These versions are already published'))
+
+    await expect(release({})).rejects.toThrow('These versions are already published')
+
+    expect(assertVersionsAvailable).toHaveBeenCalledWith(expect.objectContaining({ packages: bumpedPackages }))
+    expect(changelog).not.toHaveBeenCalled()
+    expect(publish).not.toHaveBeenCalled()
   })
 
   it('Then marks the social posts skipped when no platform posted, with why', async () => {

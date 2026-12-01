@@ -134,6 +134,7 @@ describe('Given executeFormatCmd function', () => {
 
     expect(execPromise).toHaveBeenCalledWith('prettier --write "CHANGELOG.md"', {
       noStderr: true,
+      noError: true,
       noStdout: true,
       logLevel: config.logLevel,
       cwd,
@@ -174,7 +175,26 @@ describe('Given executeFormatCmd function', () => {
       files: changelogs('CHANGELOG.md'),
     })
 
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/^The changelogs were not formatted, eslint failed: set changelog\.formatCmd .+\n1 problem$/))
+    expect(logger.warn).toHaveBeenCalledWith(expect.stringMatching(/^The changelogs were not formatted, eslint failed\n1 problem\n\nFix it, set changelog\.formatCmd .+$/))
+  })
+
+  it('Then the warning has what the formatter says, without the command', async () => {
+    const problems = Array.from({ length: 20 }, (_, index) => `  ${index}:1  error  Parsing error`)
+    vi.mocked(execPromise).mockRejectedValue(new Error(`Command failed: pnpm exec eslint --fix "CHANGELOG.md" 1>&2\n\n/app/CHANGELOG.md\n${problems.join('\n')}\n`))
+
+    await executeFormatCmd({
+      config: createConfig({
+        devDependencies: { eslint: '^9.0.0' },
+      }),
+      dryRun: false,
+      files: changelogs('CHANGELOG.md'),
+    })
+
+    expect(execPromise).toHaveBeenCalledWith('pnpm exec eslint --fix --no-warn-ignored "CHANGELOG.md" 1>&2', expect.anything())
+    const warning = vi.mocked(logger.warn).mock.calls.at(-1)![0] as string
+    expect(warning).toContain('\n/app/CHANGELOG.md\n  0:1  error  Parsing error\n')
+    expect(warning).toContain('… and 6 more lines')
+    expect(warning).not.toContain('Command failed')
   })
 
   it('Then runs nothing without command', async () => {
