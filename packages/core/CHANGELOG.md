@@ -1,5 +1,21 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.8 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.7...@relizy/core@2.6.0-beta.8)
+
+### 🩹 Fixes
+
+- **core:** Commitlint scopes shared by several packages and directories without `package.json` ([#247](https://github.com/LouisMazel/relizy/pull/247))
+
+  - `scope-matches-files` accepts a commit touching any package that shares the scope's folder name (e.g. `packages/components` and `docs/components`); the error names them all, released ones first
+  - `scope-required` suggests the scope of the touched package, found by its exact name
+  - Directories matched by the package patterns without a `package.json` are skipped with a debug message only; a missing root `package.json` is still reported
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.7 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.6...@relizy/core@2.6.0-beta.7)

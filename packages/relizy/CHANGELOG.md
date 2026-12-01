@@ -1,5 +1,23 @@
 # Changelog
 
+## v2.5.0-beta.9 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.8...v2.5.0-beta.9)
+
+### 🩹 Fixes
+
+- **relizy:** `relizy commitlint` accepts scopes shared by several packages, prints a clean `--format json` report, and skips directories without `package.json` ([#247](https://github.com/LouisMazel/relizy/pull/247))
+
+  - When packages share a scope (e.g. `packages/components` and `docs/components`), touching any of them satisfies `scope-matches-files`; the error lists them all, released ones first
+  - `scope-required` suggests the scope of the touched package, found by its exact name
+  - With `--format json`, stdout carries only the JSON and the logs go to stderr
+  - A JSON report over 64 KB with errors is no longer truncated in a pipe
+  - Directories matched by `monorepo.packages` without a `package.json` are skipped without printing an error
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.8 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.7...v2.5.0-beta.8)
