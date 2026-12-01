@@ -1,5 +1,5 @@
 import type { Nodes, Root } from 'mdast'
-import { parseMarkdown } from '../slack-markdown'
+import { parseMarkdown } from '../parse-markdown'
 
 /**
  * The links of the texts of the AI. The model reads the code of a change, where
