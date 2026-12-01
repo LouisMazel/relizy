@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.5.0-beta.13 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.12...v2.5.0-beta.13)
+
+No relevant changes since last release
+
 ## v2.5.0-beta.12 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.11...v2.5.0-beta.12)

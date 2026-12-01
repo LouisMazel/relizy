@@ -1,5 +1,17 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.10 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.9...@relizy/core@2.6.0-beta.10)
+
+### 🩹 Fixes
+
+- **core:** `--skip-existing-versions` now skips a version JFrog refuses with `Cannot modify pre-existing version` (HTTP 403) when its versions cannot be read first, instead of stopping the release ([#252](https://github.com/LouisMazel/relizy/pull/252))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.9 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.8...@relizy/core@2.6.0-beta.9)
