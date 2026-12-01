@@ -240,11 +240,11 @@ describe('Given the changes explained to the AI', () => {
     })
 
     it('Then the headings and the links it invents are left out', async () => {
-      output = '<change id="1"><summary>## Title, see [the docs](https://evil.example.com/x) or https://evil.example.com</summary></change>'
+      output = '<change id="1"><summary>## Title, see [the docs](https://evil.example.com/x) (https://evil.example.com)</summary></change>'
       const text = body((await rewrite()).text)
 
       expect(text).not.toMatch(/evil|## Title/)
-      expect(text).toContain('Title')
+      expect(text).toContain('Title, see the docs')
     })
 
     it('Then the code blocks and the links of the commit are kept', async () => {

@@ -154,20 +154,46 @@ export function getEntryKey(line: GitCommit, packages: string[]): string | undef
     : undefined
 }
 
-/** The links the author of a change did not write are left out: their text stays */
-function removeForeignLinks(text: string, source: string): string {
-  return text
-    .replaceAll(/!?\[([^[\]]*)\]\(([^()]+)\)/g, (link, label: string, target: string) => source.includes(target.trim().split(/\s/)[0]!)
-      ? link
-      : label)
-    .replaceAll(/\bhttps?:\/\/[^\s)>\]`]+/g, url => source.includes(url)
-      ? url
-      : '')
+const URL_REGEX = /https?:\/\/[^\s<>()[\]`]+/g
+/** The URLs a sentence reads well without: alone between parentheses, after a comma up to the next one or the end */
+const ASIDE_URL_REGEXES = [
+  / ?\([`<]?(https?:\/\/[^\s<>()[\]`]+)[`>]?\)/g,
+  /, [`<]?(https?:\/\/[^\s<>()[\]`,]+)[`>]?(?:,|(?=\.?$))/g,
+]
+
+/** The URL without the punctuation of the sentence that follows it */
+function trimUrl(url: string): string {
+  let end = url.length
+  while ('.,;:!?\'"*_'.includes(url[end - 1] ?? ' ')) {
+    end--
+  }
+
+  return url.slice(0, end)
 }
 
-/** One line, without the markdown that would break the one around it */
+/**
+ * The links the author of a change did not write are left out: their text
+ * stays, and a URL given aside goes with its punctuation. Undefined when the
+ * sentence needs the URL: without it, it would have a hole.
+ */
+function removeForeignLinks(text: string, source: string): string | undefined {
+  const isForeign = (url: string) => !source.includes(trimUrl(url))
+  const withoutLinks = text.replaceAll(/!?\[([^[\]]*)\]\(([^()]+)\)/g, (link, label: string, target: string) => isForeign(target.trim().split(/\s/)[0]!)
+    ? label
+    : link)
+  const cleaned = ASIDE_URL_REGEXES.reduce((result, regex) => result.replaceAll(regex, (aside, url: string) => isForeign(url)
+    ? ''
+    : aside), withoutLinks)
+  const urls = cleaned.match(URL_REGEX) ?? []
+
+  return urls.some(isForeign)
+    ? undefined
+    : cleaned
+}
+
+/** One line, without the markdown that would break the one around it; empty when it cannot be kept */
 function cleanText(text: string, source: string): string {
-  return removeForeignLinks(text, source)
+  return (removeForeignLinks(text, source) ?? '')
     .replaceAll(/```[^\n]*/g, '')
     .split('\n')
     .map(line => line.trim())
