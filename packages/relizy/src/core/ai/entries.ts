@@ -6,6 +6,7 @@ import { Buffer } from 'node:buffer'
 import { buildChangelogBody, getCommitChangedFiles, redactSecretsInText, resolveReleasedPackagePaths, stripNameStatus } from '@relizy/core'
 import { getPrivatePackagesMode } from '../repo'
 import { cut, escapeAttribute, escapeTags, explainLines, getAIChanges, isListed, isPullRequestCommit } from './changes'
+import { removeForeignLinks } from './links'
 import { formatReleaseContext } from './prompts'
 
 /**
@@ -18,6 +19,8 @@ import { formatReleaseContext } from './prompts'
 const MAX_POINTS = 6
 /** Longer than that, a text is not one of a changelog: the raw one is kept */
 const MAX_SUMMARY_LENGTH = 500
+/** With the links that are left out */
+const MAX_RAW_TEXT_LENGTH = 4 * MAX_SUMMARY_LENGTH
 /** The messages of the commits of a pull request, in bytes */
 const MAX_COMMITS_SIZE = 6000
 /** The messages of every pull request */
@@ -154,52 +157,24 @@ export function getEntryKey(line: GitCommit, packages: string[]): string | undef
     : undefined
 }
 
-const URL_REGEX = /https?:\/\/[^\s<>()[\]`]+/g
-/** The URLs a sentence reads well without: alone between parentheses, after a comma up to the next one or the end */
-const ASIDE_URL_REGEXES = [
-  / ?\([`<]?(https?:\/\/[^\s<>()[\]`]+)[`>]?\)/g,
-  /, [`<]?(https?:\/\/[^\s<>()[\]`,]+)[`>]?(?:,|(?=\.?$))/g,
-]
-
-/** The URL without the punctuation of the sentence that follows it */
-function trimUrl(url: string): string {
-  let end = url.length
-  while ('.,;:!?\'"*_'.includes(url[end - 1] ?? ' ')) {
-    end--
-  }
-
-  return url.slice(0, end)
-}
-
-/**
- * The links the author of a change did not write are left out: their text
- * stays, and a URL given aside goes with its punctuation. Undefined when the
- * sentence needs the URL: without it, it would have a hole.
- */
-function removeForeignLinks(text: string, source: string): string | undefined {
-  const isForeign = (url: string) => !source.includes(trimUrl(url))
-  const withoutLinks = text.replaceAll(/!?\[([^[\]]*)\]\(([^()]+)\)/g, (link, label: string, target: string) => isForeign(target.trim().split(/\s/)[0]!)
-    ? label
-    : link)
-  const cleaned = ASIDE_URL_REGEXES.reduce((result, regex) => result.replaceAll(regex, (aside, url: string) => isForeign(url)
-    ? ''
-    : aside), withoutLinks)
-  const urls = cleaned.match(URL_REGEX) ?? []
-
-  return urls.some(isForeign)
-    ? undefined
-    : cleaned
-}
-
 /** One line, without the markdown that would break the one around it; empty when it cannot be kept */
 function cleanText(text: string, source: string): string {
-  return (removeForeignLinks(text, source) ?? '')
+  // Beyond what is kept, whatever its links
+  if (text.length > MAX_RAW_TEXT_LENGTH) {
+    return ''
+  }
+
+  const line = text
     .replaceAll(/```[^\n]*/g, '')
     .split('\n')
-    .map(line => line.trim())
+    .map(part => part.trim())
     .join(' ')
     .trim()
     .replace(/^(?:[-*]|#{1,6}) /, '')
+
+  // The links last, on the text as it is rendered
+  return (removeForeignLinks(line, source) ?? '')
+    .trim()
     .replace(/(?: ?:|(?<!\.)\.)$/, '')
 }
 

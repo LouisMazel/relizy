@@ -93,7 +93,7 @@ interface RenderedUnit<T> {
   length: number
 }
 
-function parseMarkdown(markdown: string): Root {
+export function parseMarkdown(markdown: string): Root {
   return fromMarkdown(markdown, {
     extensions: [
       gfm(),
