@@ -1,5 +1,20 @@
 # Changelog
 
+## v2.5.0-beta.11 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.10...v2.5.0-beta.11)
+
+### 🩹 Fixes
+
+- **relizy:** Slack messages with the Relizy credit are now posted without link previews, so Slack no longer shows the site's preview under the release, with a token or a webhook ([#249](https://github.com/LouisMazel/relizy/pull/249))
+
+  - Slack can only turn previews off for a whole message, so the other links in these messages have no preview either
+  - Messages without a credit, or using a `template`, are unchanged
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.10 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.9...v2.5.0-beta.10)
