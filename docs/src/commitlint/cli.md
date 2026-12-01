@@ -74,7 +74,7 @@ $ relizy commitlint --message "feat(nuxt): add the module options" --preview
 
 ### JSON output
 
-`--format json` prints one JSON object: `valid`, `errorCount`, `warningCount`, `helpUrl` (when set), `entries` and `howToFix` (the fix lines of the text summary). Each entry has its `kind` (`message`, `commit` or `title`), `hash` (commits), `header`, `ignored`, `valid`, `type`, `scope`, `bump`, `changelogSection`, its `problems` (`rule`, `severity`, `message`, `fix`, `url` of the built-in rules), a `suggestion` (`header`, `remainingRules`) when the header can be fixed safely, and `changelogEntry` with `--preview`.
+`--format json` prints one JSON object, alone on stdout (the logs go to stderr): `valid`, `errorCount`, `warningCount`, `helpUrl` (when set), `entries` and `howToFix` (the fix lines of the text summary). Each entry has its `kind` (`message`, `commit` or `title`), `hash` (commits), `header`, `ignored`, `valid`, `type`, `scope`, `bump`, `changelogSection`, its `problems` (`rule`, `severity`, `message`, `fix`, `url` of the built-in rules), a `suggestion` (`header`, `remainingRules`) when the header can be fixed safely, and `changelogEntry` with `--preview`.
 
 ```bash
 relizy commitlint --format json --message "fix(nuxtt): Typo."

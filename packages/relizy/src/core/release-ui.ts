@@ -187,7 +187,7 @@ export function enableCliUi(): void {
 }
 
 /**
- * A command printing its result as JSON (`relizy stage list --json`): its
+ * A command printing its result as JSON (`relizy stage list --json`, `relizy commitlint --format json`): its
  * output and its logs go to stderr, stdout only carries the JSON
  */
 export function moveCliUiToStderr(): void {

@@ -415,6 +415,9 @@ program
   .option('--install', 'Write the commit-msg hook running relizy commitlint (in .husky/ when husky is set up)')
   .option('--force', 'Replace an existing commit-msg hook with --install')
   .action(async (options) => {
+    if (options.format === 'json') {
+      moveCliUiToStderr()
+    }
     try {
       const { errorCount } = await commitlint({
         edit: options.edit,
@@ -431,7 +434,8 @@ program
         logLevel: program.opts().logLevel,
       })
       if (errorCount > 0) {
-        process.exit(1)
+        // Not process.exit(): it truncates a long report written to a pipe
+        process.exitCode = 1
       }
     }
     catch (error) {
@@ -445,7 +449,7 @@ program
       else {
         logger.error('Failed to lint the commits -', message)
       }
-      process.exit(1)
+      process.exitCode = 1
     }
   })
 
