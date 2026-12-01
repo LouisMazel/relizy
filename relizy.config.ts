@@ -48,7 +48,7 @@ export default defineConfig({
   },
 
   ai: {
-    onlyStable: false,
+    onlyStable: true,
     providers: {
       'claude-code': { model: 'sonnet' },
     },
