@@ -2,7 +2,7 @@ import type { MergePreviewChecks, MergePreviewContext, MergePreviewPlan, MergePr
 import type { MergePreviewConfig, ReleaseOptions } from '../types'
 import { logger } from '@maz-ui/node'
 import { fetchGitTags, getCurrentGitBranch, getPublishTag, plural, prepareCiRepository, tryGitSync, withGitCache } from '@relizy/core'
-import { checkMergePreview, createCommandUi, detectPullRequest, formatMergePreviewMarkdown, getMergePreviewPullRequest, getMergePreviewStatusDescription, getMergePreviewTerminalOutput, getRemotePullRequestName, markErrorReported, MERGE_PREVIEW_MARKER, planMergePreview, postPrCommentWithReason, prepareMergePreviewContext, readRemotePullRequest, resolveMergePreviewSquash, setMergePreviewStatus, writeReleaseReport } from '../core'
+import { checkMergePreview, createCommandUi, detectPullRequest, formatMergePreviewMarkdown, getMergePreviewPullRequest, getMergePreviewStatusDescription, getMergePreviewTerminalOutput, getRemotePullRequestName, isFancyUi, markErrorReported, MERGE_PREVIEW_MARKER, planMergePreview, postPrCommentWithReason, prepareMergePreviewContext, readRemotePullRequest, resolveMergePreviewSquash, setMergePreviewStatus, writeReleaseReport } from '../core'
 import { runWithEvents } from '../core/events'
 import { generateBumpChangelogs } from '../core/release-preview'
 import { planBumps } from './bump'
@@ -330,6 +330,9 @@ async function postOnPullRequest({ config, context, result, settings, prNumber, 
     posted.comment = comment.posted
     if (comment.reason) {
       posted.reason = comment.reason
+      if (!isFancyUi()) {
+        logger.warn(`${label} not commented: ${comment.reason}`)
+      }
     }
   }
 

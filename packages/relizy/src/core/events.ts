@@ -164,6 +164,8 @@ export interface PrCommentStepData {
   /** The pull request commented, when detected */
   number?: number
   url?: string
+  /** Why it was not commented (no token, a refused request...): none when there is no pull request */
+  reason?: string
 }
 
 /** A version of the approval or the rejection of the staged versions */

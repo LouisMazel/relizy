@@ -5,7 +5,7 @@ import { getCurrentGitBranch } from '@relizy/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { captureCliOutput } from '../../../tests/cli-output'
 import { createMockConfig } from '../../../tests/mocks'
-import { detectPullRequest, formatReleaseReportMarkdown, loadRelizyConfig, postPrComment, readPackageJson, readPackages } from '../../core'
+import { detectPullRequestWithReason, formatReleaseReportMarkdown, loadRelizyConfig, postPrCommentWithReason, readPackageJson, readPackages } from '../../core'
 import { buildCommentBody, prComment, tryPostPrComment } from '../pr-comment'
 
 vi.mock('@relizy/core', async importActual => ({
@@ -29,8 +29,8 @@ vi.mock('../../core', async () => {
     loadRelizyConfig: vi.fn(),
     getKnownReleaseVersions: vi.fn(),
     isPrereleaseOnlyRelease: vi.fn(() => false),
-    detectPullRequest: vi.fn(),
-    postPrComment: vi.fn(),
+    detectPullRequestWithReason: vi.fn(),
+    postPrCommentWithReason: vi.fn(),
     readPackageJson: vi.fn(),
     readPackages: vi.fn(),
     PR_COMMENT_MARKER: '<!-- relizy-pr-comment -->',
@@ -83,8 +83,8 @@ describe('Given prComment command', () => {
         private: false,
       },
     ])
-    vi.mocked(detectPullRequest).mockResolvedValue(mockPr)
-    vi.mocked(postPrComment).mockResolvedValue(false)
+    vi.mocked(detectPullRequestWithReason).mockResolvedValue({ pr: mockPr })
+    vi.mocked(postPrCommentWithReason).mockResolvedValue({ posted: false })
   })
 
   describe('When running standalone (no releaseContext)', () => {
@@ -137,8 +137,8 @@ describe('Given prComment command', () => {
     it('Then detects PR and posts comment', async () => {
       await prComment({})
 
-      expect(detectPullRequest).toHaveBeenCalled()
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(detectPullRequestWithReason).toHaveBeenCalled()
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           pr: mockPr,
           body: expect.stringContaining('relizy-pr-comment'),
@@ -149,12 +149,12 @@ describe('Given prComment command', () => {
     it('Then includes package information in comment body', async () => {
       await prComment({})
 
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('pkg-a'),
         }),
       )
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('pkg-b'),
         }),
@@ -164,7 +164,7 @@ describe('Given prComment command', () => {
     it('Then includes root version in comment body', async () => {
       await prComment({})
 
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('1.2.3'),
         }),
@@ -174,7 +174,7 @@ describe('Given prComment command', () => {
     it('Then includes Release published header', async () => {
       await prComment({})
 
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('Release published'),
         }),
@@ -201,7 +201,7 @@ describe('Given prComment command', () => {
 
       await prComment({})
 
-      const lastCall = vi.mocked(postPrComment).mock.calls.at(-1)
+      const lastCall = vi.mocked(postPrCommentWithReason).mock.calls.at(-1)
       expect(lastCall?.[0].body).toContain('@scope/public')
       expect(lastCall?.[0].body).not.toContain('@scope/private')
     })
@@ -245,17 +245,17 @@ describe('Given prComment command', () => {
         releaseContext: { status: 'success', bumpResult: bumpResult as any },
       })
 
-      const lastCall = vi.mocked(postPrComment).mock.calls.at(-1)
+      const lastCall = vi.mocked(postPrCommentWithReason).mock.calls.at(-1)
       expect(lastCall?.[0].body).toContain('@scope/public')
       expect(lastCall?.[0].body).not.toContain('@scope/private')
     })
   })
 
   describe('When --pr-number override is provided', () => {
-    it('Then passes prNumber to detectPullRequest', async () => {
+    it('Then passes prNumber to detectPullRequestWithReason', async () => {
       await prComment({ prNumber: 99 })
 
-      expect(detectPullRequest).toHaveBeenCalledWith(
+      expect(detectPullRequestWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           prNumber: 99,
         }),
@@ -275,7 +275,7 @@ describe('Given prComment command', () => {
       expect(loggerSpy).toHaveBeenCalledWith(
         expect.stringContaining('#42'),
       )
-      expect(postPrComment).not.toHaveBeenCalled()
+      expect(postPrCommentWithReason).not.toHaveBeenCalled()
     })
 
     it.each([
@@ -293,7 +293,7 @@ describe('Given prComment command', () => {
     })
 
     it('Then shows "Not detected" when no PR is found', async () => {
-      vi.mocked(detectPullRequest).mockResolvedValue(null)
+      vi.mocked(detectPullRequestWithReason).mockResolvedValue({ pr: null })
       const loggerSpy = vi.spyOn(logger, 'box')
 
       const posted = await prComment({ dryRun: true })
@@ -307,7 +307,7 @@ describe('Given prComment command', () => {
 
   describe('When no PR is detected', () => {
     it('Then logs warning and does not post', async () => {
-      vi.mocked(detectPullRequest).mockResolvedValue(null)
+      vi.mocked(detectPullRequestWithReason).mockResolvedValue({ pr: null })
       const loggerSpy = vi.spyOn(logger, 'warn')
 
       await prComment({})
@@ -315,7 +315,7 @@ describe('Given prComment command', () => {
       expect(loggerSpy).toHaveBeenCalledWith(
         expect.stringContaining('No PR/MR detected'),
       )
-      expect(postPrComment).not.toHaveBeenCalled()
+      expect(postPrCommentWithReason).not.toHaveBeenCalled()
     })
   })
 
@@ -338,7 +338,7 @@ describe('Given prComment command', () => {
 
       await prComment({})
 
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           config: expect.objectContaining({
             prComment: expect.objectContaining({
@@ -372,7 +372,7 @@ describe('Given prComment command', () => {
 
       await prComment({})
 
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('1.2.3'),
         }),
@@ -475,7 +475,7 @@ describe('Given prComment command', () => {
         releaseContext: { status: 'success', report },
       })
 
-      const { body } = vi.mocked(postPrComment).mock.calls[0]![0]
+      const { body } = vi.mocked(postPrCommentWithReason).mock.calls[0]![0]
       expect(body).toContain('`1.4.0` → `2.0.0`')
       expect(body).toContain('v2.0.0')
       expect(body).toContain('https://www.npmjs.com/package/@acme/core/v/2.0.0')
@@ -490,7 +490,7 @@ describe('Given prComment command', () => {
         releaseContext: { status: 'no-release' },
       })
 
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('no new version'),
         }),
@@ -502,12 +502,12 @@ describe('Given prComment command', () => {
         releaseContext: { status: 'failed', error: 'Publish timed out' },
       })
 
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('Release failed'),
         }),
       )
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('Publish timed out'),
         }),
@@ -540,17 +540,17 @@ describe('Given prComment command', () => {
         },
       })
 
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('Release published'),
         }),
       )
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('v2.0.0'),
         }),
       )
-      expect(postPrComment).toHaveBeenCalledWith(
+      expect(postPrCommentWithReason).toHaveBeenCalledWith(
         expect.objectContaining({
           body: expect.stringContaining('`1.0.0` → `2.0.0`'),
         }),
@@ -882,12 +882,14 @@ describe('Given tryPostPrComment function', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     vi.mocked(getCurrentGitBranch).mockReturnValue('feature-branch')
-    vi.mocked(detectPullRequest).mockResolvedValue({
-      number: 42,
-      url: 'https://github.com/user/repo/pull/42',
-      provider: 'github',
+    vi.mocked(detectPullRequestWithReason).mockResolvedValue({
+      pr: {
+        number: 42,
+        url: 'https://github.com/user/repo/pull/42',
+        provider: 'github',
+      },
     })
-    vi.mocked(postPrComment).mockResolvedValue(true)
+    vi.mocked(postPrCommentWithReason).mockResolvedValue({ posted: true })
   })
 
   describe('When prComment is disabled in config', () => {
@@ -899,8 +901,8 @@ describe('Given tryPostPrComment function', () => {
 
       const result = await tryPostPrComment({ config, releaseContext, dryRun: false })
 
-      expect(result).toBe(false)
-      expect(detectPullRequest).not.toHaveBeenCalled()
+      expect(result).toEqual({ posted: false })
+      expect(detectPullRequestWithReason).not.toHaveBeenCalled()
     })
   })
 
@@ -918,23 +920,26 @@ describe('Given tryPostPrComment function', () => {
         dryRun: false,
       })
 
-      expect(result).toBe(true)
-      expect(detectPullRequest).toHaveBeenCalledWith(expect.objectContaining({ prNumber: 7 }))
-      expect(postPrComment).toHaveBeenCalled()
+      expect(result).toEqual({
+        posted: true,
+        pr: expect.objectContaining({ number: 42 }),
+      })
+      expect(detectPullRequestWithReason).toHaveBeenCalledWith(expect.objectContaining({ prNumber: 7 }))
+      expect(postPrCommentWithReason).toHaveBeenCalled()
     })
   })
 
   describe('When the underlying prComment throws', () => {
-    it('Then swallows the error and returns false', async () => {
+    it('Then returns why, without throwing', async () => {
       const config = createMockConfig({
         release: { prComment: true },
         prComment: { mode: 'append' },
       })
-      vi.mocked(detectPullRequest).mockRejectedValue(new Error('network down'))
+      vi.mocked(detectPullRequestWithReason).mockRejectedValue(new Error('network down'))
 
       const result = await tryPostPrComment({ config, releaseContext, dryRun: false })
 
-      expect(result).toBe(false)
+      expect(result).toEqual({ posted: false, reason: 'network down' })
     })
   })
 })
@@ -1117,7 +1122,7 @@ describe('Given buildCommentBody with version groups', () => {
       private: true,
     })
     vi.mocked(readPackages).mockReturnValue([])
-    vi.mocked(detectPullRequest).mockResolvedValue(null)
+    vi.mocked(detectPullRequestWithReason).mockResolvedValue({ pr: null })
 
     await prComment({ dryRun: true })
 
@@ -1193,8 +1198,10 @@ describe('Given the output of prComment in CI', () => {
       private: false,
     })
     vi.mocked(readPackages).mockReturnValue([])
-    vi.mocked(detectPullRequest).mockResolvedValue({ number: 42, url: 'https://github.com/user/repo/pull/42', provider: 'github' })
-    vi.mocked(postPrComment).mockResolvedValue(true)
+    vi.mocked(detectPullRequestWithReason).mockResolvedValue({
+      pr: { number: 42, url: 'https://github.com/user/repo/pull/42', provider: 'github' },
+    })
+    vi.mocked(postPrCommentWithReason).mockResolvedValue({ posted: true })
     output = captureCliOutput()
   })
 
@@ -1215,15 +1222,34 @@ describe('Given the output of prComment in CI', () => {
   })
 
   it('Then tells when there is no pull request to comment', async () => {
-    vi.mocked(detectPullRequest).mockResolvedValue(null)
+    vi.mocked(detectPullRequestWithReason).mockResolvedValue({ pr: null })
 
     await prComment({})
 
     expect(output.lines().at(-1)).toMatch(/^○ No pull request to comment {2}\d+ms$/)
   })
 
+  it('Then tells why when the pull request could not be looked for', async () => {
+    vi.mocked(detectPullRequestWithReason).mockResolvedValue({ pr: null, reason: 'no GitLab token' })
+
+    expect(await prComment({})).toBe(false)
+
+    const lines = output.lines()
+    expect(lines).toContainEqual(expect.stringMatching(/^▲ Pull request not commented: no GitLab token {2}\d+ms$/))
+    expect(lines.join('\n')).not.toContain('No PR/MR detected')
+    expect(lines.join('\n')).not.toContain('No pull request')
+  })
+
+  it('Then tells why when the comment is refused', async () => {
+    vi.mocked(postPrCommentWithReason).mockResolvedValue({ posted: false, reason: 'the API of GitLab refused the comment' })
+
+    await prComment({})
+
+    expect(output.lines()).toContainEqual(expect.stringMatching(/^▲ Pull request #42 not commented: the API of GitLab refused the comment/))
+  })
+
   it('Then shows the error once', async () => {
-    vi.mocked(postPrComment).mockRejectedValue(new Error('403 Forbidden'))
+    vi.mocked(postPrCommentWithReason).mockRejectedValue(new Error('403 Forbidden'))
 
     await expect(prComment({})).rejects.toThrow('403 Forbidden')
 

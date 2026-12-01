@@ -6,7 +6,7 @@ import { logger } from '@maz-ui/node'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runGitSync } from '../../../../core/src/git-exec'
 import { createMockConfig } from '../../../tests/mocks'
-import { detectPullRequest, findGitHubPR, findGitLabMR, MERGE_PREVIEW_MARKER, postPrComment, PR_COMMENT_MARKER } from '../pr-comment'
+import { detectPullRequest, detectPullRequestWithReason, findGitHubPR, findGitLabMR, MERGE_PREVIEW_MARKER, postPrCommentWithReason, PR_COMMENT_MARKER } from '../pr-comment'
 
 vi.mock('../../../../core/src/git-exec', async importActual => ({
   ...(await importActual<typeof import('../../../../core/src/git-exec')>()),
@@ -1003,12 +1003,107 @@ describe('Given detectPullRequest function', () => {
   })
 })
 
+describe('Given a pull request that cannot be looked for', () => {
+  const config = (repo: object, tokens: object) => createMockConfig({ repo, tokens } as any)
+  const github = { provider: 'github', domain: 'github.com', repo: 'user/repo' }
+  const gitlab = { provider: 'gitlab', domain: 'gitlab.com', repo: 'user/repo' }
+
+  beforeEach(() => {
+    vi.mocked(fetch).mockReset()
+    vi.mocked(runGitSync).mockReturnValue('main')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it.each([
+    [
+      'without token',
+      github,
+      {},
+      /^no GitHub token: set /,
+    ],
+    [
+      'on Bitbucket',
+      { provider: 'bitbucket', domain: 'bitbucket.org', repo: 'user/repo' },
+      { github: 'token' },
+      /^the comments are not supported on bitbucket$/,
+    ],
+    [
+      'without repository',
+      { provider: 'github' },
+      { github: 'token' },
+      /^no repository found/,
+    ],
+  ])('Then tells why %s', async (_, repo, tokens, reason) => {
+    expect(await detectPullRequestWithReason({
+      config: config(repo, tokens),
+    })).toEqual({
+      pr: null,
+      reason: expect.stringMatching(reason),
+    })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('Then tells the job token of GitLab cannot', async () => {
+    vi.stubEnv('CI_JOB_TOKEN', 'job-token')
+
+    expect(await detectPullRequestWithReason({
+      config: config(gitlab, { gitlab: 'job-token' }),
+    })).toEqual({
+      pr: null,
+      reason: expect.stringContaining('CI_JOB_TOKEN'),
+    })
+  })
+
+  it.each([
+    [
+      'GitHub',
+      github,
+      { github: 'expired' },
+    ],
+    [
+      'GitLab',
+      gitlab,
+      { gitlab: 'expired' },
+    ],
+  ])('Then tells %s refused the token, not that there is none', async (name, repo, tokens) => {
+    vi.mocked(fetch).mockResolvedValue({
+      ok: false,
+      status: 401,
+      text: () => Promise.resolve('Bad credentials'),
+    } as Response)
+
+    expect(await detectPullRequestWithReason({
+      config: config(repo, tokens),
+      sha: 'abc',
+    })).toEqual({ pr: null, reason: `the pull requests could not be read on ${name} (see the warnings)` })
+  })
+
+  it('Then gives no reason when there is just none', async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve([]),
+    } as Response)
+
+    expect(await detectPullRequestWithReason({
+      config: config(github, { github: 'token' }),
+      sha: 'abc',
+    })).toEqual({ pr: null })
+  })
+})
+
 describe('Given PR_COMMENT_MARKER constant', () => {
   it('Then is an HTML comment for identification', () => {
     expect(PR_COMMENT_MARKER).toContain('<!--')
     expect(PR_COMMENT_MARKER).toContain('relizy')
   })
 })
+
+async function postPrComment(options: Parameters<typeof postPrCommentWithReason>[0]) {
+  return (await postPrCommentWithReason(options)).posted
+}
 
 describe('Given postPrComment function', () => {
   const githubPr: PullRequestInfo = {
@@ -1046,23 +1141,24 @@ describe('Given postPrComment function', () => {
         repo: { provider: 'gitlab', domain: 'gitlab.com', repo: 'user/repo' },
         tokens: { gitlab: 'job-token' },
       })
-      const warnSpy = vi.spyOn(logger, 'warn')
 
       try {
-        const posted = await postPrComment({
+        const outcome = await postPrCommentWithReason({
           config,
           pr: { number: 7, url: 'https://gitlab.com/user/repo/-/merge_requests/7', provider: 'gitlab' },
           body: commentBody,
         })
 
-        expect(posted).toBe(false)
+        expect(outcome).toEqual({
+          posted: false,
+          reason: expect.stringContaining('(CI_JOB_TOKEN) cannot comment a merge request'),
+        })
       }
       finally {
         vi.unstubAllEnvs()
       }
 
       expect(fetch).not.toHaveBeenCalled()
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('The CI_JOB_TOKEN of GitLab cannot comment merge requests'))
     })
   })
 
@@ -1387,7 +1483,7 @@ describe('Given postPrComment function', () => {
   })
 
   describe('When no token is available', () => {
-    it('Then logs warning and returns without posting', async () => {
+    it('Then tells why, without posting', async () => {
       const config = createMockConfig({
         repo: {
           provider: 'github',
@@ -1401,17 +1497,19 @@ describe('Given postPrComment function', () => {
           mode: 'append',
         },
       })
-      const loggerSpy = vi.spyOn(logger, 'warn')
 
-      await postPrComment({ config, pr: githubPr, body: commentBody })
+      const outcome = await postPrCommentWithReason({ config, pr: githubPr, body: commentBody })
 
       expect(fetch).not.toHaveBeenCalled()
-      expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('token'))
+      expect(outcome).toEqual({
+        posted: false,
+        reason: expect.stringContaining('token'),
+      })
     })
   })
 
   describe('When no repo is configured', () => {
-    it('Then returns false and logs warning', async () => {
+    it('Then tells why', async () => {
       const config = createMockConfig({
         repo: {
           provider: 'github',
@@ -1425,13 +1523,13 @@ describe('Given postPrComment function', () => {
           mode: 'append',
         },
       })
-      const loggerSpy = vi.spyOn(logger, 'warn')
 
-      const result = await postPrComment({ config, pr: githubPr, body: commentBody })
-
-      expect(result).toBe(false)
+      const outcome = await postPrCommentWithReason({ config, pr: githubPr, body: commentBody })
       expect(fetch).not.toHaveBeenCalled()
-      expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('repository'))
+      expect(outcome).toEqual({
+        posted: false,
+        reason: expect.stringContaining('repository'),
+      })
     })
   })
 
@@ -1511,7 +1609,7 @@ describe('Given postPrComment function', () => {
   })
 
   describe('When provider is unsupported', () => {
-    it('Then returns false and logs warning', async () => {
+    it('Then tells why', async () => {
       const config = createMockConfig({
         repo: {
           provider: 'bitbucket' as any,
@@ -1522,7 +1620,6 @@ describe('Given postPrComment function', () => {
           mode: 'append',
         },
       })
-      const loggerSpy = vi.spyOn(logger, 'warn')
 
       const pr: PullRequestInfo = {
         number: 1,
@@ -1530,10 +1627,11 @@ describe('Given postPrComment function', () => {
         provider: 'bitbucket' as any,
       }
 
-      const result = await postPrComment({ config, pr, body: commentBody })
-
-      expect(result).toBe(false)
-      expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('not supported'))
+      const outcome = await postPrCommentWithReason({ config, pr, body: commentBody })
+      expect(outcome).toEqual({
+        posted: false,
+        reason: expect.stringContaining('not supported'),
+      })
     })
   })
 
