@@ -323,7 +323,7 @@ async function postOnPullRequest({ config, context, result, settings, prNumber, 
       run: () => commentPullRequest({
         config,
         context,
-        markdown: formatMergePreviewMarkdown(result),
+        markdown: formatMergePreviewMarkdown(result, config),
         prNumber,
       }),
     })
@@ -381,7 +381,7 @@ function getReport(result: MergePreviewResult, config: ResolvedRelizyConfig, pos
       problems: checks.problems,
       commitlint: checks.commitlint,
       warnings: checks.warnings,
-      markdown: formatMergePreviewMarkdown(result),
+      markdown: formatMergePreviewMarkdown(result, config),
       ...(context
         ? {
             pullRequestDetails: {

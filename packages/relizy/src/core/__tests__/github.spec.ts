@@ -9,6 +9,7 @@ import { github } from '../github'
 
 // Not tagged yet: see provider-release-changelog.git.spec.ts
 vi.mock('../released', () => ({
+  getReleasedConfig: vi.fn(config => config),
   getReleasedPackages: vi.fn(),
   getReleasedRoot: vi.fn(),
 }))
@@ -131,7 +132,7 @@ describe('Given github function', () => {
         {
           tag_name: 'v1.0.0',
           name: 'v1.0.0',
-          body: '- Feature',
+          body: expect.stringMatching(/^- Feature\n\n<sub>Released with /),
           prerelease: false,
         },
       )
@@ -755,7 +756,9 @@ describe('Given github function', () => {
 
       expect(createGithubRelease).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ body: 'Release notes here\n- Feature A\n- Feature B' }),
+        expect.objectContaining({
+          body: expect.stringMatching(/^Release notes here\n- Feature A\n- Feature B\n\n<sub>Released with <a href="https:\/\/relizy\.dev">.+ relizy<\/a><\/sub>$/),
+        }),
       )
     })
   })

@@ -4,6 +4,7 @@ import type { BumpResultTruthy, PrCommentMode, ReleaseContext } from '../types'
 import { logger } from '@maz-ui/node'
 import { extractVersionFromTag, filterOutPrivatePackages, filterPrivatePackagesUnlessIncluded, formatUtcDate, getCurrentGitBranch, getHeadCommit, withGitCache } from '@relizy/core'
 import { collectPackageBumps, detectPullRequest, formatReleaseReportMarkdown, getMonorepoPackagePatterns, getPrivatePackagesMode, getReleaseOverview, hasRepositoryVersion, loadRelizyConfig, postPrComment, PR_COMMENT_MARKER, readPackageJson, readPackages, withoutPrivatePackages } from '../core'
+import { addCreditLine } from '../core/credit'
 import { runWithEvents } from '../core/events'
 import { recordLink, showPreview } from '../core/progress'
 import { recordPrComment, takePrCommentStepData } from '../core/step-data'
@@ -383,14 +384,8 @@ function buildFailedComment({ branch, date, releaseContext }: CommentBodyParams)
   return lines.join('\n')
 }
 
-export function buildCommentBody(params: CommentBodyParams): string {
-  const report = params.releaseContext?.report
-  if (report) {
-    return `${PR_COMMENT_MARKER}\n\n${formatReleaseReportMarkdown(report)}`
-  }
-
-  const status = params.releaseContext?.status ?? 'success'
-  switch (status) {
+function buildStatusComment(params: CommentBodyParams): string {
+  switch (params.releaseContext?.status) {
     case 'no-release':
       return buildNoReleaseComment(params)
     case 'failed':
@@ -398,6 +393,15 @@ export function buildCommentBody(params: CommentBodyParams): string {
     default:
       return buildSuccessComment(params)
   }
+}
+
+export function buildCommentBody(params: CommentBodyParams): string {
+  const report = params.releaseContext?.report
+  if (report) {
+    return `${PR_COMMENT_MARKER}\n\n${formatReleaseReportMarkdown(report, params.config)}`
+  }
+
+  return addCreditLine(params.config, buildStatusComment(params), 'by')
 }
 
 export function prComment(options: PrCommentOptions = {}): Promise<boolean> {

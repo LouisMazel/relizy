@@ -1168,7 +1168,7 @@ describe('Given the comment of a release', () => {
       releaseContext: { status: 'success', report },
     })
 
-    expect(body).toBe(`<!-- relizy-pr-comment -->\n\n${formatReleaseReportMarkdown(report)}`)
+    expect(body).toBe(`<!-- relizy-pr-comment -->\n\n${formatReleaseReportMarkdown(report, { credit: true })}`)
     expect(body).toContain('| `lib` | `1.0.0` → `1.1.0` |')
   })
 })

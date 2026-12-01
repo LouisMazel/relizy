@@ -6,8 +6,9 @@ import { extractVersionFromTag, filterPrivatePackagesUnlessIncluded, formatRepoT
 import { generateAIProviderReleaseBody, isAIProviderReleaseEnabled, isAIRewritingVersion } from './ai'
 import { generateChangelog } from './changelog'
 import { loadRelizyConfig } from './config'
+import { addCreditLine, RELEASE_CREDIT_LABEL } from './credit'
 import { reportProgress, showPreview } from './progress'
-import { getReleasedPackages, getReleasedRoot } from './released'
+import { getReleasedConfig, getReleasedPackages, getReleasedRoot } from './released'
 import { getPrivatePackagesMode, getRootPackage, readPackageJson } from './repo'
 import { resolveTags } from './tags'
 import { getPackagesOrBumpedPackages } from './utils'
@@ -40,7 +41,7 @@ export interface ReleaseProvider {
 async function postRelease({
   provider,
   config,
-  release,
+  release: { notes, ...rest },
   dryRun,
 }: {
   provider: ReleaseProvider
@@ -48,6 +49,10 @@ async function postRelease({
   release: ProviderRelease
   dryRun: boolean
 }): Promise<void> {
+  const release = {
+    ...rest,
+    notes: addCreditLine(config, notes, RELEASE_CREDIT_LABEL),
+  }
   logger.debug(`Creating release for ${release.tag}${release.prerelease ? ' (prerelease)' : ''}`)
 
   if (dryRun) {
@@ -344,7 +349,10 @@ export async function postProviderReleases(provider: ReleaseProvider, options: P
       return []
     }
     if (released) {
-      const releasedConfig = { ...config, to: released.tag }
+      const releasedConfig = {
+        ...getReleasedConfig(config),
+        to: released.tag,
+      }
       const rootPackage = await getRootPackage({
         config: releasedConfig,
         force: false,

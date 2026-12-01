@@ -123,6 +123,8 @@ export function getDefaultConfig(cwd = process.cwd()) {
       },
     },
     scopeMap: {},
+    coAuthor: true as NonNullable<RelizyConfig['coAuthor']>,
+    credit: true as NonNullable<RelizyConfig['credit']>,
     release: {
       canary: false,
       commit: true,
@@ -328,6 +330,38 @@ function assertValidApprove(config: ResolvedConfig): void {
   }
 }
 
+/**
+ * `coAuthor` is `true`, `false` or `{ name, email }`: both on one line
+ * and without `<>`, as they are written in a trailer of the commit
+ */
+function assertValidCoAuthor(config: Pick<ResolvedConfig, 'coAuthor'>): void {
+  const coAuthor: unknown = config.coAuthor
+  if (coAuthor === undefined || typeof coAuthor === 'boolean') {
+    return
+  }
+
+  const { name, email } = (coAuthor ?? {}) as Record<string, unknown>
+  const isName = typeof name === 'string' && name !== '' && name === name.trim() && !/[<>\r\n]/.test(name)
+  const isEmail = typeof email === 'string' && /^[^\s@<>]+@[^\s@<>]+$/.test(email)
+  if (!isName || !isEmail) {
+    throw new ConfigOptionError('coAuthor', 'coAuthor must be true, false or { name: \'my-app[bot]\', email: \'bot@my-app.com\' }')
+  }
+}
+
+/** `credit` is `true`, `false` or `{ name, url, logo }`, with http(s) URLs */
+function assertValidCredit(config: Pick<ResolvedConfig, 'credit'>): void {
+  const credit: unknown = config.credit
+  if (credit === undefined || typeof credit === 'boolean') {
+    return
+  }
+
+  const { name, url, logo } = (credit ?? {}) as Record<string, unknown>
+  const isUrl = (value: unknown) => typeof value === 'string' && /^https?:\/\/\S+$/.test(value)
+  if (typeof name !== 'string' || !name.trim() || /[\r\n]/.test(name) || !isUrl(url) || (logo !== undefined && !isUrl(logo))) {
+    throw new ConfigOptionError('credit', 'credit must be true, false or { name: \'My app\', url: \'https://my-app.com\', logo: \'https://my-app.com/logo.svg\' } (logo is optional)')
+  }
+}
+
 function setupLogger(logLevel?: LogLevel) {
   if (logLevel) {
     logger.setLevel(logLevel)
@@ -384,16 +418,19 @@ async function resolveConfig(
  * replaces the array of the next configs instead of being concatenated with
  * it: `bump.dependencyTypes: ['peerDependencies']` is not completed with the
  * default `dependencies`, and a resolved config merged again is not duplicated.
+ * An identity (`coAuthor`, `credit`) replaces the next one as a whole too: the
+ * name of one is never given the email or the logo of another.
  */
-const replaceArrays = createDefu((object, key, value) => {
-  if (Array.isArray(value)) {
+const replaceWholeValues = createDefu((object, key, value, namespace) => {
+  const isIdentity = namespace === '' && (key === 'coAuthor' || key === 'credit')
+  if (Array.isArray(value) || (isIdentity && isPlainObject(value))) {
     (object as Record<PropertyKey, unknown>)[key] = value
     return true
   }
 })
 
 export function mergeConfig<T>(...configs: Array<T | null | undefined>): T {
-  return replaceArrays({}, ...configs.filter(config => config != null) as Record<PropertyKey, unknown>[]) as T
+  return replaceWholeValues({}, ...configs.filter(config => config != null) as Record<PropertyKey, unknown>[]) as T
 }
 
 /**
@@ -484,6 +521,9 @@ function applyOverridesToBaseConfig(baseConfig: ResolvedRelizyConfig, overrides?
     ? getProfileOptions(getProfile(baseConfig, profile))
     : undefined
   const config = mergeConfig(overrides, profileOptions, copyPlainObjects(baseConfig)) as ResolvedRelizyConfig
+  // An application gives its identity with the overrides, often over a config already resolved
+  assertValidCoAuthor(config)
+  assertValidCredit(config)
   // The hooks of the overrides come after the ones of the config, they do not replace them
   if (overrides?.hooks) {
     config.hooks = chainHooks(baseConfig.hooks, overrides.hooks as HookConfig)
@@ -667,6 +707,8 @@ export async function loadRelizyConfig(options?: LoadRelizyConfigOptions): Promi
   assertValidSyncRules(results.config)
   assertValidStaged(results.config)
   assertValidApprove(results.config)
+  assertValidCoAuthor(results.config)
+  assertValidCredit(results.config)
   validateVersionGroups(results.config as ResolvedRelizyConfig)
 
   logger.verbose('User config:', formatJson(results.config.changelog))

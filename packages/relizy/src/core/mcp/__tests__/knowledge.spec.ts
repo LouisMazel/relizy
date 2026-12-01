@@ -38,14 +38,15 @@ function citedDocIds(): string[] {
   ]
 }
 
-/** The `https://relizy.dev/<page>#<anchor>` links of the code, outside the tests */
+/** The `https://relizy.dev/<page>#<anchor>` links of the code, outside the tests and the files of the site (`/logo.svg`) */
 function citedDocUrls(): { file: string, id: string, anchor?: string }[] {
   const files = listFiles(join(ROOT_DIR, 'src')).filter(file => file.endsWith('.ts') && !file.includes('__tests__'))
 
   return files.flatMap(file => [
-    ...readFileSync(file, 'utf8').matchAll(/https:\/\/relizy\.dev\/([a-z0-9/-]+)(?:#([a-z0-9-]+))?/g),
+    ...readFileSync(file, 'utf8').matchAll(/https:\/\/relizy\.dev\/([a-z0-9/-]+)(\.[a-z]+)?(?:#([a-z0-9-]+))?/g),
   ]
-    .map(([, path, anchor]) => ({
+    .filter(([, , extension]) => !extension)
+    .map(([, path, , anchor]) => ({
       file: file.slice(ROOT_DIR.length + 1),
       id: path!.endsWith('/')
         ? `${path}index`

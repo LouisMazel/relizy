@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { logger } from '@maz-ui/node'
 import { createGitCommit, createGitTags, formatRepoTag, getGitStatus, getHeadCommit, getIndependentTag, hasLernaJson, isInCI, parseGitStatus, pushGitChanges, runGitSync } from '@relizy/core'
 import { ensurePushAccess } from './ci'
+import { addCoAuthorToBody, getCoAuthorTrailer } from './co-author'
 import { loadRelizyConfig } from './config'
 import { RelizyCancelError } from './errors'
 import { DEFAULT_RELEASE_COMMIT_MESSAGES } from './format'
@@ -256,13 +257,14 @@ export async function createCommitAndTags({
 
     newVersion = newVersion || rootPackage.version
 
-    const { message: commitMessage, body: commitBody } = getReleaseCommitMessage({
+    const { message: commitMessage, body } = getReleaseCommitMessage({
       config: internalConfig,
       bumpedPackages,
       newVersion,
       rootVersion: rootPackage.version,
       groups,
     })
+    const commitBody = addCoAuthorToBody(internalConfig, body)
 
     await createGitCommit({
       message: commitMessage,
@@ -327,12 +329,17 @@ export async function pushCommitAndTags({
 }) {
   logger.start('Start push changes and tags')
 
+  const trailer = getCoAuthorTrailer(config)
+
   await pushGitChanges({
     cwd,
     followTags: config.release.gitTag,
     noVerify: config.release.noVerify,
     dryRun,
     tags,
+    mergeTrailers: trailer
+      ? [trailer]
+      : undefined,
     // Checked before publishing by the safety checks, unless disabled: the GitLab token may be needed to push
     beforePush: () => ensurePushAccess({ config }),
     logger,

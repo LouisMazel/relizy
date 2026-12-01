@@ -14,6 +14,7 @@ import { logger } from '@maz-ui/node'
 import { formatDuration, isInCI } from '@relizy/core'
 import * as semver from 'semver'
 import { setBumpConfirmation } from './bump-prompt'
+import { formatCreditLineText } from './credit'
 import { isRelizyCancelError, markErrorReported, RelizyCancelError } from './errors'
 import { addGlobalEventListener, emitEvent, getEventContext } from './events'
 import { setLogReporters } from './log-capture'
@@ -134,7 +135,8 @@ const REPEATED_PREVIEW_MIN_LINES = 8
 /**
  * The markdown of a preview, lightly styled: titles, bold, links
  */
-function styleMarkdown(line: string): string {
+function styleMarkdown(markdownLine: string): string {
+  const line = formatCreditLineText(markdownLine)
   if (/^#{1,6} /.test(line)) {
     return paint(['cyan', 'bold'], line)
   }
