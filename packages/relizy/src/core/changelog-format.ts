@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { execPromise, logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
 import { clearGitCache, getPosixRelativePath } from '@relizy/core'
+import { limitOutputLines } from './command-output'
 import { getExecCommand } from './npm-registry'
 import { reportProgress, reportStepNote } from './progress'
 
@@ -112,17 +113,9 @@ export function resolveFormatCommand({ config, files }: { config: ResolvedRelizy
   }
 }
 
-/** Lines of the output of a formatter shown with its failure */
-const MAX_OUTPUT_LINES = 15
-
 /** What the formatter says, without the command (it lists every changelog) */
 function getFormatterOutput(error: unknown): string {
-  const lines = getErrorMessage(error).split('\n').filter(line => line.trim() && !line.startsWith('Command failed:'))
-  const shown = lines.slice(0, MAX_OUTPUT_LINES)
-
-  return lines.length > shown.length
-    ? [...shown, `… and ${lines.length - shown.length} more lines`].join('\n')
-    : shown.join('\n')
+  return limitOutputLines(getErrorMessage(error).split('\n').filter(line => !line.startsWith('Command failed:'))).join('\n')
 }
 
 /**
@@ -182,7 +175,7 @@ export async function executeFormatCmd({
       throw new Error(`Format command failed: ${getErrorMessage(error)}`, { cause: error })
     }
 
-    logger.warn(`The changelogs were not formatted, ${format.formatter} failed\n${getFormatterOutput(error)}\n\nFix it, set changelog.formatCmd to choose the command, or false to skip the formatting`)
+    logger.warn(`The changelogs may not be formatted, ${format.formatter} failed\n${getFormatterOutput(error)}\n\nFix it, set changelog.formatCmd to choose the command, or false to skip the formatting`)
   }
   finally {
     clearGitCache()
