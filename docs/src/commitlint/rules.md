@@ -125,6 +125,8 @@ The bump is the one Relizy computes for your release (see [semver convention](./
 
 Fails when the scope designates a package that the commit does not touch. Relizy links a commit to a package by its changed files, not by its scope: a wrong scope gives a misleading changelog entry.
 
+When several packages share a scope (e.g. `packages/components` and `docs/components`), touching one of them is enough.
+
 ```text
 ✖ fix(nuxt): correct the module options
 
