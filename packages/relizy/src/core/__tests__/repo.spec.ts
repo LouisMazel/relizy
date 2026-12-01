@@ -1,4 +1,5 @@
 import type { GitCommit } from '../../types'
+import { logger } from '@maz-ui/node'
 import { expandPackagesToBumpWithDependents } from '@relizy/core'
 import { vol } from 'memfs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -140,6 +141,29 @@ describe('Given getPackages function', () => {
 
   afterEach(() => {
     vol.reset()
+  })
+
+  describe('When a directory of the patterns has no package.json', () => {
+    it('Then skips it without reporting a failure', async () => {
+      const fail = vi.spyOn(logger, 'fail').mockImplementation(() => {})
+      vol.unlinkSync(`${mockCwd}/packages/pkg-b/package.json`)
+
+      const packages = await getPackages({
+        config: createMockConfig({
+          cwd: mockCwd,
+          monorepo: {
+            versionMode: 'selective',
+            packages: ['packages/*'],
+          },
+        }),
+        suffix: undefined,
+        force: false,
+        includeAll: true,
+      })
+
+      expect(packages.map(pkg => pkg.name)).toEqual(['pkg-a'])
+      expect(fail).not.toHaveBeenCalled()
+    })
   })
 
   describe('When identifying packages with commits', () => {
