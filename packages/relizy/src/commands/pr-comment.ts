@@ -3,8 +3,8 @@ import type { ReleaseOverview, RelizyEventListener, ResolvedRelizyConfig } from 
 import type { BumpResultTruthy, PrCommentMode, ReleaseContext } from '../types'
 import { logger } from '@maz-ui/node'
 import { extractVersionFromTag, filterOutPrivatePackages, filterPrivatePackagesUnlessIncluded, formatUtcDate, getCurrentGitBranch, getHeadCommit, withGitCache } from '@relizy/core'
-import { collectPackageBumps, detectPullRequest, formatReleaseReportMarkdown, getMonorepoPackagePatterns, getPrivatePackagesMode, getReleaseOverview, hasRepositoryVersion, loadRelizyConfig, postPrComment, PR_COMMENT_MARKER, readPackageJson, readPackages, withoutPrivatePackages } from '../core'
-import { addCreditLine } from '../core/credit'
+import { collectPackageBumps, detectPullRequest, formatReleaseReportMarkdown, getKnownReleaseVersions, getMonorepoPackagePatterns, getPrivatePackagesMode, getReleaseOverview, hasRepositoryVersion, isPrereleaseOnlyRelease, loadRelizyConfig, postPrComment, PR_COMMENT_MARKER, readPackageJson, readPackages, withoutPrivatePackages } from '../core'
+import { formatCommentCredit } from '../core/credit'
 import { runWithEvents } from '../core/events'
 import { recordLink, showPreview } from '../core/progress'
 import { recordPrComment, takePrCommentStepData } from '../core/step-data'
@@ -401,7 +401,12 @@ export function buildCommentBody(params: CommentBodyParams): string {
     return `${PR_COMMENT_MARKER}\n\n${formatReleaseReportMarkdown(report, params.config)}`
   }
 
-  return addCreditLine(params.config, buildStatusComment(params), 'by')
+  const credit = formatCommentCredit(params.config)
+  const comment = buildStatusComment(params)
+
+  return credit
+    ? `${comment}\n\n<sub>by ${credit}</sub>`
+    : comment
 }
 
 export function prComment(options: PrCommentOptions = {}): Promise<boolean> {
@@ -461,6 +466,17 @@ function formatPrNumber(pr: { number: number } | undefined): string {
     : ''
 }
 
+/** The versions of the release, undefined when it did not get to them */
+function getCommentedVersions(config: ResolvedRelizyConfig, releaseContext?: ReleaseContext): string[] | undefined {
+  if (releaseContext?.report) {
+    return releaseContext.report.release?.groups.flatMap(group => group.version ?? group.packages.map(pkg => pkg.newVersion))
+  }
+
+  return releaseContext && !releaseContext.bumpResult
+    ? undefined
+    : getKnownReleaseVersions({ config, bumpResult: releaseContext?.bumpResult })
+}
+
 /**
  * Build the comment and post it on the pull request of the branch
  */
@@ -505,6 +521,7 @@ async function commentPullRequest({ config, options, dryRun }: {
     config,
     prNumber: options.prNumber,
     sha: options.releaseContext?.sha ?? getHeadCommit(config.cwd),
+    prerelease: isPrereleaseOnlyRelease(config, getCommentedVersions(config, options.releaseContext)),
   })
 
   recordPrComment(pr)

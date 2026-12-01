@@ -27,6 +27,8 @@ vi.mock('../../core', async () => {
     getPrivatePackagesMode: (await vi.importActual<typeof import('../../core/repo')>('../../core/repo')).getPrivatePackagesMode,
     hasRepositoryVersion: groupsActual.hasRepositoryVersion,
     loadRelizyConfig: vi.fn(),
+    getKnownReleaseVersions: vi.fn(),
+    isPrereleaseOnlyRelease: vi.fn(() => false),
     detectPullRequest: vi.fn(),
     postPrComment: vi.fn(),
     readPackageJson: vi.fn(),

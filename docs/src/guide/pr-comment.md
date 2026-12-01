@@ -22,18 +22,21 @@ Before the merge, [`relizy merge-preview`](./merge-preview.md) posts its own com
 
 ## Finding the Pull Request
 
-A release started by the merge of a pull request comments this pull request:
+Relizy comments the first one of:
 
-- on the push to the target branch (`main`), the pull request merged into this branch by the commit the release started from (before its release commit), even when an open pull request leaves from this branch (the one syncing `main` into `develop`);
-- in a GitHub Actions workflow triggered by the merge (`on: pull_request: types: [closed]` with `if: github.event.pull_request.merged`), the pull request of the event.
+1. the pull request of `--pr-number`;
+2. the pull request of the CI run: the pipeline of a GitLab merge request, or a GitHub Actions run of a `pull_request` event, open or just merged (`types: [closed]` with `if: github.event.pull_request.merged`);
+3. for a **prerelease** started by hand (a manual or scheduled run, or a local one): the **open** pull request whose source branch is the current branch, the one that prepares the version;
+4. the pull request merged into the current branch by the commit the release started from (before its release commit): the release of a merge, even when an open pull request leaves from this branch (the one syncing `main` into `develop`);
+5. the open pull request whose source branch is the current branch;
+6. the pull request of the commit the release started from, merged or not.
 
-Otherwise, Relizy looks for the **open** pull request (GitHub) or merge request (GitLab) whose source branch is the current branch, in the repository of the config (`repo`, else the `repository` field of the closest `package.json`, else the `origin` remote). Without one, it takes the pull request of the commit the release started from, merged or not. A re-run updates the comment of the release instead of posting another one (see [`prComment.mode`](./../config/pr-comment.md)).
+They are looked for in the repository of the config (`repo`, else the `repository` field of the closest `package.json`, else the `origin` remote). A re-run updates the comment of the release instead of posting another one (see [`prComment.mode`](./../config/pr-comment.md)).
 
 It finds nothing:
 
 - for a commit pushed without pull request;
-- for a pull request opened from a fork, whose commits are not in the repository;
-- in a GitLab merged results pipeline, whose commit (the merge of the branch into the target) belongs to no merge request.
+- outside a run of the pull request, for one opened from a fork, whose commits are not in the repository.
 
 Give the number with `--pr-number` in these cases (Bitbucket is not supported, even with `--pr-number`):
 
@@ -66,7 +69,7 @@ With `relizy release`, the comment is the **summary of the release**, the same a
 - a title: `🚀 Released <name> <version>` (up to 2 versions, else the count of the released packages: `🚀 Released 13 packages of <projectName>`), `🧪 Dry run: <name> <version>`, `ℹ️ Nothing to release` or `❌ Release failed` with the error;
 - a short recap: what the release contains (`3 features · 2 fixes · 1 contributor`), each step that ran with its status and the links of what it created (npm pages, provider releases, tweet; counted beyond 2), the skipped steps left out, the AI rewrites, the install command and the [staged versions](./staged-publishing.md) awaiting approval. The versions and the tags are in the tables of the packages;
 - the packages and their versions: one table, or one per [version group](./version-groups.md) titled with its `title`, its version and its version mode, the `unified`/`selective` group first;
-- a footer: the branch, the date, and the [credit](./../config/overview.md#credit) (Relizy, with its logo and a link, by default).
+- a footer: the branch, the date, and the [credit](./../config/overview.md#credit) (Relizy with a link by default, and its logo on github.com and gitlab.com).
 
 ```markdown
 ## 🚀 Released maz-ui `5.2.1`, @maz-ui/eslint-config `5.1.0`
