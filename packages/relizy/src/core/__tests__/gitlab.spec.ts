@@ -1026,7 +1026,7 @@ describe('Given gitlab function', () => {
 
       const call = vi.mocked(fetch).mock.calls[0]
       const body = JSON.parse(call[1]?.body as string)
-      expect(body.description).toMatch(/^Release notes here\n- Feature A\n- Feature B\n\n<sub>Released with <a href="https:\/\/relizy\.dev">.+ relizy<\/a><\/sub>$/)
+      expect(body.description).toMatch(/^Release notes here\n- Feature A\n- Feature B\n\n---\n\nReleased with <a href="https:\/\/relizy\.dev">.+ <b>relizy<\/b><\/a>$/)
     })
   })
 

@@ -132,7 +132,7 @@ describe('Given github function', () => {
         {
           tag_name: 'v1.0.0',
           name: 'v1.0.0',
-          body: expect.stringMatching(/^- Feature\n\n<sub>Released with /),
+          body: expect.stringMatching(/^- Feature\n\n---\n\nReleased with /),
           prerelease: false,
         },
       )
@@ -757,7 +757,7 @@ describe('Given github function', () => {
       expect(createGithubRelease).toHaveBeenCalledWith(
         expect.anything(),
         expect.objectContaining({
-          body: expect.stringMatching(/^Release notes here\n- Feature A\n- Feature B\n\n<sub>Released with <a href="https:\/\/relizy\.dev">.+ relizy<\/a><\/sub>$/),
+          body: expect.stringMatching(/^Release notes here\n- Feature A\n- Feature B\n\n---\n\nReleased with <a href="https:\/\/relizy\.dev">.+ <b>relizy<\/b><\/a>$/),
         }),
       )
     })

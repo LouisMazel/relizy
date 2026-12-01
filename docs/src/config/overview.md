@@ -132,6 +132,8 @@ export default defineConfig({
 
 The line at the end of what Relizy publishes: the [comments](./../guide/pr-comment.md) and the [merge preview](./../guide/merge-preview.md) of the pull requests, the pull requests of a [branch sync](./sync.md), the notes of the GitHub and GitLab releases, the summary of the CI job, and the [Slack and Teams posts](./social.md). The `CHANGELOG.md` files and the tweets never have it.
 
+The notes of a release show it larger, under a line. The comments on a private instance (GitLab self-managed, GitHub Enterprise Server) have no logo of Relizy: the browser of each reader would load it from its site. A `logo` set in `credit` is always shown.
+
 On Slack and Teams it is a link without the logo. A Slack [`template`](./social.md#slack-template) is posted as is, without it; with several Teams cards, only the last one has it. It never takes the place of the changelog: a message already full is posted without it.
 
 - `true`: Relizy, with its logo and a link
