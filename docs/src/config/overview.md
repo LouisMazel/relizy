@@ -1,7 +1,7 @@
 ---
 title: Configuration
 description: The relizy.config.ts file, its sections, the top-level options, the tokens and their environment variables, and how to keep several configs.
-keywords: relizy config, relizy.config.ts, configuration reference, defineConfig, tokens, environment variables, GITHUB_TOKEN, NPM_TOKEN, multiple configs, --config, projectName, repo, scopeMap, safetyCheck, signTags, logLevel
+keywords: relizy config, relizy.config.ts, configuration reference, defineConfig, tokens, environment variables, GITHUB_TOKEN, NPM_TOKEN, multiple configs, --config, projectName, repo, scopeMap, safetyCheck, signTags, coAuthor, co-authored-by, logLevel
 category: Configuration
 tags: [config, configuration, reference, tokens]
 ---
@@ -36,22 +36,22 @@ An array of the config replaces the default one instead of being merged with it:
 
 ## Sections
 
-| Key                                                                                                                                              | Page                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| `monorepo`                                                                                                                                       | [Monorepo](./monorepo.md)               |
-| `bump`                                                                                                                                           | [Bump](./bump.md)                       |
-| `changelog`, `types`, `includeDepsCommits`, `excludeAuthors`, `noAuthors`, `hideAuthorEmail`                                                     | [Changelog](./changelog.md)             |
-| `publish`                                                                                                                                        | [Publish](./publish.md)                 |
-| `profiles`                                                                                                                                       | [Profiles](./profiles.md)               |
-| `release`                                                                                                                                        | [Release](./release.md)                 |
-| `templates`                                                                                                                                      | [Templates](./commit-templates.md)      |
-| `ai`                                                                                                                                             | [AI](./ai.md)                           |
-| `social`                                                                                                                                         | [Social](./social.md)                   |
-| `prComment`                                                                                                                                      | [PR Comment](./pr-comment.md)           |
-| `mergePreview`                                                                                                                                   | [Merge Preview](./merge-preview.md)     |
-| `hooks`                                                                                                                                          | [Hooks](./hooks.md)                     |
-| `commitlint`                                                                                                                                     | [Commitlint](./../commitlint/config.md) |
-| `projectName`, `cwd`, `from`, `to`, `logLevel`, `safetyCheck`, `signTags`, `scopeMap`, `repo`, `tokens`, `detectRewrittenTags`, `onRewrittenTag` | This page                               |
+| Key                                                                                                                                                          | Page                                    |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
+| `monorepo`                                                                                                                                                   | [Monorepo](./monorepo.md)               |
+| `bump`                                                                                                                                                       | [Bump](./bump.md)                       |
+| `changelog`, `types`, `includeDepsCommits`, `excludeAuthors`, `noAuthors`, `hideAuthorEmail`                                                                 | [Changelog](./changelog.md)             |
+| `publish`                                                                                                                                                    | [Publish](./publish.md)                 |
+| `profiles`                                                                                                                                                   | [Profiles](./profiles.md)               |
+| `release`                                                                                                                                                    | [Release](./release.md)                 |
+| `templates`                                                                                                                                                  | [Templates](./commit-templates.md)      |
+| `ai`                                                                                                                                                         | [AI](./ai.md)                           |
+| `social`                                                                                                                                                     | [Social](./social.md)                   |
+| `prComment`                                                                                                                                                  | [PR Comment](./pr-comment.md)           |
+| `mergePreview`                                                                                                                                               | [Merge Preview](./merge-preview.md)     |
+| `hooks`                                                                                                                                                      | [Hooks](./hooks.md)                     |
+| `commitlint`                                                                                                                                                 | [Commitlint](./../commitlint/config.md) |
+| `projectName`, `cwd`, `from`, `to`, `logLevel`, `safetyCheck`, `signTags`, `coAuthor`, `scopeMap`, `repo`, `tokens`, `detectRewrittenTags`, `onRewrittenTag` | This page                               |
 
 ## projectName
 
@@ -97,6 +97,33 @@ Global switch of the checks run before writing anything: the AI credentials, the
 - **Default:** `false`
 
 Sign the release tags with GPG (`git tag -s`).
+
+## coAuthor
+
+- **Type:** `boolean | { name: string, email: string }`
+- **Default:** `true`
+
+Co-author of the commits Relizy writes. Their author does not change.
+
+- `true`: Relizy, not listed in the contributors of the changelog
+- `{ name, email }`: another identity instead of Relizy, e.g. the application running it. A name with `[bot]` stays out of the contributors
+- `false`: nobody
+
+```text
+chore(release): bump version to 1.2.0
+
+Co-authored-by: relizy[bot] <noreply@relizy.dev>
+```
+
+It applies to the release commit, to the merge commit of a [branch sync](./sync.md) (not to a fast-forward, nor to the merge of a pull request, written by GitHub or GitLab), and to the merge made when the push of a release is rejected because the branch moved. Nothing is added when the co-author is already the author.
+
+```ts
+import { defineConfig } from 'relizy'
+
+export default defineConfig({
+  coAuthor: { name: 'my-app[bot]', email: 'bot@my-app.com' },
+})
+```
 
 ## scopeMap
 

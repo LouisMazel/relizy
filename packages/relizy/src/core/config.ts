@@ -123,6 +123,7 @@ export function getDefaultConfig(cwd = process.cwd()) {
       },
     },
     scopeMap: {},
+    coAuthor: true as NonNullable<RelizyConfig['coAuthor']>,
     release: {
       canary: false,
       commit: true,
@@ -328,6 +329,24 @@ function assertValidApprove(config: ResolvedConfig): void {
   }
 }
 
+/**
+ * `coAuthor` is `true`, `false` or `{ name, email }`: both on one line
+ * and without `<>`, as they are written in a trailer of the commit
+ */
+function assertValidCoAuthor(config: Pick<ResolvedConfig, 'coAuthor'>): void {
+  const coAuthor: unknown = config.coAuthor
+  if (coAuthor === undefined || typeof coAuthor === 'boolean') {
+    return
+  }
+
+  const { name, email } = (coAuthor ?? {}) as Record<string, unknown>
+  const isName = typeof name === 'string' && name !== '' && name === name.trim() && !/[<>\r\n]/.test(name)
+  const isEmail = typeof email === 'string' && /^[^\s@<>]+@[^\s@<>]+$/.test(email)
+  if (!isName || !isEmail) {
+    throw new ConfigOptionError('coAuthor', 'coAuthor must be true, false or { name: \'my-app[bot]\', email: \'bot@my-app.com\' }')
+  }
+}
+
 function setupLogger(logLevel?: LogLevel) {
   if (logLevel) {
     logger.setLevel(logLevel)
@@ -384,16 +403,19 @@ async function resolveConfig(
  * replaces the array of the next configs instead of being concatenated with
  * it: `bump.dependencyTypes: ['peerDependencies']` is not completed with the
  * default `dependencies`, and a resolved config merged again is not duplicated.
+ * An identity (`coAuthor`, `credit`) replaces the next one as a whole too: the
+ * name of one is never given the email or the logo of another.
  */
-const replaceArrays = createDefu((object, key, value) => {
-  if (Array.isArray(value)) {
+const replaceWholeValues = createDefu((object, key, value, namespace) => {
+  const isIdentity = namespace === '' && (key === 'coAuthor' || key === 'credit')
+  if (Array.isArray(value) || (isIdentity && isPlainObject(value))) {
     (object as Record<PropertyKey, unknown>)[key] = value
     return true
   }
 })
 
 export function mergeConfig<T>(...configs: Array<T | null | undefined>): T {
-  return replaceArrays({}, ...configs.filter(config => config != null) as Record<PropertyKey, unknown>[]) as T
+  return replaceWholeValues({}, ...configs.filter(config => config != null) as Record<PropertyKey, unknown>[]) as T
 }
 
 /**
@@ -484,6 +506,8 @@ function applyOverridesToBaseConfig(baseConfig: ResolvedRelizyConfig, overrides?
     ? getProfileOptions(getProfile(baseConfig, profile))
     : undefined
   const config = mergeConfig(overrides, profileOptions, copyPlainObjects(baseConfig)) as ResolvedRelizyConfig
+  // An application gives its identity with the overrides, often over a config already resolved
+  assertValidCoAuthor(config)
   // The hooks of the overrides come after the ones of the config, they do not replace them
   if (overrides?.hooks) {
     config.hooks = chainHooks(baseConfig.hooks, overrides.hooks as HookConfig)
@@ -667,6 +691,7 @@ export async function loadRelizyConfig(options?: LoadRelizyConfigOptions): Promi
   assertValidSyncRules(results.config)
   assertValidStaged(results.config)
   assertValidApprove(results.config)
+  assertValidCoAuthor(results.config)
   validateVersionGroups(results.config as ResolvedRelizyConfig)
 
   logger.verbose('User config:', formatJson(results.config.changelog))

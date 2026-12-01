@@ -161,6 +161,7 @@ describe('Given createCommitAndTags function', () => {
       sync: true,
     }
     config.signTags = false
+    config.coAuthor = false
     bumpedPackages = []
 
     vi.mocked(executeHook).mockResolvedValue(undefined)

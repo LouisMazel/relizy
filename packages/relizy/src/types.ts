@@ -1,4 +1,4 @@
-import type { BumpReleaseType, CommitlintBuiltInRules, CommitlintChangelogLinter, CommitlintCommit, CommitlintCustomRuleOutcome, CommitlintRuleConfig, CommitlintRuleLevel, CommitlintRuleName, CommitlintRulesConfig, CommitlintCustomRule as CoreCommitlintCustomRule, CommitlintCustomRuleContext as CoreCommitlintCustomRuleContext, GitCommit, GitCommitAuthor, GitProvider, PackageBase, PackageManager, PrivatePackages, RawGitCommit, ReadPackage, Reference, RegistryTarget, RepoConfig, SemverBumpType, StagedEntry, StagedPublishing, TrustedPublisherSource, TrustResult, WebAuthHandler } from '@relizy/core'
+import type { BumpReleaseType, CommitlintBuiltInRules, CommitlintChangelogLinter, CommitlintCommit, CommitlintCustomRuleOutcome, CommitlintRuleConfig, CommitlintRuleLevel, CommitlintRuleName, CommitlintRulesConfig, CommitlintCustomRule as CoreCommitlintCustomRule, CommitlintCustomRuleContext as CoreCommitlintCustomRuleContext, GitCommit, GitCommitAuthor, GitIdentity, GitProvider, PackageBase, PackageManager, PrivatePackages, RawGitCommit, ReadPackage, Reference, RegistryTarget, RepoConfig, SemverBumpType, StagedEntry, StagedPublishing, TrustedPublisherSource, TrustResult, WebAuthHandler } from '@relizy/core'
 import type { CallSettings, LanguageModel } from 'ai'
 import type { ReleaseOverview, ReleaseReport, RelizyConfigOverrides, ResolvedRelizyConfig, RootPackage } from './core'
 import type { ApproveStepPackage, RelizyEventListener } from './core/events'
@@ -18,7 +18,7 @@ export type { CommitlintBuiltInRules, CommitlintChangelogLinter, CommitlintCommi
 /**
  * PACKAGE, REPOSITORY AND REGISTRY TYPES, declared in `@relizy/core`
  */
-export type { BumpReleaseType, GitProvider, PackageBase, PackageManager, PrivatePackages, ReadPackage, RegistryTarget, RepoConfig, StagedPublishing }
+export type { BumpReleaseType, GitIdentity, GitProvider, PackageBase, PackageManager, PrivatePackages, ReadPackage, RegistryTarget, RepoConfig, StagedPublishing }
 
 /**
  * OTHERS
@@ -2511,6 +2511,16 @@ export interface RelizyConfig {
    * Sign the release tags with GPG (`git tag -s`).
    */
   signTags?: boolean
+  /**
+   * Co-author of the commits relizy writes (`Co-authored-by` trailer): the release
+   * commit, the merge commit of a branch sync and the merge of a rejected push. `true`
+   * credits relizy (`relizy[bot] <noreply@relizy.dev>`), `{ name, email }` another
+   * identity instead, e.g. the application running relizy, `false` nobody. The author
+   * of the commits does not change. A name with `[bot]` is never listed in the
+   * contributors of the changelog.
+   * @default true
+   */
+  coAuthor?: boolean | GitIdentity
   /**
    * Monorepo config
    */

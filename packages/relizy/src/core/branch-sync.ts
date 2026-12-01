@@ -5,6 +5,7 @@ import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
 import { createGithubPullRequest, createGitlabMergeRequest, ensurePushAccess, findGithubPullRequest, findGitlabMergeRequest, getGitPushTarget, isGitlabJobToken, plural, remoteBranchExists, runGit, syncGitBranch } from '@relizy/core'
 import micromatch from 'micromatch'
+import { addCoAuthorToMessage } from './co-author'
 import { recordLink } from './progress'
 
 /**
@@ -262,7 +263,10 @@ async function syncBranch({ config, source, sourceRef, target: { branch: target,
     source: sourceRef,
     sourceName: source.branch,
     remote: source.remote,
-    message,
+    // The pull request mode: `message` is its title, the provider writes the merge commit
+    message: pullRequestMode
+      ? message
+      : addCoAuthorToMessage(config, message),
     noVerify: config.release.noVerify,
     // The pull request mode only computes the merge: the provider does it
     dryRun: dryRun || pullRequestMode,
