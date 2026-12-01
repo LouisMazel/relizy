@@ -1,10 +1,17 @@
 import type { SlackReleaseSection } from '../../types'
 import type { TeamsCardSection } from '../teams'
 import { Buffer } from 'node:buffer'
-import { formatSlackMessage } from '../slack'
+import { formatSlackMessage, postReleaseToSlack } from '../slack'
 import { SLACK_MAX_BLOCKS, SLACK_RICH_TEXT_MESSAGE_MAX_LENGTH } from '../slack-markdown'
 import { fitTeamsCard, postReleaseToTeams, TEAMS_MAX_PAYLOAD_BYTES } from '../teams'
 
+const postMessage = vi.hoisted(() => vi.fn().mockResolvedValue({ ok: true }))
+
+vi.mock('@slack/web-api', () => ({
+  WebClient: class {
+    chat = { postMessage }
+  },
+}))
 vi.mock('node:timers/promises', () => ({
   setTimeout: vi.fn().mockResolvedValue(undefined),
 }))
@@ -91,6 +98,46 @@ describe('Given the credit of the Slack message', () => {
 
     expect(withCredit).toHaveLength(SLACK_MAX_BLOCKS)
     expect(withCredit).toEqual(formatSlackMessage({ variables, changelog: sections }))
+  })
+})
+
+describe('Given a Slack message with a credit', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  async function post(options: { credit?: boolean, template?: string }) {
+    const fetchMock = vi.fn().mockResolvedValue(new Response('ok'))
+    vi.stubGlobal('fetch', fetchMock)
+    await postReleaseToSlack({
+      variables,
+      changelog: '- a',
+      webhookUrl: 'https://slack.example',
+      ...options,
+    })
+
+    return JSON.parse(fetchMock.mock.calls[0]![1].body)
+  }
+
+  it('Then Slack does not preview its site', async () => {
+    expect(await post({ credit: true })).toMatchObject({ unfurl_links: false, unfurl_media: false })
+  })
+
+  it.each([
+    { credit: false },
+    { credit: true, template: 'See https://app.dev' },
+  ])('When it has none (%j), Then the previews of its links are left to Slack', async (options) => {
+    expect(await post(options)).not.toHaveProperty('unfurl_links')
+  })
+
+  it('When it is posted with a token, Then Slack does not preview its site either', async () => {
+    await postReleaseToSlack({
+      variables,
+      changelog: '- a',
+      token: 'xoxb',
+      channel: 'C1',
+      credit: true,
+    })
+
+    expect(postMessage).toHaveBeenCalledWith(expect.objectContaining({ channel: 'C1', unfurl_links: false, unfurl_media: false }))
   })
 })
 
