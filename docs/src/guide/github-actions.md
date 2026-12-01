@@ -136,7 +136,7 @@ All the variables and their aliases: [Tokens](./../config/overview.md#tokens). R
 The permissions of the job:
 
 - `contents: write`: push the release commit and the tags, create the GitHub release. Without it, the release stops before publishing, with the fix.
-- `pull-requests: write` and `issues: write`: the [PR comment](./pr-comment.md), on the pull request whose merge is released (on `push` or `pull_request: closed`). `relizy init` only adds them when the comment is on.
+- `pull-requests: write` and `issues: write`: the [PR comment](./pr-comment.md), on the [pull request of the release](./pr-comment.md#finding-the-pull-request). `relizy init` only adds them when the comment is on.
 - `id-token: write`: publish to npm without `NPM_TOKEN`, with [trusted publishing](./trusted-publishing.md) (set it up with [`relizy trust`](./../cli/trust.md)).
 - `statuses: write`: the commit status `relizy/release` of the `report-status` input, to follow the release while it runs ([Release Progress](./release-progress.md)). Optional: without it, there is no status (and a warning only with `report-status: true`). `relizy init` adds it to a workflow using the action.
 
@@ -300,7 +300,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      # Relizy finds the pull request of the branch; the number also covers the pull requests of forks
+      # Relizy finds the pull request of the run; the number makes it explicit
       - uses: relizy/action@v2
         with:
           args: --canary --pr-number ${{ github.event.pull_request.number }}

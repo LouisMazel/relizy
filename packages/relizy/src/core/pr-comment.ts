@@ -2,7 +2,7 @@ import type { GitProvider, PrCommentMode } from '../types'
 import type { ResolvedRelizyConfig } from './config'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
-import { detectGitProvider, getCurrentGitBranch, getGitlabAuthHeader, GITLAB_JOB_TOKEN_MR_COMMENT_WARNING, isGitlabJobToken } from '@relizy/core'
+import { detectGitProvider, getCurrentGitBranch, getGitlabAuthHeader, GITLAB_JOB_TOKEN_MR_COMMENT_WARNING, isGitlabJobToken, isInCI } from '@relizy/core'
 import { readGitHubEvent } from './merge-preview/context'
 
 /**
@@ -250,18 +250,17 @@ async function listPrsOfCommit(provider: GitProvider, token: string, repo: strin
   }
 }
 
-/**
- * The pull request of a GitHub Actions run started by its merge (`pull_request`
- * event, `closed` action, merged): the one the release of the merge comments
- */
-function getMergedPullRequestOfEvent(env: NodeJS.ProcessEnv = process.env): PullRequestInfo | null {
+/** The pull request of a GitHub Actions run (`pull_request` event): open, or merged by the event that started the run */
+function getGitHubRunPullRequest(env: NodeJS.ProcessEnv, repo: string): PullRequestInfo | null {
   if (env.GITHUB_ACTIONS !== 'true' || !env.GITHUB_EVENT_NAME?.startsWith('pull_request')) {
     return null
   }
 
   const event = readGitHubEvent(env)
   const pullRequest = event?.pull_request
-  if (event?.action !== 'closed' || pullRequest?.merged !== true || !Number.isInteger(pullRequest.number) || typeof pullRequest.html_url !== 'string') {
+  const isClosed = event?.action === 'closed'
+  const isOther = event?.repository?.full_name !== undefined && !isSameRepo(repo, event.repository.full_name)
+  if (isOther || (isClosed && pullRequest?.merged !== true) || !Number.isInteger(pullRequest?.number) || typeof pullRequest.html_url !== 'string') {
     return null
   }
 
@@ -269,8 +268,64 @@ function getMergedPullRequestOfEvent(env: NodeJS.ProcessEnv = process.env): Pull
     number: pullRequest.number,
     url: pullRequest.html_url,
     provider: 'github',
-    ofCommit: true,
+    // The release of the merge: its comment takes the place of the merge preview
+    ...(isClosed && { ofCommit: true }),
   }
+}
+
+/** The merge request of a GitLab pipeline of merge request */
+function getGitLabRunPullRequest(env: NodeJS.ProcessEnv, repo: string): PullRequestInfo | null {
+  const number = Number(env.CI_MERGE_REQUEST_IID)
+  // The commit, the tags and the release are in the target project
+  if (env.GITLAB_CI !== 'true' || !Number.isInteger(number) || number <= 0 || !env.CI_MERGE_REQUEST_PROJECT_URL || !isSameRepo(repo, env.CI_MERGE_REQUEST_PROJECT_PATH)) {
+    return null
+  }
+
+  return {
+    number,
+    url: `${env.CI_MERGE_REQUEST_PROJECT_URL}/-/merge_requests/${number}`,
+    provider: 'gitlab',
+  }
+}
+
+/** The pull request whose CI run makes the release: the one its maintainer looks at */
+function getRunPullRequest(provider: GitProvider, repo: string, env: NodeJS.ProcessEnv = process.env): PullRequestInfo | null {
+  if (provider === 'github') {
+    return getGitHubRunPullRequest(env, repo)
+  }
+
+  return provider === 'gitlab'
+    ? getGitLabRunPullRequest(env, repo)
+    : null
+}
+
+const MANUAL_GITHUB_EVENTS = new Set(['workflow_dispatch', 'repository_dispatch', 'schedule'])
+const MANUAL_GITLAB_SOURCES = new Set([
+  'web',
+  'api',
+  'trigger',
+  'schedule',
+  'chat',
+])
+
+/**
+ * A run asked by someone or scheduled, not the one of a merge: a push, or what
+ * a push starts (a child pipeline, a `workflow_run`)
+ */
+function isManualRun(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.GITHUB_ACTIONS === 'true') {
+    return MANUAL_GITHUB_EVENTS.has(env.GITHUB_EVENT_NAME ?? '')
+  }
+  if (env.GITLAB_CI === 'true') {
+    return MANUAL_GITLAB_SOURCES.has(env.CI_PIPELINE_SOURCE ?? '')
+  }
+
+  return !isInCI()
+}
+
+/** The forges ignore the case of the repositories */
+function isSameRepo(repo: string, other: string | undefined): boolean {
+  return repo.toLowerCase() === other?.toLowerCase()
 }
 
 function findPrForProvider(provider: GitProvider, token: string, repo: string, branch: string, domain?: string): Promise<PullRequestInfo | null> {
@@ -301,10 +356,19 @@ function getProviderToken(config: ResolvedRelizyConfig, provider: GitProvider): 
 /**
  * The pull request of a branch and of a commit: the one merged into the
  * branch by the commit (the release of a merge), else the open one of the
- * branch, else the first one of the commit
+ * branch, else the first one of the commit. With `openFirst`, the open one of
+ * the branch before the merged one.
  */
-async function findReleasePullRequest({ provider, token, repo, domain, branch, sha }: { provider: GitProvider, token: string, repo: string, domain?: string, branch?: string, sha?: string }): Promise<PullRequestInfo | null> {
+async function findReleasePullRequest({ provider, token, repo, domain, branch, sha, openFirst }: { provider: GitProvider, token: string, repo: string, domain?: string, branch?: string, sha?: string, openFirst: boolean }): Promise<PullRequestInfo | null> {
   const onBranch = Boolean(branch)
+
+  if (onBranch && openFirst) {
+    const open = await findPrForProvider(provider, token, repo, branch!, domain)
+    if (open) {
+      return open
+    }
+  }
+
   const ofCommit = sha
     ? await listPrsOfCommit(provider, token, repo, sha, domain)
     : []
@@ -319,7 +383,7 @@ async function findReleasePullRequest({ provider, token, repo, domain, branch, s
     return toPullRequestInfo(mergedIntoBranch)
   }
 
-  if (onBranch) {
+  if (onBranch && !openFirst) {
     logger.debug(`Detecting PR for branch: ${branch}`)
     const pr = await findPrForProvider(provider, token, repo, branch!, domain)
 
@@ -342,6 +406,7 @@ export async function detectPullRequest({
   config,
   prNumber,
   sha,
+  prerelease = false,
 }: {
   config: ResolvedRelizyConfig
   prNumber?: number
@@ -349,6 +414,11 @@ export async function detectPullRequest({
    * The commit whose pull request is commented when the branch has no open one
    */
   sha?: string
+  /**
+   * The release is a prerelease: started by hand, it prepares the version of the
+   * open pull request of the branch, not the one merged last
+   */
+  prerelease?: boolean
 }): Promise<PullRequestInfo | null> {
   const provider = config.repo?.provider as GitProvider | undefined ?? detectGitProvider(config.cwd) ?? undefined
   const repo = config.repo?.repo
@@ -369,13 +439,10 @@ export async function detectPullRequest({
     return buildPrOverrideInfo(provider, prNumber, repo, domain)
   }
 
-  // A workflow run by the merge of a pull request (`pull_request: closed`)
-  const merged = provider === 'github'
-    ? getMergedPullRequestOfEvent()
-    : null
-  if (merged) {
-    logger.debug(`Using the pull request merged by the event: #${merged.number}`)
-    return merged
+  const ofRun = getRunPullRequest(provider, repo)
+  if (ofRun) {
+    logger.debug(`Using the pull request of the CI run: #${ofRun.number}`)
+    return ofRun
   }
 
   const branch = getCurrentGitBranch(config.cwd)
@@ -408,6 +475,7 @@ export async function detectPullRequest({
       ? branch
       : undefined,
     sha,
+    openFirst: prerelease && isManualRun(),
   })
 }
 

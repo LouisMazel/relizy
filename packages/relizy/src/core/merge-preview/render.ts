@@ -6,7 +6,7 @@ import type { MergePreviewCommit, MergePreviewOutcome, MergePreviewPackage, Merg
 import type { MergePreviewChecks, MergePreviewProblem } from './problems'
 import type { MergePreviewSquashMode } from './squash'
 import { plural } from '@relizy/core'
-import { formatCredit } from '../credit'
+import { formatCommentCredit } from '../credit'
 import { MERGE_PREVIEW_MARKER } from '../pr-comment'
 import { describeCommitCounts, formatPackageRows } from '../release-ui'
 
@@ -152,8 +152,8 @@ function formatComputedOn(result: MergePreviewResult): string {
   return parts.join(' · ')
 }
 
-function formatFooter(result: MergePreviewResult, config: Pick<ResolvedRelizyConfig, 'credit'>): string {
-  const credit = formatCredit(config)
+function formatFooter(result: MergePreviewResult, config: Pick<ResolvedRelizyConfig, 'credit'> & Partial<Pick<ResolvedRelizyConfig, 'repo'>>): string {
+  const credit = formatCommentCredit(config)
 
   return `<sub>${formatComputedOn(result)}${credit
     ? ` · by ${credit}`
@@ -183,7 +183,7 @@ function groupCommitlint(problems: MergePreviewProblem[]): { landing: MergePrevi
  * The merge preview in markdown: the comment of the pull request, the summary
  * of the CI job
  */
-export function formatMergePreviewMarkdown(result: MergePreviewResult, config: Pick<ResolvedRelizyConfig, 'credit'>): string {
+export function formatMergePreviewMarkdown(result: MergePreviewResult, config: Pick<ResolvedRelizyConfig, 'credit'> & Partial<Pick<ResolvedRelizyConfig, 'repo'>>): string {
   const { plan, checks } = result
   const lines = [MERGE_PREVIEW_MARKER, `### 🔮 ${getTitle(result)}`, '']
 

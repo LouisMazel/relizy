@@ -9,7 +9,7 @@ import { dirname, resolve } from 'node:path'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
 import { formatDuration, formatUtcDate, getStagedApprovalUrl, plural } from '@relizy/core'
-import { formatCredit } from './credit'
+import { formatCommentCredit } from './credit'
 import { describeAIUsage } from './progress'
 import { getReleaseLines } from './release-overview'
 
@@ -601,7 +601,7 @@ function getMarkdownPackages(report: ReleaseReport): string[] {
  * The report as markdown, as the summary of the terminal: for the summary of
  * a GitHub Actions run, the comment of the pull request, and `release.report.markdown`
  */
-export function formatReleaseReportMarkdown(report: ReleaseReport, config: Pick<ResolvedRelizyConfig, 'credit'>): string {
+export function formatReleaseReportMarkdown(report: ReleaseReport, config: Pick<ResolvedRelizyConfig, 'credit'> & Partial<Pick<ResolvedRelizyConfig, 'repo'>>): string {
   if (report.mergePreview) {
     return `${report.mergePreview.markdown}\n`
   }
@@ -657,8 +657,8 @@ export function formatReleaseReportMarkdown(report: ReleaseReport, config: Pick<
   return `${lines.join('\n').trim()}\n`
 }
 
-function getMarkdownFooter(report: ReleaseReport, config: Pick<ResolvedRelizyConfig, 'credit'>): string {
-  const credit = formatCredit(config)
+function getMarkdownFooter(report: ReleaseReport, config: Pick<ResolvedRelizyConfig, 'credit'> & Partial<Pick<ResolvedRelizyConfig, 'repo'>>): string {
+  const credit = formatCommentCredit(config)
   const branch = report.git
     ? `\`${report.git.branch}\``
     : ''

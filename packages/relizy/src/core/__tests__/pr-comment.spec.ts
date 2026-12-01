@@ -343,6 +343,19 @@ describe('Given findGitLabMR function', () => {
   })
 })
 
+function mockApi(routes: Record<string, unknown[]>) {
+  vi.mocked(fetch).mockImplementation((input) => {
+    const url = String(input)
+    const route = Object.keys(routes).find(suffix => url.includes(suffix))
+    return Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(route
+        ? routes[route]
+        : []),
+    } as Response)
+  })
+}
+
 describe('Given detectPullRequest function', () => {
   const githubConfig = () => createMockConfig({
     repo: { provider: 'github', domain: 'github.com', repo: 'user/repo' },
@@ -355,19 +368,6 @@ describe('Given detectPullRequest function', () => {
 
   describe('When the branch has no open pull request, after a merge', () => {
     /** Answers the API by URL: the open pull requests of the branch, the pull requests of the commit */
-    function mockApi(routes: Record<string, unknown[]>) {
-      vi.mocked(fetch).mockImplementation((input) => {
-        const url = String(input)
-        const route = Object.keys(routes).find(suffix => url.includes(suffix))
-        return Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve(route
-            ? routes[route]
-            : []),
-        } as Response)
-      })
-    }
-
     it('Then finds the GitHub pull request of the commit', async () => {
       vi.mocked(runGitSync).mockReturnValue('main')
       mockApi({
@@ -554,6 +554,143 @@ describe('Given detectPullRequest function', () => {
         config: githubConfig(),
         sha: 'abc123',
       })).toBeNull()
+    })
+  })
+
+  describe('When a prerelease has a merged and an open pull request', () => {
+    const open = { number: 30, html_url: 'https://github.com/user/repo/pull/30' }
+    const merged = {
+      number: 12,
+      html_url: 'https://github.com/user/repo/pull/12',
+      merged_at: '2026-11-27T10:00:00Z',
+      base: { ref: 'develop' },
+    }
+
+    beforeEach(() => {
+      vi.mocked(runGitSync).mockReturnValue('develop')
+      vi.stubEnv('GITHUB_ACTIONS', 'true')
+      mockApi({
+        '/commits/abc123/pulls': [
+          {
+            ...open,
+            merged_at: null,
+            base: { ref: 'main' },
+          },
+          merged,
+        ],
+        '/pulls?': [open],
+      })
+    })
+
+    afterEach(() => vi.unstubAllEnvs())
+
+    const detect = (prerelease: boolean) => detectPullRequest({
+      config: githubConfig(),
+      sha: 'abc123',
+      prerelease,
+    })
+
+    it('Then comments the open one when it is started by hand', async () => {
+      vi.stubEnv('GITHUB_EVENT_NAME', 'workflow_dispatch')
+
+      expect(await detect(true)).toEqual({ number: 30, url: open.html_url, provider: 'github' })
+    })
+
+    it.each(['push', 'workflow_run'])('Then comments the merged one when its merge started it (%s)', async (event) => {
+      vi.stubEnv('GITHUB_EVENT_NAME', event)
+
+      expect(await detect(true)).toMatchObject({ number: 12, ofCommit: true })
+    })
+
+    it('Then a stable version still comments the merged one', async () => {
+      vi.stubEnv('GITHUB_EVENT_NAME', 'workflow_dispatch')
+
+      expect(await detect(false)).toMatchObject({ number: 12, ofCommit: true })
+    })
+
+    it('Then comments the merged one when none is open', async () => {
+      vi.stubEnv('GITHUB_EVENT_NAME', 'workflow_dispatch')
+      mockApi({
+        '/commits/abc123/pulls': [merged],
+      })
+
+      expect(await detect(true)).toMatchObject({ number: 12, ofCommit: true })
+    })
+  })
+
+  describe('When the release runs in the pipeline of a GitLab merge request', () => {
+    const config = () => createMockConfig({
+      repo: { provider: 'gitlab', domain: 'gitlab.acme.com', repo: 'group/repo' },
+      tokens: { gitlab: 'glpat-token' },
+    })
+
+    beforeEach(() => {
+      vi.mocked(runGitSync).mockReturnValue('develop')
+      vi.stubEnv('GITLAB_CI', 'true')
+      vi.stubEnv('CI_PIPELINE_SOURCE', 'merge_request_event')
+      vi.stubEnv('CI_MERGE_REQUEST_IID', '1608')
+      vi.stubEnv('CI_MERGE_REQUEST_PROJECT_PATH', 'group/repo')
+      vi.stubEnv('CI_MERGE_REQUEST_PROJECT_URL', 'https://gitlab.acme.com/group/repo')
+      mockApi({
+        '/repository/commits/abc123/merge_requests': [
+          {
+            iid: 1609,
+            web_url: 'https://gitlab.acme.com/group/repo/-/merge_requests/1609',
+            state: 'merged',
+            target_branch: 'develop',
+          },
+        ],
+      })
+    })
+
+    afterEach(() => vi.unstubAllEnvs())
+
+    it.each([true, false])('Then comments this one, not the one merged last (prerelease: %s)', async (prerelease) => {
+      expect(await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+        prerelease,
+      })).toEqual({
+        number: 1608,
+        url: 'https://gitlab.acme.com/group/repo/-/merge_requests/1608',
+        provider: 'gitlab',
+      })
+    })
+
+    it('Then --pr-number still wins', async () => {
+      expect(await detectPullRequest({
+        config: config(),
+        prNumber: 3,
+      })).toMatchObject({ number: 3 })
+    })
+
+    it('When the case of its project differs, Then it is the same', async () => {
+      vi.stubEnv('CI_MERGE_REQUEST_PROJECT_PATH', 'Group/Repo')
+
+      expect(await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+      })).toMatchObject({ number: 1608 })
+    })
+
+    it('When it is a child pipeline of a push, Then comments the merged one', async () => {
+      vi.stubEnv('CI_PIPELINE_SOURCE', 'parent_pipeline')
+      vi.stubEnv('CI_MERGE_REQUEST_IID', '')
+
+      expect(await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+        prerelease: true,
+      })).toMatchObject({ number: 1609, ofCommit: true })
+    })
+
+    it('When it is the one of another project, Then it is not commented', async () => {
+      vi.stubEnv('CI_MERGE_REQUEST_PROJECT_PATH', 'group/other')
+
+      expect(await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+      })).toMatchObject({ number: 1609 })
     })
   })
 

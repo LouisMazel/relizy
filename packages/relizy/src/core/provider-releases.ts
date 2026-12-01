@@ -6,7 +6,7 @@ import { extractVersionFromTag, filterPrivatePackagesUnlessIncluded, formatRepoT
 import { generateAIProviderReleaseBody, isAIProviderReleaseEnabled, isAIRewritingVersion } from './ai'
 import { generateChangelog } from './changelog'
 import { loadRelizyConfig } from './config'
-import { addCreditLine, RELEASE_CREDIT_LABEL } from './credit'
+import { addReleaseCredit } from './credit'
 import { reportProgress, showPreview } from './progress'
 import { getReleasedConfig, getReleasedPackages, getReleasedRoot } from './released'
 import { getPrivatePackagesMode, getRootPackage, readPackageJson } from './repo'
@@ -51,7 +51,7 @@ async function postRelease({
 }): Promise<void> {
   const release = {
     ...rest,
-    notes: addCreditLine(config, notes, RELEASE_CREDIT_LABEL),
+    notes: addReleaseCredit(config, notes),
   }
   logger.debug(`Creating release for ${release.tag}${release.prerelease ? ' (prerelease)' : ''}`)
 
