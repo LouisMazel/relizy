@@ -6,7 +6,7 @@ import { extname, isAbsolute, resolve } from 'node:path'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
 import { formatJson } from '@maz-ui/utils/helpers/formatJson'
-import { getEnvNpmToken, getGhCliToken, getGlabCliToken, getRepoConfig, isInCI, redactSecrets, resolveRepoConfig } from '@relizy/core'
+import { getEnvForgeToken, getEnvNpmToken, getGhCliToken, getGlabCliToken, getRepoConfig, isInCI, redactSecrets, resolveRepoConfig } from '@relizy/core'
 
 import { loadConfig, setupDotenv } from 'c12'
 import { createDefu } from 'defu'
@@ -85,15 +85,8 @@ export function getDefaultConfig(cwd = process.cwd()) {
     } satisfies PublishConfig,
     tokens: {
       registry: getEnvNpmToken(),
-      gitlab:
-        process.env.RELIZY_GITLAB_TOKEN
-        || process.env.GITLAB_TOKEN
-        || process.env.GITLAB_API_TOKEN
-        || process.env.CI_JOB_TOKEN,
-      github:
-        process.env.RELIZY_GITHUB_TOKEN
-        || process.env.GITHUB_TOKEN
-        || process.env.GH_TOKEN,
+      gitlab: getEnvForgeToken('gitlab'),
+      github: getEnvForgeToken('github'),
       twitter: {
         apiKey:
           process.env.RELIZY_TWITTER_API_KEY

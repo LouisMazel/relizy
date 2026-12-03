@@ -701,6 +701,7 @@ describe('Given detectPullRequest function', () => {
       dir = mkdtempSync(join(tmpdir(), 'relizy-pr-event-'))
       vi.stubEnv('GITHUB_ACTIONS', 'true')
       vi.stubEnv('GITHUB_EVENT_NAME', 'pull_request')
+      vi.stubEnv('GITHUB_REPOSITORY', 'user/repo')
     })
 
     afterEach(() => {

@@ -2,8 +2,7 @@ import type { GitProvider, PrCommentMode } from '../types'
 import type { ResolvedRelizyConfig } from './config'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
-import { detectGitProvider, getCurrentGitBranch, getGitlabAuthHeader, isGitlabJobToken, isInCI } from '@relizy/core'
-import { readGitHubEvent } from './merge-preview/context'
+import { detectGitProvider, detectRunPullRequest, getCurrentGitBranch, getGitlabAuthHeader, isGitlabJobToken, isInCI, upsertPullRequestComment } from '@relizy/core'
 
 /**
  * The auth header of the merge request requests: `PRIVATE-TOKEN`, or
@@ -261,53 +260,21 @@ async function listPrsOfCommit(provider: GitProvider, token: string, repo: strin
   }
 }
 
-/** The pull request of a GitHub Actions run (`pull_request` event): open, or merged by the event that started the run */
-function getGitHubRunPullRequest(env: NodeJS.ProcessEnv, repo: string): PullRequestInfo | null {
-  if (env.GITHUB_ACTIONS !== 'true' || !env.GITHUB_EVENT_NAME?.startsWith('pull_request')) {
-    return null
-  }
-
-  const event = readGitHubEvent(env)
-  const pullRequest = event?.pull_request
-  const isClosed = event?.action === 'closed'
-  const isOther = event?.repository?.full_name !== undefined && !isSameRepo(repo, event.repository.full_name)
-  if (isOther || (isClosed && pullRequest?.merged !== true) || !Number.isInteger(pullRequest?.number) || typeof pullRequest.html_url !== 'string') {
-    return null
-  }
-
-  return {
-    number: pullRequest.number,
-    url: pullRequest.html_url,
-    provider: 'github',
-    // The release of the merge: its comment takes the place of the merge preview
-    ...(isClosed && { ofCommit: true }),
-  }
-}
-
-/** The merge request of a GitLab pipeline of merge request */
-function getGitLabRunPullRequest(env: NodeJS.ProcessEnv, repo: string): PullRequestInfo | null {
-  const number = Number(env.CI_MERGE_REQUEST_IID)
-  // The commit, the tags and the release are in the target project
-  if (env.GITLAB_CI !== 'true' || !Number.isInteger(number) || number <= 0 || !env.CI_MERGE_REQUEST_PROJECT_URL || !isSameRepo(repo, env.CI_MERGE_REQUEST_PROJECT_PATH)) {
-    return null
-  }
-
-  return {
-    number,
-    url: `${env.CI_MERGE_REQUEST_PROJECT_URL}/-/merge_requests/${number}`,
-    provider: 'gitlab',
-  }
-}
-
 /** The pull request whose CI run makes the release: the one its maintainer looks at */
 function getRunPullRequest(provider: GitProvider, repo: string, env: NodeJS.ProcessEnv = process.env): PullRequestInfo | null {
-  if (provider === 'github') {
-    return getGitHubRunPullRequest(env, repo)
+  const run = detectRunPullRequest(env)
+  // The commit, the tags and the release are in the project of the config
+  if (!run || run.provider !== provider || !isSameRepo(repo, run.repo) || run.state === 'closed') {
+    return null
   }
 
-  return provider === 'gitlab'
-    ? getGitLabRunPullRequest(env, repo)
-    : null
+  return {
+    number: run.number,
+    url: run.url,
+    provider: run.provider,
+    // The release of the merge: its comment takes the place of the merge preview
+    ...(run.state === 'merged' && { ofCommit: true }),
+  }
 }
 
 const MANUAL_GITHUB_EVENTS = new Set(['workflow_dispatch', 'repository_dispatch', 'schedule'])
@@ -580,417 +547,9 @@ export const PR_COMMENT_MARKER = '<!-- relizy-pr-comment -->'
 /** Marks the merge preview of a pull request (`relizy merge-preview`), rewritten by the release of its merge */
 export const MERGE_PREVIEW_MARKER = '<!-- relizy-merge-preview -->'
 
-/** The first comment holding a marker, the markers by priority */
-function findMarkedComment(comments: Array<{ id: number, body: string }>, markers: string[]): number | null {
-  for (const marker of markers) {
-    const comment = comments.find(candidate => candidate.body?.includes(marker))
-    if (comment) {
-      return comment.id
-    }
-  }
-
-  return null
-}
-
-async function createGitHubComment({
-  token,
-  repo,
-  prNumber,
-  body,
-  domain,
-}: {
-  token: string
-  repo: string
-  prNumber: number
-  body: string
-  domain?: string
-}): Promise<boolean> {
-  const url = `${getGitHubApiBase(domain)}/repos/${repo}/issues/${prNumber}/comments`
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Accept': 'application/vnd.github.v3+json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ body }),
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    logger.warn(`Failed to post PR comment (${response.status}): ${errorText}`)
-    return false
-  }
-
-  return true
-}
-
-async function findExistingGitHubComment({
-  token,
-  repo,
-  prNumber,
-  domain,
-  markers,
-}: {
-  token: string
-  repo: string
-  prNumber: number
-  domain?: string
-  markers: string[]
-}): Promise<number | null> {
-  const url = `${getGitHubApiBase(domain)}/repos/${repo}/issues/${prNumber}/comments?per_page=100`
-
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github.v3+json',
-    },
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    logger.warn(`Failed to list PR comments (${response.status}): ${errorText}`)
-    return null
-  }
-
-  return findMarkedComment(await response.json() as Array<{ id: number, body: string }>, markers)
-}
-
-async function updateGitHubComment({
-  token,
-  repo,
-  commentId,
-  body,
-  domain,
-}: {
-  token: string
-  repo: string
-  commentId: number
-  body: string
-  domain?: string
-}): Promise<boolean> {
-  const url = `${getGitHubApiBase(domain)}/repos/${repo}/issues/comments/${commentId}`
-
-  const response = await fetch(url, {
-    method: 'PATCH',
-    headers: {
-      'Authorization': `Bearer ${token}`,
-      'Accept': 'application/vnd.github.v3+json',
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ body }),
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    logger.warn(`Failed to update PR comment (${response.status}): ${errorText}`)
-    return false
-  }
-
-  return true
-}
-
-async function deleteGitHubComment({
-  token,
-  repo,
-  commentId,
-  domain,
-}: {
-  token: string
-  repo: string
-  commentId: number
-  domain?: string
-}): Promise<boolean> {
-  const url = `${getGitHubApiBase(domain)}/repos/${repo}/issues/comments/${commentId}`
-
-  const response = await fetch(url, {
-    method: 'DELETE',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/vnd.github.v3+json',
-    },
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    logger.warn(`Failed to delete the previous PR comment (${response.status}): ${errorText}`)
-    return false
-  }
-
-  return true
-}
-
 export function getGitLabApiBase(domain?: string): string {
   const gitlabDomain = domain || 'gitlab.com'
   return `https://${gitlabDomain}/api/v4`
-}
-
-async function createGitLabComment({
-  token,
-  repo,
-  mrNumber,
-  body,
-  domain,
-}: {
-  token: string
-  repo: string
-  mrNumber: number
-  body: string
-  domain?: string
-}): Promise<boolean> {
-  const projectPath = encodeURIComponent(repo)
-  const url = `${getGitLabApiBase(domain)}/projects/${projectPath}/merge_requests/${mrNumber}/notes`
-
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      ...gitlabAuthHeader(token),
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ body }),
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    logger.warn(`Failed to post MR comment (${response.status}): ${errorText}`)
-    return false
-  }
-
-  return true
-}
-
-async function findExistingGitLabComment({
-  token,
-  repo,
-  mrNumber,
-  domain,
-  markers,
-}: {
-  token: string
-  repo: string
-  mrNumber: number
-  domain?: string
-  markers: string[]
-}): Promise<number | null> {
-  const projectPath = encodeURIComponent(repo)
-  const url = `${getGitLabApiBase(domain)}/projects/${projectPath}/merge_requests/${mrNumber}/notes?per_page=100`
-
-  const response = await fetch(url, {
-    method: 'GET',
-    headers: {
-      ...gitlabAuthHeader(token),
-    },
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    logger.warn(`Failed to list MR comments (${response.status}): ${errorText}`)
-    return null
-  }
-
-  return findMarkedComment(await response.json() as Array<{ id: number, body: string }>, markers)
-}
-
-async function updateGitLabComment({
-  token,
-  repo,
-  mrNumber,
-  noteId,
-  body,
-  domain,
-}: {
-  token: string
-  repo: string
-  mrNumber: number
-  noteId: number
-  body: string
-  domain?: string
-}): Promise<boolean> {
-  const projectPath = encodeURIComponent(repo)
-  const url = `${getGitLabApiBase(domain)}/projects/${projectPath}/merge_requests/${mrNumber}/notes/${noteId}`
-
-  const response = await fetch(url, {
-    method: 'PUT',
-    headers: {
-      ...gitlabAuthHeader(token),
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ body }),
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    logger.warn(`Failed to update MR comment (${response.status}): ${errorText}`)
-    return false
-  }
-
-  return true
-}
-
-async function deleteGitLabComment({
-  token,
-  repo,
-  mrNumber,
-  noteId,
-  domain,
-}: {
-  token: string
-  repo: string
-  mrNumber: number
-  noteId: number
-  domain?: string
-}): Promise<boolean> {
-  const projectPath = encodeURIComponent(repo)
-  const url = `${getGitLabApiBase(domain)}/projects/${projectPath}/merge_requests/${mrNumber}/notes/${noteId}`
-
-  const response = await fetch(url, {
-    method: 'DELETE',
-    headers: {
-      ...gitlabAuthHeader(token),
-    },
-  })
-
-  if (!response.ok) {
-    const errorText = await response.text()
-    logger.warn(`Failed to delete the previous MR comment (${response.status}): ${errorText}`)
-    return false
-  }
-
-  return true
-}
-
-async function postGitLabMrComment({
-  token,
-  repo,
-  pr,
-  body,
-  mode,
-  domain,
-  markers,
-}: {
-  token: string
-  repo: string
-  pr: PullRequestInfo
-  body: string
-  mode: PrCommentMode
-  domain?: string
-  markers: string[]
-}): Promise<boolean> {
-  const existingNoteId = mode === 'append'
-    ? null
-    : await findExistingGitLabComment({
-        token,
-        repo,
-        mrNumber: pr.number,
-        domain,
-        markers,
-      })
-
-  if (mode === 'update' && existingNoteId) {
-    const updated = await updateGitLabComment({
-      token,
-      repo,
-      mrNumber: pr.number,
-      noteId: existingNoteId,
-      body,
-      domain,
-    })
-    if (updated) {
-      logger.success(`Updated comment on MR !${pr.number}`)
-    }
-    return updated
-  }
-
-  const created = await createGitLabComment({
-    token,
-    repo,
-    mrNumber: pr.number,
-    body,
-    domain,
-  })
-  if (created) {
-    logger.success(`Posted comment on MR !${pr.number}`)
-  }
-
-  // Deleted once the new one is posted: a failed post keeps the previous comment
-  if (created && existingNoteId) {
-    await deleteGitLabComment({
-      token,
-      repo,
-      mrNumber: pr.number,
-      noteId: existingNoteId,
-      domain,
-    })
-  }
-
-  return created
-}
-
-async function postGitHubPrComment({
-  token,
-  repo,
-  pr,
-  body,
-  mode,
-  domain,
-  markers,
-}: {
-  token: string
-  repo: string
-  pr: PullRequestInfo
-  body: string
-  mode: PrCommentMode
-  domain?: string
-  markers: string[]
-}): Promise<boolean> {
-  const existingCommentId = mode === 'append'
-    ? null
-    : await findExistingGitHubComment({
-        token,
-        repo,
-        prNumber: pr.number,
-        domain,
-        markers,
-      })
-
-  if (mode === 'update' && existingCommentId) {
-    const updated = await updateGitHubComment({
-      token,
-      repo,
-      commentId: existingCommentId,
-      body,
-      domain,
-    })
-    if (updated) {
-      logger.success(`Updated comment on PR #${pr.number}`)
-    }
-    return updated
-  }
-
-  const created = await createGitHubComment({
-    token,
-    repo,
-    prNumber: pr.number,
-    body,
-    domain,
-  })
-  if (created) {
-    logger.success(`Posted comment on PR #${pr.number}`)
-  }
-
-  // Deleted once the new one is posted: a failed post keeps the previous comment
-  if (created && existingCommentId) {
-    await deleteGitHubComment({
-      token,
-      repo,
-      commentId: existingCommentId,
-      domain,
-    })
-  }
-
-  return created
 }
 
 /**
@@ -1043,34 +602,32 @@ export async function postPrCommentWithReason({
     return { posted: false, reason: 'no repository found (repo of the config)' }
   }
 
-  const refused = { posted: false, reason: `the API of ${getProviderName(pr.provider)} refused the comment (see the warnings)` }
+  const kind = pr.provider === 'github'
+    ? 'PR #'
+    : 'MR !'
 
   try {
-    if (pr.provider === 'github') {
-      return await postGitHubPrComment({
-        token,
-        repo,
-        pr,
-        body,
-        mode,
-        domain,
-        markers,
-      })
-        ? { posted: true }
-        : refused
-    }
-
-    return await postGitLabMrComment({
-      token,
+    const result = await upsertPullRequestComment({
+      provider: pr.provider,
       repo,
-      pr,
+      domain,
+      token,
+      number: pr.number,
+      marker: markers,
       body,
       mode,
-      domain,
-      markers,
+      logger,
     })
-      ? { posted: true }
-      : refused
+
+    if (result.action === 'skipped') {
+      logger.warn(`Failed to post PR comment: ${result.reason}`)
+      return { posted: false, reason: `the API of ${getProviderName(pr.provider)} refused the comment: ${result.reason}` }
+    }
+
+    logger.success(`${result.action === 'updated'
+      ? 'Updated'
+      : 'Posted'} comment on ${kind}${pr.number}`)
+    return { posted: true }
   }
   catch (error) {
     logger.warn(`Failed to post PR comment: ${error}`)
