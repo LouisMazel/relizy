@@ -67,6 +67,8 @@ export { getAuthCommand, getPublishCommand, getPublishTag, isOtpError, isPayment
 export type { PublishToRegistryOptions } from './publish'
 export { checkTrustedPublisher, getPublishAuth, getUnsupportedRunnerReason } from './publish-auth'
 export type { PublishAuth, PublishAuthMode, TrustedPublisherCheck } from './publish-auth'
+export { detectRunPullRequest, getEnvForgeToken, upsertPullRequestComment } from './pull-request-comments'
+export type { PullRequestCommentMode, PullRequestCommentResult, RunPullRequest } from './pull-request-comments'
 export { getMergedPullRequests, groupCommitsByPullRequest } from './pull-requests'
 export type { MergedPullRequest, PullRequestCommit } from './pull-requests'
 
