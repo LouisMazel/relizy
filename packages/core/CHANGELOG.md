@@ -1,5 +1,23 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.12 (2026-12-03)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.11...@relizy/core@2.6.0-beta.12)
+
+### 🚀 Features
+
+- **core:** Post the comment of a pull request from CI with upsertPullRequestComment() ([50ae5ea](https://github.com/LouisMazel/relizy/commit/50ae5ea))
+
+  `detectRunPullRequest()` reads the pull request of the CI job, `upsertPullRequestComment()` updates or creates its comment found by a marker, `getEnvForgeToken()` reads the token as the CLI does.
+
+### 📦 Build
+
+- **deps:** Update the maz-ui packages to 5.9.0-beta.4 ([95a1e7b](https://github.com/LouisMazel/relizy/commit/95a1e7b))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.11 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.10...@relizy/core@2.6.0-beta.11)

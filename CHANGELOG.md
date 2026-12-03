@@ -1,5 +1,31 @@
 # Changelog
 
+## v2.5.0-beta.16 (2026-12-03)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.15...v2.5.0-beta.16)
+
+### 🚀 Features
+
+- **relizy:** Configure Codex in relizy mcp init ([4212ec2](https://github.com/LouisMazel/relizy/commit/4212ec2))
+
+  `relizy mcp init` now registers the MCP server of Codex in `.codex/config.toml`, instead of asking you to add it by hand. Codex is offered in the question, detected from `.codex/`, and available with `relizy mcp init --targets codex`.
+
+  Codex reads this file in the trusted projects only, and its rules from `AGENTS.md`.
+
+### 🩹 Fixes
+
+- **relizy:** Find the comment of a pull request beyond its first 100 comments ([a4e6e8d](https://github.com/LouisMazel/relizy/commit/a4e6e8d))
+
+  Past 100 comments, `pr-comment` and `merge-preview` posted a duplicate instead of updating theirs.
+
+### 📦 Build
+
+- **deps:** Update the maz-ui packages to 5.9.0-beta.4 ([95a1e7b](https://github.com/LouisMazel/relizy/commit/95a1e7b))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.15 (2026-12-01)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.14...v2.5.0-beta.15)
