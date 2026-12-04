@@ -21,10 +21,17 @@ export interface MergePreviewResult {
   publish: { enabled: boolean, distTag: string }
   /** Branch the release runs on: the target branch, the current one outside a pull request */
   branch: string
+  /** The merge does not release (`--next-release`): the preview is the next release, with the pull request */
+  nextRelease?: boolean
+}
+
+/** Whether the preview is the release of the merge, not the next release */
+export function isMergeRelease(result: Pick<MergePreviewResult, 'context' | 'nextRelease'>): boolean {
+  return Boolean(result.context) && !result.nextRelease
 }
 
 function getTitle(result: MergePreviewResult): string {
-  return result.context
+  return result.context && !result.nextRelease
     ? `If you merge this ${result.context.pullRequest.kind}`
     : 'The next release'
 }
@@ -115,9 +122,13 @@ function formatOutcome(outcome: MergePreviewOutcome, result: MergePreviewResult)
   const publish = result.publish.enabled
     ? `, published with the dist-tag ${code(result.publish.distTag)}`
     : ', not published'
+  // The branch of the next release is not the target of the pull request
+  const from = result.context && result.nextRelease
+    ? ''
+    : ` from ${code(result.branch)}`
   const lines = [`relizy releases **${count} package${count === 1
     ? ''
-    : 's'}** from ${code(result.branch)}${publish}:`]
+    : 's'}**${from}${publish}:`]
 
   for (const group of overview.groups) {
     lines.push('')
@@ -208,7 +219,7 @@ export function formatMergePreviewMarkdown(result: MergePreviewResult, config: P
   }
 
   if (checks.problems.length > 0) {
-    const failing = result.context
+    const failing = isMergeRelease(result)
       ? 'The release of the merge would fail'
       : 'The next release would fail'
     lines.push('', `#### ❌ ${failing}`, '', ...checks.problems.map(problem => `- ${problem.message}`))
@@ -360,7 +371,7 @@ export function getMergePreviewTerminalOutput(result: MergePreviewResult): Requi
 
   if (checks.problems.length > 0) {
     notes.push({
-      title: result.context
+      title: isMergeRelease(result)
         ? 'The release of the merge would fail'
         : 'The next release would fail',
       lines: checks.problems.map(problem => `✖ ${problem.message}`),
@@ -417,9 +428,13 @@ export function getMergePreviewStatusDescription(result: MergePreviewResult): st
 
   const packages = plan?.outcome.packages ?? []
   if (packages.length === 0) {
-    return 'The merge releases nothing'
+    return result.nextRelease
+      ? 'The next release releases nothing'
+      : 'The merge releases nothing'
   }
 
   const versions = packages.map(pkg => `${pkg.name}@${pkg.newVersion}`).join(', ')
-  return truncate(`Releases ${versions}${plan?.squashOutcome ? ' (other versions with a squash merge)' : ''}`, 140)
+  return truncate(`${result.nextRelease
+    ? 'Next release: '
+    : 'Releases '}${versions}${plan?.squashOutcome ? ' (other versions with a squash merge)' : ''}`, 140)
 }

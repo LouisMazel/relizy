@@ -161,6 +161,22 @@ describe('Given the merge preview of a GitHub pull request', () => {
     expect(git('rev-parse', 'HEAD')).toBe(headSha)
   })
 
+  it('When the merge does not release (--next-release), Then comments the next release, with a failure of the next release', async () => {
+    const fetch = mockApi()
+
+    await mergePreview({ check: true, nextRelease: true })
+
+    const [comment] = calls(fetch, 'POST', '/issues/7/comments')
+    expect(comment.body).toContain('### 🔮 The next release\n')
+    expect(comment.body).toContain('| app | `1.0.0` → `1.1.0` | this PR: 1 feature |')
+    expect(calls(fetch, 'POST', `/statuses/${headSha}`)).toEqual([
+      { state: 'success', context: 'relizy/merge-preview', description: 'Next release: app@1.1.0' },
+    ])
+
+    origin.git('tag', '-a', 'v1.1.0', '-m', 'v1.1.0')
+    await expect(mergePreview({ nextRelease: true })).rejects.toThrow('The next release would fail')
+  })
+
   it('When the tag of the release already exists on the remote, Then fails with a failed status', async () => {
     const fetch = mockApi()
     origin.git('tag', '-a', 'v1.1.0', '-m', 'v1.1.0')

@@ -314,6 +314,55 @@ describe('Given the merge preview of a pull request', () => {
   })
 })
 
+describe('Given the preview of a pull request whose merge does not release (--next-release)', () => {
+  const nextRelease = (overrides: Partial<MergePreviewResult> = {}) => {
+    const result = resultOf({ nextRelease: true, branch: 'develop', ...overrides })
+    result.context!.pullRequest = { ...result.context!.pullRequest, targetBranch: 'develop' }
+    return result
+  }
+  const failing: MergePreviewChecks = {
+    problems: [
+      { kind: 'error', message: 'a@1.1.0 is already published' },
+    ],
+    commitlint: [],
+    warnings: [],
+  }
+
+  it('Then the comment shows the next release with what the pull request brings, without naming its target as the released branch', () => {
+    const markdown = formatMergePreviewMarkdown(nextRelease(), { credit: false })
+
+    expect(markdown).toContain('### 🔮 The next release\n')
+    expect(markdown).not.toContain('If you merge')
+    expect(markdown).toContain('relizy releases **3 packages**, published with the dist-tag `latest`:')
+    expect(markdown).toContain('| a | `1.0.0` → `1.1.0` | this PR: 1 feature |')
+    expect(markdown).toContain('| b | `1.0.0` → `1.1.0` | `develop`: 1 fix |')
+    expect(markdown).toContain('Computed on `develop@abc1234` + this pull request `@def4567`')
+  })
+
+  it('Then a failure is the one of the next release, in the comment, the terminal and the commit status', () => {
+    expect(formatMergePreviewMarkdown(nextRelease({ checks: failing }), { credit: false })).toContain('#### ❌ The next release would fail')
+    expect(getMergePreviewTerminalOutput(nextRelease({ checks: failing })).notes.at(-1)?.title).toBe('The next release would fail')
+    expect(getMergePreviewStatusDescription(nextRelease())).toBe('Next release: a@1.1.0, b@1.1.0, c@1.1.0')
+    expect(getMergePreviewStatusDescription(nextRelease({
+      plan: {
+        squash: { mode: 'commits', reason: 'test' },
+        outcome: {
+          bumpResult: { bumped: false },
+          packages: [],
+        },
+      },
+    }))).toBe('The next release releases nothing')
+  })
+
+  it('Then without the flag, the same pull request keeps the preview of its merge', () => {
+    const markdown = formatMergePreviewMarkdown(nextRelease({ nextRelease: false }), { credit: false })
+
+    expect(markdown).toContain('### 🔮 If you merge this pull request')
+    expect(markdown).toContain('relizy releases **3 packages** from `develop`')
+    expect(getMergePreviewStatusDescription(nextRelease({ nextRelease: false }))).toBe('Releases a@1.1.0, b@1.1.0, c@1.1.0')
+  })
+})
+
 describe('Given the merge preview of a unified group in the terminal', () => {
   const unifiedGroup = (version: string) => ({
     title: 'maz-ui',
