@@ -225,3 +225,29 @@ export async function tryGit(args: string[], options?: GitExecOptions): Promise<
     return undefined
   }
 }
+
+let canKeepFetchHead: boolean | undefined
+
+/**
+ * The arguments of a `git fetch` that leaves `.git/FETCH_HEAD` as it is: a
+ * `git pull` of the user running at the same time reads it. Before git 2.29,
+ * which cannot, the plain `git fetch`. Reads the version of git once.
+ *
+ * @param args - The arguments given to `git fetch`
+ * @returns The arguments to give to `runGit`, with the leading `fetch`
+ * @example
+ * ```ts
+ * await runGit(getGitFetchArgs(['--tags']), { cwd })
+ * // git fetch --no-write-fetch-head --tags
+ * ```
+ */
+export function getGitFetchArgs(args: string[]): string[] {
+  if (canKeepFetchHead === undefined) {
+    const [, major, minor] = /^git version (\d+)\.(\d+)/.exec(tryGitSync(['--version']) ?? '') ?? []
+    canKeepFetchHead = Number(major) > 2 || (Number(major) === 2 && Number(minor) >= 29)
+  }
+
+  return canKeepFetchHead
+    ? ['fetch', '--no-write-fetch-head', ...args]
+    : ['fetch', ...args]
+}

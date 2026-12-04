@@ -69,6 +69,35 @@ describe('Given the packages of a workspace', () => {
       expect(fail).toHaveBeenCalledWith(`package.json not found at ${join(root, 'empty', 'package.json')}`)
       expect(() => readPackageJson(join(root, 'invalid'))).toThrow('missing name or version')
     })
+
+    it('Then skips the directories of the patterns without one, with a debug message only', () => {
+      const fail = vi.fn()
+      const debug = vi.fn()
+      mkdirSync(join(root, 'packages/empty'))
+
+      expect(readPackages({
+        cwd: root,
+        patterns: ['packages/*'],
+        logger: { fail, debug },
+      }).map(pkg => pkg.name)).toEqual(['a'])
+      expect(fail).not.toHaveBeenCalled()
+      expect(debug).toHaveBeenCalledWith(`No package.json in ${join(root, 'packages/empty')} - ignored`)
+    })
+
+    it.each([
+      undefined,
+      ['.'],
+    ])('Then reports the missing one of the root, with the patterns %s', (patterns) => {
+      const fail = vi.fn()
+      rmSync(join(root, 'package.json'))
+
+      expect(readPackages({
+        cwd: root,
+        patterns,
+        logger: { fail },
+      })).toEqual([])
+      expect(fail).toHaveBeenCalledWith(`package.json not found at ${join(root, 'package.json')}`)
+    })
   })
 })
 

@@ -1,4 +1,4 @@
-import type { SocialAnnouncementContent, SocialAnnouncementVariables, SocialLink, TeamsSocialConfig } from '../types'
+import type { Credit, SocialAnnouncementContent, SocialAnnouncementVariables, SocialLink, TeamsSocialConfig } from '../types'
 import type { AnnouncementVersion } from './announcements'
 import { Buffer } from 'node:buffer'
 import process from 'node:process'
@@ -6,6 +6,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { logger } from '@maz-ui/node'
 import { isPrerelease, plural } from '@relizy/core'
 import { fillAnnouncementText, getAnnouncementLinks, resolveAnnouncement } from './announcements'
+import { RELEASE_CREDIT_LABEL, resolveCredit } from './credit'
 import { showPreview } from './progress'
 import { shareBudget } from './slack'
 
@@ -308,11 +309,19 @@ function formatTeamsDate(date: Date, locale: string | undefined): string {
   }
 }
 
+/** The last line of a card: a card shows no SVG, so without the logo */
+function formatTeamsCredit(credit: Credit): string {
+  const name = credit.name.replaceAll(/[\\`*_[\]]/g, String.raw`\$&`)
+  const url = credit.url.replaceAll('(', '%28').replaceAll(')', '%29')
+
+  return `${RELEASE_CREDIT_LABEL} [${name}](${url})`
+}
+
 /**
  * The message posted to the workflow: an Adaptive Card announcing one version
  * (one section), or the release (a section per version under its title)
  */
-export function buildTeamsMessage({ sections, title, badge, locale, date = new Date() }: {
+export function buildTeamsMessage({ sections, title, badge, locale, date = new Date(), credit }: {
   sections: TeamsCardSection[]
   /**
    * Title of a release card (several sections)
@@ -321,6 +330,10 @@ export function buildTeamsMessage({ sections, title, badge, locale, date = new D
   badge?: TeamsSocialConfig['badge']
   locale?: string
   date?: Date
+  /**
+   * Who is credited in the last line of the card
+   */
+  credit?: Credit
 }): Record<string, unknown> {
   const prerelease = sections.every(section => section.prerelease)
   const dateFact = {
@@ -382,6 +395,17 @@ export function buildTeamsMessage({ sections, title, badge, locale, date = new D
         spacing: 'Medium',
         items: getSectionBody(section, { titleSize: 'Medium', facts: [] }),
       })
+    })
+  }
+
+  if (credit) {
+    body.push({
+      type: 'TextBlock',
+      text: formatTeamsCredit(credit),
+      size: 'Small',
+      isSubtle: true,
+      wrap: true,
+      spacing: 'Medium',
     })
   }
 
@@ -514,22 +538,42 @@ export function fitTeamsCard(card: TeamsCard, options: { badge?: TeamsSocialConf
   }
 }
 
-export async function postReleaseToTeams({ cards, webhookUrl, badge, locale, date, dryRun = false }: {
+export async function postReleaseToTeams({ cards, webhookUrl, badge, locale, date, credit, dryRun = false }: {
   cards: TeamsCard[]
   webhookUrl: string
   badge?: TeamsSocialConfig['badge']
   locale?: string
   date?: Date
+  /**
+   * Credit of the last line of the last card
+   */
+  credit?: boolean | Credit
   dryRun?: boolean
 }): Promise<{ posted: number }> {
-  const messages = cards
-    .map(card => fitTeamsCard(card, { badge, locale, date }))
-    .map(card => ({
+  const messages = cards.map((source, index) => {
+    const card = fitTeamsCard(source, { badge, locale, date })
+    const build = (cardCredit?: Credit) => ({
       card,
-      body: JSON.stringify(buildTeamsMessage({ ...card, badge, locale, date })),
-    }))
+      credit: cardCredit,
+      body: JSON.stringify(buildTeamsMessage({
+        ...card,
+        badge,
+        locale,
+        date,
+        credit: cardCredit,
+      })),
+    })
+    // Once for the release, when the card has room left: it never takes the place of the changelog
+    const message = build(index === cards.length - 1
+      ? resolveCredit({ credit })
+      : undefined)
 
-  for (const [index, { card, body }] of messages.entries()) {
+    return message.credit && Buffer.byteLength(message.body) > TEAMS_MAX_PAYLOAD_BYTES
+      ? build()
+      : message
+  })
+
+  for (const [index, { card, credit: cardCredit, body }] of messages.entries()) {
     const size = Buffer.byteLength(body)
 
     if (size > TEAMS_MAX_PAYLOAD_BYTES) {
@@ -544,7 +588,14 @@ export async function postReleaseToTeams({ cards, webhookUrl, badge, locale, dat
         meta: messages.length > 1
           ? [`${index + 1} of ${messages.length}`]
           : [],
-        content: renderTeamsMessagePreview(card),
+        content: [
+          renderTeamsMessagePreview(card),
+          ...(cardCredit
+            ? [
+                formatTeamsCredit(cardCredit),
+              ]
+            : []),
+        ].join('\n\n'),
       })
       continue
     }

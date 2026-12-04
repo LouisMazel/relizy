@@ -120,6 +120,7 @@ export const PROFILE_OPTIONS: Record<ProfileOptionsSection, Record<string, Optio
     formatCmd: null,
     rootChangelog: 'boolean',
     includeCommitBody: 'boolean',
+    groupByPr: 'boolean',
   },
   publish: {
     args: null,
@@ -134,6 +135,10 @@ export const PROFILE_OPTIONS: Record<ProfileOptionsSection, Record<string, Optio
     registries: null,
     skipExistingVersions: 'boolean',
     checkWorkspaceDependencies: 'boolean',
+    // true, false or { tags, packages }: checked by assertValidStaged
+    staged: null,
+    // 'prompt', true or false: checked by assertValidApprove
+    approve: null,
   },
   release: {
     canary: 'boolean',
@@ -172,6 +177,10 @@ export const PROFILE_OPTIONS: Record<ProfileOptionsSection, Record<string, Optio
     extraGuidelines: null,
     systemPromptOverrides: null,
     onlyStable: 'boolean',
+    // true, false or { exclude, maxSize }
+    includeDiff: null,
+    includePrDescription: 'boolean',
+    changelog: null,
     providerRelease: null,
     social: null,
   },

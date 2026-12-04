@@ -229,7 +229,7 @@ describe('Given a repository with a remote and a commit to release', () => {
         data: {
           commit: {
             hash: repository.git('rev-parse', 'HEAD'),
-            message: 'chore(release): bump version to 1.1.0',
+            message: 'chore(release): bump version to 1.1.0\n\nCo-authored-by: relizy[bot] <noreply@relizy.dev>',
           },
           tags: ['v1.1.0'],
         },
@@ -252,7 +252,7 @@ describe('Given a repository with a remote and a commit to release', () => {
       const commit = stepData(events, 'commit-and-tag')
       expect(commit).toMatchObject({
         data: {
-          commit: { message: 'chore(release): bump version to 1.1.0' },
+          commit: { message: 'chore(release): bump version to 1.1.0\n\nCo-authored-by: relizy[bot] <noreply@relizy.dev>' },
         },
       })
       expect(commit).not.toHaveProperty('data.commit.hash')
@@ -279,7 +279,7 @@ describe('Given a repository with a remote and a commit to release', () => {
         data: {
           commit: {
             hash: repository.git('rev-parse', 'HEAD'),
-            message: 'chore(release): bump version to 1.1.0',
+            message: 'chore(release): bump version to 1.1.0\n\nCo-authored-by: relizy[bot] <noreply@relizy.dev>',
           },
           tags: [],
         },

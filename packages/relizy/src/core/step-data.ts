@@ -3,7 +3,8 @@ import type { ResolvedRelizyConfig } from './config'
 import type { BumpStepData, ChangelogStepData, CommitAndTagStepData, PrCommentStepData, ProgressStep, ProviderReleaseStepData, PublishStepData, PublishStepPackage, SocialStepData, SocialStepPost, StepItem } from './events'
 import { getPublishTag } from '@relizy/core'
 import { emitEvent, getRunState } from './events'
-import { getNpmRegistry } from './npm-registry'
+import { buildLegacyRegistryTarget, getNpmRegistry } from './npm-registry'
+import { getTargetPublishAuth } from './publish-checks'
 import { getReleaseUrl } from './social'
 
 /**
@@ -17,7 +18,6 @@ interface RecordedSteps {
   changelogs: ChangelogStepData['files']
   published: PublishStepPackage[]
   commit?: CommitAndTagStepData['commit']
-  prComment?: Omit<PrCommentStepData, 'posted'>
 }
 
 const RECORDED = Symbol('step data')
@@ -52,6 +52,13 @@ export function recordPublishedPackage(pkg: PublishStepPackage): void {
   getRecorded().published.push(pkg)
 }
 
+/** The packages published so far, without taking them */
+export function peekPublishedPackages(): PublishStepPackage[] {
+  return [
+    ...getRecorded().published,
+  ]
+}
+
 /** Forget what a previous run recorded */
 export function clearPublishedPackages(): void {
   getRecorded().published.splice(0)
@@ -60,12 +67,16 @@ export function clearPublishedPackages(): void {
 /** The packages published since the last call, with the registry and the dist-tag */
 export function takePublishStepData(config: ResolvedRelizyConfig, { dryRun }: { dryRun: boolean }): PublishStepData {
   const packages = getRecorded().published.splice(0)
+  const staged = packages.some(pkg => pkg.status === 'staged')
 
   return {
     registry: config.publish.registry || getNpmRegistry(config.cwd),
     tag: getPublishTag(packages[0]?.version ?? '', config.publish.tag),
     dryRun,
     packages,
+    ...(staged
+      ? { auth: getTargetPublishAuth(config, buildLegacyRegistryTarget(config)).mode }
+      : {}),
   }
 }
 
@@ -87,20 +98,17 @@ export function takeCommitAndTagStepData(tags: string[]): CommitAndTagStepData {
   }
 }
 
-/** The pull request about to be commented, none when not detected */
-export function recordPrComment(pr: { number: number, url: string } | null | undefined): void {
-  getRecorded().prComment = pr
-    ? { number: pr.number, url: pr.url }
-    : undefined
-}
-
-/** The pull request commented since the last call */
-export function takePrCommentStepData(posted: boolean): PrCommentStepData {
-  const recorded = getRecorded()
-  const pr = recorded.prComment
-  recorded.prComment = undefined
-
-  return { posted, ...pr }
+/** The comment of the pull request, with why it is not posted */
+export function getPrCommentStepData({ posted, pr, reason }: { posted: boolean, pr?: { number: number, url: string }, reason?: string }): PrCommentStepData {
+  return {
+    posted,
+    ...(pr
+      ? { number: pr.number, url: pr.url }
+      : {}),
+    ...(reason
+      ? { reason }
+      : {}),
+  }
 }
 
 /** The packages of a bump, with their version group */

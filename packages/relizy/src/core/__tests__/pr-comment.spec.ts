@@ -1,9 +1,12 @@
 import type { PullRequestInfo } from '../pr-comment'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { logger } from '@maz-ui/node'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runGitSync } from '../../../../core/src/git-exec'
 import { createMockConfig } from '../../../tests/mocks'
-import { detectPullRequest, findGitHubPR, findGitLabMR, MERGE_PREVIEW_MARKER, postPrComment, PR_COMMENT_MARKER } from '../pr-comment'
+import { detectPullRequest, detectPullRequestWithReason, findGitHubPR, findGitLabMR, MERGE_PREVIEW_MARKER, postPrCommentWithReason, PR_COMMENT_MARKER } from '../pr-comment'
 
 vi.mock('../../../../core/src/git-exec', async importActual => ({
   ...(await importActual<typeof import('../../../../core/src/git-exec')>()),
@@ -340,37 +343,45 @@ describe('Given findGitLabMR function', () => {
   })
 })
 
+function mockApi(routes: Record<string, unknown[]>) {
+  vi.mocked(fetch).mockImplementation((input) => {
+    const url = String(input)
+    const route = Object.keys(routes).find(suffix => url.includes(suffix))
+    return Promise.resolve({
+      ok: true,
+      json: () => Promise.resolve(route
+        ? routes[route]
+        : []),
+    } as Response)
+  })
+}
+
 describe('Given detectPullRequest function', () => {
+  const githubConfig = () => createMockConfig({
+    repo: { provider: 'github', domain: 'github.com', repo: 'user/repo' },
+    tokens: { github: 'test-token' },
+  })
+
   beforeEach(() => {
     vi.clearAllMocks()
   })
 
   describe('When the branch has no open pull request, after a merge', () => {
-    const githubConfig = () => createMockConfig({
-      repo: { provider: 'github', domain: 'github.com', repo: 'user/repo' },
-      tokens: { github: 'test-token' },
-    })
-
+    /** Answers the API by URL: the open pull requests of the branch, the pull requests of the commit */
     it('Then finds the GitHub pull request of the commit', async () => {
       vi.mocked(runGitSync).mockReturnValue('main')
-      vi.mocked(fetch)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: () => Promise.resolve([]),
-        } as Response)
-        .mockResolvedValueOnce({
-          ok: true,
-          json: () => Promise.resolve([
-            { number: 12, html_url: 'https://github.com/user/repo/pull/12' },
-          ]),
-        } as Response)
+      mockApi({
+        '/commits/abc123/pulls': [
+          { number: 12, html_url: 'https://github.com/user/repo/pull/12' },
+        ],
+      })
 
       const result = await detectPullRequest({
         config: githubConfig(),
         sha: 'abc123',
       })
 
-      expect(fetch).toHaveBeenLastCalledWith('https://api.github.com/repos/user/repo/commits/abc123/pulls', expect.anything())
+      expect(fetch).toHaveBeenCalledWith('https://api.github.com/repos/user/repo/commits/abc123/pulls', expect.anything())
       expect(result).toEqual({
         number: 12,
         url: 'https://github.com/user/repo/pull/12',
@@ -405,20 +416,344 @@ describe('Given detectPullRequest function', () => {
 
     it('Then keeps the open pull request of the branch first', async () => {
       vi.mocked(runGitSync).mockReturnValue('feat/parser')
-      vi.mocked(fetch).mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve([
+      mockApi({
+        // The commit is in the open pull request of the branch, not merged
+        '/commits/abc123/pulls': [
+          {
+            number: 3,
+            html_url: 'https://github.com/user/repo/pull/3',
+            merged_at: null,
+            base: { ref: 'main' },
+          },
+        ],
+        '/pulls?': [
           { number: 3, html_url: 'https://github.com/user/repo/pull/3' },
-        ]),
-      } as Response)
+        ],
+      })
 
       const result = await detectPullRequest({
         config: githubConfig(),
         sha: 'abc123',
       })
 
+      expect(result).toEqual({ number: 3, url: 'https://github.com/user/repo/pull/3', provider: 'github' })
+    })
+
+    it('Then without commit, only asks the open pull request of the branch', async () => {
+      vi.mocked(runGitSync).mockReturnValue('feat/parser')
+      mockApi({
+        '/pulls?': [
+          { number: 3, html_url: 'https://github.com/user/repo/pull/3' },
+        ],
+      })
+
+      const result = await detectPullRequest({
+        config: githubConfig(),
+      })
+
       expect(fetch).toHaveBeenCalledTimes(1)
       expect(result?.number).toBe(3)
+    })
+
+    it('Then prefers the pull request merged into the branch over an open one from the branch (main into develop)', async () => {
+      vi.mocked(runGitSync).mockReturnValue('main')
+      mockApi({
+        '/commits/abc123/pulls': [
+          {
+            number: 30,
+            html_url: 'https://github.com/user/repo/pull/30',
+            merged_at: null,
+            base: { ref: 'develop' },
+          },
+          {
+            number: 12,
+            html_url: 'https://github.com/user/repo/pull/12',
+            merged_at: '2026-11-27T10:00:00Z',
+            base: { ref: 'main' },
+          },
+        ],
+        '/pulls?': [
+          { number: 30, html_url: 'https://github.com/user/repo/pull/30' },
+        ],
+      })
+
+      const result = await detectPullRequest({
+        config: githubConfig(),
+        sha: 'abc123',
+      })
+
+      expect(result).toEqual({
+        number: 12,
+        url: 'https://github.com/user/repo/pull/12',
+        provider: 'github',
+        ofCommit: true,
+      })
+    })
+
+    it('Then prefers the GitLab merge request merged into the branch', async () => {
+      vi.mocked(runGitSync).mockReturnValue('main')
+      mockApi({
+        '/repository/commits/abc123/merge_requests': [
+          {
+            iid: 30,
+            web_url: 'https://gitlab.com/user/repo/-/merge_requests/30',
+            state: 'opened',
+            target_branch: 'develop',
+          },
+          {
+            iid: 12,
+            web_url: 'https://gitlab.com/user/repo/-/merge_requests/12',
+            state: 'merged',
+            target_branch: 'main',
+          },
+        ],
+        'merge_requests?state=opened': [
+          { iid: 30, web_url: 'https://gitlab.com/user/repo/-/merge_requests/30' },
+        ],
+      })
+      const config = createMockConfig({
+        repo: { provider: 'gitlab', domain: 'gitlab.com', repo: 'user/repo' },
+        tokens: { gitlab: 'glpat-token' },
+      })
+
+      const result = await detectPullRequest({ config, sha: 'abc123' })
+
+      expect(result).toMatchObject({ number: 12, provider: 'gitlab', ofCommit: true })
+    })
+
+    it('Then prefers the merged pull request of the commit on a detached HEAD', async () => {
+      vi.mocked(runGitSync).mockReturnValue('HEAD')
+      mockApi({
+        '/commits/abc123/pulls': [
+          {
+            number: 30,
+            html_url: 'https://github.com/user/repo/pull/30',
+            merged_at: null,
+            base: { ref: 'develop' },
+          },
+          {
+            number: 12,
+            html_url: 'https://github.com/user/repo/pull/12',
+            merged_at: '2026-11-27T10:00:00Z',
+            base: { ref: 'main' },
+          },
+        ],
+      })
+
+      expect(await detectPullRequest({
+        config: githubConfig(),
+        sha: 'abc123',
+      })).toMatchObject({ number: 12 })
+    })
+
+    it('Then finds nothing without pull request, without error', async () => {
+      vi.mocked(runGitSync).mockReturnValue('main')
+      mockApi({})
+
+      expect(await detectPullRequest({
+        config: githubConfig(),
+        sha: 'abc123',
+      })).toBeNull()
+    })
+  })
+
+  describe('When a prerelease has a merged and an open pull request', () => {
+    const open = { number: 30, html_url: 'https://github.com/user/repo/pull/30' }
+    const merged = {
+      number: 12,
+      html_url: 'https://github.com/user/repo/pull/12',
+      merged_at: '2026-11-27T10:00:00Z',
+      base: { ref: 'develop' },
+    }
+
+    beforeEach(() => {
+      vi.mocked(runGitSync).mockReturnValue('develop')
+      vi.stubEnv('GITHUB_ACTIONS', 'true')
+      mockApi({
+        '/commits/abc123/pulls': [
+          {
+            ...open,
+            merged_at: null,
+            base: { ref: 'main' },
+          },
+          merged,
+        ],
+        '/pulls?': [open],
+      })
+    })
+
+    afterEach(() => vi.unstubAllEnvs())
+
+    const detect = (prerelease: boolean) => detectPullRequest({
+      config: githubConfig(),
+      sha: 'abc123',
+      prerelease,
+    })
+
+    it('Then comments the open one when it is started by hand', async () => {
+      vi.stubEnv('GITHUB_EVENT_NAME', 'workflow_dispatch')
+
+      expect(await detect(true)).toEqual({ number: 30, url: open.html_url, provider: 'github' })
+    })
+
+    it.each(['push', 'workflow_run'])('Then comments the merged one when its merge started it (%s)', async (event) => {
+      vi.stubEnv('GITHUB_EVENT_NAME', event)
+
+      expect(await detect(true)).toMatchObject({ number: 12, ofCommit: true })
+    })
+
+    it('Then a stable version still comments the merged one', async () => {
+      vi.stubEnv('GITHUB_EVENT_NAME', 'workflow_dispatch')
+
+      expect(await detect(false)).toMatchObject({ number: 12, ofCommit: true })
+    })
+
+    it('Then comments the merged one when none is open', async () => {
+      vi.stubEnv('GITHUB_EVENT_NAME', 'workflow_dispatch')
+      mockApi({
+        '/commits/abc123/pulls': [merged],
+      })
+
+      expect(await detect(true)).toMatchObject({ number: 12, ofCommit: true })
+    })
+  })
+
+  describe('When the release runs in the pipeline of a GitLab merge request', () => {
+    const config = () => createMockConfig({
+      repo: { provider: 'gitlab', domain: 'gitlab.acme.com', repo: 'group/repo' },
+      tokens: { gitlab: 'glpat-token' },
+    })
+
+    beforeEach(() => {
+      vi.mocked(runGitSync).mockReturnValue('develop')
+      // The CI of relizy runs on GitHub Actions: its pull request would win over the merge request
+      vi.stubEnv('GITHUB_ACTIONS', undefined)
+      vi.stubEnv('GITLAB_CI', 'true')
+      vi.stubEnv('CI_PIPELINE_SOURCE', 'merge_request_event')
+      vi.stubEnv('CI_MERGE_REQUEST_IID', '1608')
+      vi.stubEnv('CI_MERGE_REQUEST_PROJECT_PATH', 'group/repo')
+      vi.stubEnv('CI_MERGE_REQUEST_PROJECT_URL', 'https://gitlab.acme.com/group/repo')
+      mockApi({
+        '/repository/commits/abc123/merge_requests': [
+          {
+            iid: 1609,
+            web_url: 'https://gitlab.acme.com/group/repo/-/merge_requests/1609',
+            state: 'merged',
+            target_branch: 'develop',
+          },
+        ],
+      })
+    })
+
+    afterEach(() => vi.unstubAllEnvs())
+
+    it.each([true, false])('Then comments this one, not the one merged last (prerelease: %s)', async (prerelease) => {
+      expect(await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+        prerelease,
+      })).toEqual({
+        number: 1608,
+        url: 'https://gitlab.acme.com/group/repo/-/merge_requests/1608',
+        provider: 'gitlab',
+      })
+    })
+
+    it('Then --pr-number still wins', async () => {
+      expect(await detectPullRequest({
+        config: config(),
+        prNumber: 3,
+      })).toMatchObject({ number: 3 })
+    })
+
+    it('When the case of its project differs, Then it is the same', async () => {
+      vi.stubEnv('CI_MERGE_REQUEST_PROJECT_PATH', 'Group/Repo')
+
+      expect(await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+      })).toMatchObject({ number: 1608 })
+    })
+
+    it('When it is a child pipeline of a push, Then comments the merged one', async () => {
+      vi.stubEnv('CI_PIPELINE_SOURCE', 'parent_pipeline')
+      vi.stubEnv('CI_MERGE_REQUEST_IID', '')
+
+      expect(await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+        prerelease: true,
+      })).toMatchObject({ number: 1609, ofCommit: true })
+    })
+
+    it('When it is the one of another project, Then it is not commented', async () => {
+      vi.stubEnv('CI_MERGE_REQUEST_PROJECT_PATH', 'group/other')
+
+      expect(await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+      })).toMatchObject({ number: 1609 })
+    })
+  })
+
+  describe('When a GitHub Actions run is started by the merge of a pull request (pull_request: closed)', () => {
+    let dir: string
+
+    beforeEach(() => {
+      dir = mkdtempSync(join(tmpdir(), 'relizy-pr-event-'))
+      vi.stubEnv('GITHUB_ACTIONS', 'true')
+      vi.stubEnv('GITHUB_EVENT_NAME', 'pull_request')
+      vi.stubEnv('GITHUB_REPOSITORY', 'user/repo')
+    })
+
+    afterEach(() => {
+      vi.unstubAllEnvs()
+      rmSync(dir, { recursive: true, force: true })
+    })
+
+    function useEvent(event: unknown) {
+      const path = join(dir, 'event.json')
+      writeFileSync(path, JSON.stringify(event))
+      vi.stubEnv('GITHUB_EVENT_PATH', path)
+    }
+
+    const config = githubConfig
+
+    it('Then comments the merged pull request of the event, without API call', async () => {
+      useEvent({
+        action: 'closed',
+        pull_request: { number: 42, merged: true, html_url: 'https://github.com/user/repo/pull/42' },
+      })
+
+      const result = await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+      })
+
+      expect(fetch).not.toHaveBeenCalled()
+      expect(result).toEqual({
+        number: 42,
+        url: 'https://github.com/user/repo/pull/42',
+        provider: 'github',
+        ofCommit: true,
+      })
+    })
+
+    it('Then a pull request closed without merge is not used', async () => {
+      useEvent({
+        action: 'closed',
+        pull_request: { number: 42, merged: false, html_url: 'https://github.com/user/repo/pull/42' },
+      })
+      vi.mocked(runGitSync).mockReturnValue('feature')
+      vi.mocked(fetch).mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve([]),
+      } as Response)
+
+      expect(await detectPullRequest({
+        config: config(),
+        sha: 'abc123',
+      })).toBeNull()
     })
   })
 
@@ -671,12 +1006,107 @@ describe('Given detectPullRequest function', () => {
   })
 })
 
+describe('Given a pull request that cannot be looked for', () => {
+  const config = (repo: object, tokens: object) => createMockConfig({ repo, tokens } as any)
+  const github = { provider: 'github', domain: 'github.com', repo: 'user/repo' }
+  const gitlab = { provider: 'gitlab', domain: 'gitlab.com', repo: 'user/repo' }
+
+  beforeEach(() => {
+    vi.mocked(fetch).mockReset()
+    vi.mocked(runGitSync).mockReturnValue('main')
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it.each([
+    [
+      'without token',
+      github,
+      {},
+      /^no GitHub token: set /,
+    ],
+    [
+      'on Bitbucket',
+      { provider: 'bitbucket', domain: 'bitbucket.org', repo: 'user/repo' },
+      { github: 'token' },
+      /^the comments are not supported on bitbucket$/,
+    ],
+    [
+      'without repository',
+      { provider: 'github' },
+      { github: 'token' },
+      /^no repository found/,
+    ],
+  ])('Then tells why %s', async (_, repo, tokens, reason) => {
+    expect(await detectPullRequestWithReason({
+      config: config(repo, tokens),
+    })).toEqual({
+      pr: null,
+      reason: expect.stringMatching(reason),
+    })
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('Then tells the job token of GitLab cannot', async () => {
+    vi.stubEnv('CI_JOB_TOKEN', 'job-token')
+
+    expect(await detectPullRequestWithReason({
+      config: config(gitlab, { gitlab: 'job-token' }),
+    })).toEqual({
+      pr: null,
+      reason: expect.stringContaining('CI_JOB_TOKEN'),
+    })
+  })
+
+  it.each([
+    [
+      'GitHub',
+      github,
+      { github: 'expired' },
+    ],
+    [
+      'GitLab',
+      gitlab,
+      { gitlab: 'expired' },
+    ],
+  ])('Then tells %s refused the token, not that there is none', async (name, repo, tokens) => {
+    vi.mocked(fetch).mockResolvedValue({
+      ok: false,
+      status: 401,
+      text: () => Promise.resolve('Bad credentials'),
+    } as Response)
+
+    expect(await detectPullRequestWithReason({
+      config: config(repo, tokens),
+      sha: 'abc',
+    })).toEqual({ pr: null, reason: `the pull requests could not be read on ${name} (see the warnings)` })
+  })
+
+  it('Then gives no reason when there is just none', async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve([]),
+    } as Response)
+
+    expect(await detectPullRequestWithReason({
+      config: config(github, { github: 'token' }),
+      sha: 'abc',
+    })).toEqual({ pr: null })
+  })
+})
+
 describe('Given PR_COMMENT_MARKER constant', () => {
   it('Then is an HTML comment for identification', () => {
     expect(PR_COMMENT_MARKER).toContain('<!--')
     expect(PR_COMMENT_MARKER).toContain('relizy')
   })
 })
+
+async function postPrComment(options: Parameters<typeof postPrCommentWithReason>[0]) {
+  return (await postPrCommentWithReason(options)).posted
+}
 
 describe('Given postPrComment function', () => {
   const githubPr: PullRequestInfo = {
@@ -714,23 +1144,24 @@ describe('Given postPrComment function', () => {
         repo: { provider: 'gitlab', domain: 'gitlab.com', repo: 'user/repo' },
         tokens: { gitlab: 'job-token' },
       })
-      const warnSpy = vi.spyOn(logger, 'warn')
 
       try {
-        const posted = await postPrComment({
+        const outcome = await postPrCommentWithReason({
           config,
           pr: { number: 7, url: 'https://gitlab.com/user/repo/-/merge_requests/7', provider: 'gitlab' },
           body: commentBody,
         })
 
-        expect(posted).toBe(false)
+        expect(outcome).toEqual({
+          posted: false,
+          reason: expect.stringContaining('(CI_JOB_TOKEN) cannot comment a merge request'),
+        })
       }
       finally {
         vi.unstubAllEnvs()
       }
 
       expect(fetch).not.toHaveBeenCalled()
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('The CI_JOB_TOKEN of GitLab cannot comment merge requests'))
     })
   })
 
@@ -1055,7 +1486,7 @@ describe('Given postPrComment function', () => {
   })
 
   describe('When no token is available', () => {
-    it('Then logs warning and returns without posting', async () => {
+    it('Then tells why, without posting', async () => {
       const config = createMockConfig({
         repo: {
           provider: 'github',
@@ -1069,17 +1500,19 @@ describe('Given postPrComment function', () => {
           mode: 'append',
         },
       })
-      const loggerSpy = vi.spyOn(logger, 'warn')
 
-      await postPrComment({ config, pr: githubPr, body: commentBody })
+      const outcome = await postPrCommentWithReason({ config, pr: githubPr, body: commentBody })
 
       expect(fetch).not.toHaveBeenCalled()
-      expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('token'))
+      expect(outcome).toEqual({
+        posted: false,
+        reason: expect.stringContaining('token'),
+      })
     })
   })
 
   describe('When no repo is configured', () => {
-    it('Then returns false and logs warning', async () => {
+    it('Then tells why', async () => {
       const config = createMockConfig({
         repo: {
           provider: 'github',
@@ -1093,13 +1526,13 @@ describe('Given postPrComment function', () => {
           mode: 'append',
         },
       })
-      const loggerSpy = vi.spyOn(logger, 'warn')
 
-      const result = await postPrComment({ config, pr: githubPr, body: commentBody })
-
-      expect(result).toBe(false)
+      const outcome = await postPrCommentWithReason({ config, pr: githubPr, body: commentBody })
       expect(fetch).not.toHaveBeenCalled()
-      expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('repository'))
+      expect(outcome).toEqual({
+        posted: false,
+        reason: expect.stringContaining('repository'),
+      })
     })
   })
 
@@ -1179,7 +1612,7 @@ describe('Given postPrComment function', () => {
   })
 
   describe('When provider is unsupported', () => {
-    it('Then returns false and logs warning', async () => {
+    it('Then tells why', async () => {
       const config = createMockConfig({
         repo: {
           provider: 'bitbucket' as any,
@@ -1190,7 +1623,6 @@ describe('Given postPrComment function', () => {
           mode: 'append',
         },
       })
-      const loggerSpy = vi.spyOn(logger, 'warn')
 
       const pr: PullRequestInfo = {
         number: 1,
@@ -1198,10 +1630,11 @@ describe('Given postPrComment function', () => {
         provider: 'bitbucket' as any,
       }
 
-      const result = await postPrComment({ config, pr, body: commentBody })
-
-      expect(result).toBe(false)
-      expect(loggerSpy).toHaveBeenCalledWith(expect.stringContaining('not supported'))
+      const outcome = await postPrCommentWithReason({ config, pr, body: commentBody })
+      expect(outcome).toEqual({
+        posted: false,
+        reason: expect.stringContaining('not supported'),
+      })
     })
   })
 

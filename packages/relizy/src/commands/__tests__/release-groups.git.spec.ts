@@ -96,7 +96,7 @@ describe('Given a release with version groups on a real git repository', () => {
     it('Then creates a single release commit with the tags of both groups', async () => {
       await release({ yes: true })
 
-      expect(git('log', '-1', '--format=%B')).toBe('chore(release): bump version to 6.20.0\n\n@scope/components@6.20.0, @scope/nav@2.0.0')
+      expect(git('log', '-1', '--format=%B')).toBe('chore(release): bump version to 6.20.0\n\n@scope/components@6.20.0, @scope/nav@2.0.0\n\nCo-authored-by: relizy[bot] <noreply@relizy.dev>')
       expect(git('rev-list', '--count', 'HEAD')).toBe('4')
       expect(git('tag', '--points-at', 'HEAD').split('\n').sort()).toEqual(['@scope/nav@2.0.0', 'v6.20.0'])
       expect(git('status', '--porcelain')).toBe('')
@@ -130,7 +130,7 @@ describe('Given a release with version groups on a real git repository', () => {
       expect(readVersion('.')).toBe('6.20.0')
       expect(readVersion('shared/login')).toBe('2.0.1')
       expect(releaseRepo.publishedPackages.map(({ name, version }) => `${name}@${version}`)).toEqual(['@scope/login@2.0.1'])
-      expect(git('log', '-1', '--format=%B')).toBe('chore(release): bump 1 packages\n\n@scope/login@2.0.1')
+      expect(git('log', '-1', '--format=%B')).toBe('chore(release): bump 1 packages\n\n@scope/login@2.0.1\n\nCo-authored-by: relizy[bot] <noreply@relizy.dev>')
       expect(git('tag', '--points-at', 'HEAD')).toBe('@scope/login@2.0.1')
       expect(readFileSync(join(releaseRepo.cwd, 'CHANGELOG.md'), 'utf8')).not.toContain('fix the form')
       // Two releases on a real repository: slow when the machine is loaded
@@ -206,7 +206,7 @@ describe('Given a release with version groups on a real git repository', () => {
       expect(readVersion('shared/login')).toBe('2.0.0')
       expect(releaseRepo.publishedPackages.map(({ name, version }) => `${name}@${version}`)).toEqual(['@scope/components@6.20.0', '@scope/nav@1.2.1'])
       expect(git('tag', '--points-at', 'HEAD').split('\n').sort()).toEqual(['@scope/nav@1.2.1', 'v6.20.0'])
-      expect(git('log', '-1', '--format=%B')).toBe('chore(release): bump version to 6.20.0\n\n@scope/components@6.20.0, @scope/nav@1.2.1')
+      expect(git('log', '-1', '--format=%B')).toBe('chore(release): bump version to 6.20.0\n\n@scope/components@6.20.0, @scope/nav@1.2.1\n\nCo-authored-by: relizy[bot] <noreply@relizy.dev>')
     })
 
     it('Then bumps the selective group for a package depending on a package of an independent group', async () => {

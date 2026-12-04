@@ -9,10 +9,11 @@ import { fileURLToPath } from 'node:url'
 import { AGENT_TARGETS, logger, printBanner } from '@maz-ui/node'
 import { getCIName, isInCI } from '@relizy/core'
 import { Command, InvalidArgumentError, Option } from 'commander'
-import { bump, changelog, commitlint, init, INIT_STEPS, mcpInit, mcpUpdate, mergePreview, prComment, providerRelease, publish, release, social, sync } from './commands'
+import { bump, changelog, commitlint, init, INIT_STEPS, mcpInit, mcpUpdate, mergePreview, prComment, providerRelease, publish, release, social, stage, sync, trust } from './commands'
 import { isErrorReported, isRelizyCancelError } from './core/errors'
 import { setDryRunOptions } from './core/progress'
-import { enableCliUi } from './core/release-ui'
+import { enableCliUi, moveCliUiToStderr } from './core/release-ui'
+import { getReportOverride } from './core/report-override'
 
 const hasSilentFlag = process.argv.includes('--log-level') && process.argv.includes('silent')
 // The other commands start with their own title line
@@ -145,14 +146,6 @@ function parseGroupNames(value: string): string[] {
   return value.split(',').map(name => name.trim()).filter(Boolean)
 }
 
-/** The files of the report given on the command line, if any */
-function getReportOverride(options: { reportJson?: string, reportDotenv?: string, reportMarkdown?: string }) {
-  const report = { json: options.reportJson, dotenv: options.reportDotenv, markdown: options.reportMarkdown }
-  return Object.values(report).some(Boolean)
-    ? report
-    : undefined
-}
-
 function privatePackagesOption() {
   return new Option('--private-packages <mode>', 'What to do with the private packages, overrides monorepo.privatePackages (release: version them, never publish them)').choices(['ignore', 'release'])
 }
@@ -254,6 +247,8 @@ program
   .option('--no-format-cmd', 'Do not format the changelogs (no formatter detected)')
   .option('--no-root-changelog', 'Skip generation of root changelog file')
   .addOption(privatePackagesOption())
+  .option('--ai', 'Force-enable AI for the changelogs')
+  .option('--no-ai', 'Force-disable AI for the changelogs')
   .action(async (options) => {
     try {
       await changelog({
@@ -267,6 +262,14 @@ program
         logLevel: program.opts().logLevel,
         configName: program.opts().config,
         profile: program.opts().profile,
+        safetyCheck: hasCliFlag('--no-safety-check')
+          ? false
+          : undefined,
+        ai: hasCliFlag('--ai')
+          ? true
+          : hasCliFlag('--no-ai')
+            ? false
+            : undefined,
         groups: program.opts().group,
         privatePackages: options.privatePackages,
       })
@@ -286,9 +289,15 @@ program
   .option('--build-cmd <cmd>', 'Command to build packages before publish (e.g. "pnpm build")')
   .option('--publish-token <token>', 'Registry token, instead of tokens.registry (npm, pnpm and bun)')
   .option('--skip-existing-versions', 'Skip packages whose version already exists on the registry instead of failing')
+  .option('--staged', 'Stage the versions on npm for approval instead of publishing them, canaries included (like publish.staged: true)')
+  .option('--no-staged', 'Publish the versions directly, without staging (like publish.staged: false)')
+  .option('--approve', 'Approve the versions the run staged without asking, with one 2FA (like publish.approve: true)')
+  .option('--no-approve', 'Never approve the versions the run staged: approve them later (like publish.approve: false)')
   .action(async (options) => {
     try {
       await publish({
+        staged: getCliSwitch('staged'),
+        approve: getCliSwitch('approve'),
         registry: options.registry,
         tag: options.tag,
         access: options.access,
@@ -406,6 +415,9 @@ program
   .option('--install', 'Write the commit-msg hook running relizy commitlint (in .husky/ when husky is set up)')
   .option('--force', 'Replace an existing commit-msg hook with --install')
   .action(async (options) => {
+    if (options.format === 'json') {
+      moveCliUiToStderr()
+    }
     try {
       const { errorCount } = await commitlint({
         edit: options.edit,
@@ -422,7 +434,8 @@ program
         logLevel: program.opts().logLevel,
       })
       if (errorCount > 0) {
-        process.exit(1)
+        // Not process.exit(): it truncates a long report written to a pipe
+        process.exitCode = 1
       }
     }
     catch (error) {
@@ -436,7 +449,7 @@ program
       else {
         logger.error('Failed to lint the commits -', message)
       }
-      process.exit(1)
+      process.exitCode = 1
     }
   })
 
@@ -454,6 +467,120 @@ program
       workflow: options.workflow,
       only: options.only,
     })
+  })
+
+const stageCommand = program
+  .command('stage')
+  .description('The versions staged on npm, awaiting approval: list, approve (one 2FA) or reject them, with your npm login')
+
+/** Runs a subcommand of `relizy stage` with the global options */
+async function runStageCommand(action: 'list' | 'approve' | 'reject', packages: string[], options: { all?: boolean, otp?: string, json?: boolean }) {
+  if (options.json) {
+    moveCliUiToStderr()
+  }
+  try {
+    const response = await stage({
+      action,
+      packages,
+      all: options.all,
+      otp: options.otp,
+      dryRun: program.opts().dryRun,
+      logLevel: program.opts().logLevel,
+      configName: program.opts().config,
+      profile: program.opts().profile,
+    })
+    if (options.json) {
+      process.stdout.write(`${JSON.stringify(action === 'list'
+        ? response.staged
+        : response.results, null, 2)}\n`)
+    }
+  }
+  catch (error) {
+    exitWithError(`Failed to ${action} the staged versions -`, error)
+  }
+}
+
+stageCommand
+  .command('list')
+  .description('List the staged versions of the public packages of the project (read-only)')
+  .option('--json', 'Print the staged versions as JSON')
+  .action(options => runStageCommand('list', [], options))
+
+stageCommand
+  .command('approve [packages...]')
+  .description('Approve the staged versions of these packages, --all, or the ones chosen in the terminal, with one 2FA')
+  .option('--all', 'Every staged version of the public packages of the project')
+  .option('--otp <code>', 'The 2FA code of npm')
+  .option('--json', 'Print the results as JSON')
+  .action((packages: string[], options) => runStageCommand('approve', packages, options))
+
+stageCommand
+  .command('reject [packages...]')
+  .description('Reject the staged versions of these packages, --all, or the ones chosen in the terminal, after a confirmation (final)')
+  .option('--all', 'Every staged version of the public packages of the project')
+  .option('--otp <code>', 'The 2FA code of npm')
+  .option('--json', 'Print the results as JSON')
+  .action((packages: string[], options) => runStageCommand('reject', packages, options))
+
+program
+  .command('trust [packages...]')
+  .description('Set up the npm trusted publishers of the packages from the release workflow files, with your npm login and one 2FA')
+  .option('--all', 'Every public package of the project (the default)')
+  .option('--replace', 'Revoke and recreate the configurations of the workflow that differ, after a confirmation')
+  .option('--file <file>', 'The release workflow file, instead of the ones found')
+  .option('--repo <owner/repo>', 'GitHub repository, instead of the git remote')
+  .option('--project <group/project>', 'GitLab project, instead of the git remote')
+  .option('--env <name>', 'Environment of the job, instead of the one read in the workflow')
+  .option('--otp <code>', 'The 2FA code of npm')
+  .option('--yes', 'Answer yes to the confirmations (replace, write publish.staged)')
+  .option('--circleci-org-id <id>', 'CircleCI organization id (Organization Settings > Overview)')
+  .option('--circleci-project-id <id>', 'CircleCI project id (Project Settings > Overview)')
+  .option('--circleci-pipeline-definition-id <id>', 'CircleCI pipeline definition id (Project Settings > Project Setup)')
+  .option('--circleci-vcs-origin <origin>', 'CircleCI repository, e.g. github.com/owner/repo')
+  .option('--circleci-context-id <id...>', 'CircleCI context ids (Organization Settings > Contexts)')
+  .action(async (packages: string[], options) => {
+    try {
+      const circleciFlags = {
+        '--circleci-org-id': options.circleciOrgId,
+        '--circleci-project-id': options.circleciProjectId,
+        '--circleci-pipeline-definition-id': options.circleciPipelineDefinitionId,
+        '--circleci-vcs-origin': options.circleciVcsOrigin,
+      }
+      const missingCircleci = Object.entries(circleciFlags).filter(([, value]) => !value).map(([flag]) => flag)
+      if (missingCircleci.length > 0 && missingCircleci.length < 4) {
+        throw new Error(`A CircleCI trusted publisher needs all of --circleci-org-id, --circleci-project-id, --circleci-pipeline-definition-id and --circleci-vcs-origin: missing ${missingCircleci.join(', ')}`)
+      }
+      const circleci = options.circleciOrgId
+        ? {
+            orgId: options.circleciOrgId,
+            projectId: options.circleciProjectId,
+            pipelineDefinitionId: options.circleciPipelineDefinitionId,
+            vcsOrigin: options.circleciVcsOrigin,
+            ...(options.circleciContextId
+              ? { contextIds: options.circleciContextId }
+              : {}),
+          }
+        : undefined
+      await trust({
+        packages,
+        all: options.all,
+        replace: options.replace,
+        file: options.file,
+        repo: options.repo,
+        project: options.project,
+        env: options.env,
+        otp: options.otp,
+        yes: options.yes,
+        circleci,
+        dryRun: program.opts().dryRun,
+        logLevel: program.opts().logLevel,
+        configName: program.opts().config,
+        profile: program.opts().profile,
+      })
+    }
+    catch (error) {
+      exitWithError('Failed to set up trusted publishing -', error)
+    }
   })
 
 const mcp = program
@@ -600,12 +727,14 @@ mergePreviewCommand
   .option('--token <token>', 'Git token (github or gitlab)')
   .option('--publish-token <token>', 'Registry token, instead of tokens.registry (npm, pnpm and bun)')
   .addOption(privatePackagesOption())
+  .option('--comment', 'Comment the pull request (default: mergePreview.comment in its pipeline, off outside: the preview of --pr-number is only printed)')
   .option('--no-comment', 'Do not comment the pull request')
   .addOption(prCommentModeOption())
-  .option('--check', 'Set the commit status relizy/merge-preview (default: mergePreview.check)')
+  .option('--check', 'Set the commit status relizy/merge-preview (default: mergePreview.check in the pipeline of the pull request, off outside)')
   .option('--no-check', 'Do not set the commit status')
   .option('--commitlint', 'Lint the commits of the pull request, as warnings (default: mergePreview.commitlint)')
   .option('--no-commitlint', 'Do not lint the commits of the pull request')
+  .option('--next-release', 'The merge does not release (a pull request into develop): show the versions of the next release instead of the release of the merge')
   .option('--report-json <file>', 'Write the report of the preview to this JSON file')
   .option('--report-markdown <file>', 'Write the preview to this markdown file, e.g. for an artifact of GitLab CI')
   .action(async (options) => {
@@ -631,12 +760,11 @@ mergePreviewCommand
         token: options.token,
         publishToken: options.publishToken,
         privatePackages: options.privatePackages,
-        comment: hasCliFlag('--no-comment')
-          ? false
-          : undefined,
+        comment: getCliSwitch('comment'),
         prCommentMode: options.prCommentMode,
         check: getCliSwitch('check'),
         commitlint: getCliSwitch('commitlint'),
+        nextRelease: options.nextRelease,
         prNumber: program.opts().prNumber,
         logLevel: program.opts().logLevel,
         configName: program.opts().config,
@@ -703,6 +831,10 @@ program
   .option('--yes', 'Skip confirmation prompt about bumping packages')
   .option('--publish-token <token>', 'Registry token, instead of tokens.registry (npm, pnpm and bun)')
   .option('--skip-existing-versions', 'Skip packages whose version already exists on the registry instead of failing')
+  .option('--staged', 'Stage the versions on npm for approval instead of publishing them, canaries included (like publish.staged: true)')
+  .option('--no-staged', 'Publish the versions directly, without staging (like publish.staged: false)')
+  .option('--approve', 'Approve the versions the run staged without asking, with one 2FA (like publish.approve: true)')
+  .option('--no-approve', 'Never approve the versions the run staged: approve them later (like publish.approve: false)')
   .option('--canary', 'Publish a canary release from the current commit')
   .addOption(privatePackagesOption())
   .option('--ai', 'Force-enable AI for release notes and social posts')
@@ -710,11 +842,15 @@ program
   .option('--report-json <file>', 'Write the report of the release to this JSON file')
   .option('--report-dotenv <file>', 'Write the outputs of the release to this dotenv file (RELIZY_RELEASED=true...), for the artifacts:reports:dotenv of GitLab CI')
   .option('--report-markdown <file>', 'Write the summary of the release to this markdown file, e.g. for an artifact of GitLab CI')
+  .addOption(new Option('--report-status [mode]', 'Set the commit status relizy/release while the release runs, in GitHub Actions and GitLab CI; auto: unless the config says otherwise, and without warning when it cannot be set (default: release.report.status)').choices(['auto']))
+  .option('--no-report-status', 'Do not set the commit status relizy/release')
   .addOption(slackFormatOption())
   .action(async (options) => {
     try {
       await release({
         type: getReleaseType(options),
+        staged: getCliSwitch('staged'),
+        approve: getCliSwitch('approve'),
         preid: options.preid,
         suffix: options.suffix,
         canary: options.canary,
@@ -788,7 +924,11 @@ program
             ? false
             : undefined,
         slackFormat: options.slackFormat,
-        report: getReportOverride(options),
+        report: getReportOverride(options, {
+          status: hasCliFlag('--no-report-status')
+            ? false
+            : options.reportStatus,
+        }),
       })
     }
     catch (error) {

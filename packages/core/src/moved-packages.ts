@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs'
 import { join, posix } from 'node:path'
+import { cachedGitRead } from './git-cache'
 import { runGitSync } from './git-exec'
 import { parseNameStatus } from './git-refs'
 
@@ -24,7 +25,11 @@ function isPackageJson(path: string): boolean {
 
 function readPackageName(ref: string, cwd: string): string | undefined {
   try {
-    const content = runGitSync(['show', ref], { cwd })
+    const content = cachedGitRead({
+      key: ['show', ref],
+      cwd,
+      read: () => runGitSync(['show', ref], { cwd }),
+    })
 
     return (JSON.parse(content) as { name?: string }).name
   }

@@ -53,7 +53,7 @@ export interface SetupRelizyAgentsOptions {
   docsDir?: string
 }
 
-/** Default agents of a project: the detected ones, else Claude Code and `AGENTS.md` (read by Codex, Cline, Zed...) */
+/** Default agents of a project: the detected ones, else Claude Code and `AGENTS.md` (read by Cline, Zed...) */
 export function getDefaultAgentTargets(cwd: string): AgentTarget[] {
   const detected = detectAgentTargets(cwd)
 
@@ -65,6 +65,7 @@ export function getDefaultAgentTargets(cwd: string): AgentTarget[] {
 /** Agents offered by `relizy init` and `relizy mcp init`, in the order of the question */
 const AGENT_LABELS: Record<AgentTarget, string> = {
   'claude': 'Claude Code',
+  'codex': 'Codex',
   'vscode': 'GitHub Copilot (VS Code)',
   'cursor': 'Cursor',
   'gemini': 'Gemini CLI',
@@ -74,7 +75,7 @@ const AGENT_LABELS: Record<AgentTarget, string> = {
   'warp': 'Warp',
   'kiro': 'Kiro',
   'roo': 'Roo Code',
-  'agents-md': 'Codex, Cline, Zed or another agent',
+  'agents-md': 'Cline, Zed or another agent',
 }
 
 /** The agents with `AGENTS.md` as soon as one is not Claude Code: it holds their rules */

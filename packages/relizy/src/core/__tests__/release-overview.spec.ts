@@ -127,6 +127,51 @@ describe('Given getReleaseOverview function', () => {
 
       expect(overview.groups[0]!.packages[0]).toEqual(expect.objectContaining({ oldVersion: '1.2.0', newVersion: '1.3.0' }))
     })
+
+    it.each([
+      [
+        'a repository release it starts at',
+        'v6.21.0',
+        {},
+        '6.21.0',
+      ],
+      [
+        'its creation, for a first stable version',
+        '__NEW_PACKAGE__',
+        {},
+        '7.0.0',
+      ],
+      [
+        'another tag with --from',
+        'v6.21.0',
+        { from: 'v6.21.0' },
+        '7.0.0-beta.0',
+      ],
+      [
+        'a commit',
+        'a1b2c3d',
+        {},
+        '7.0.0-beta.0',
+      ],
+    ])('Then compares with %s', (_, fromTag, options, oldVersion) => {
+      const overview = getReleaseOverview({
+        config: {
+          ...createMockConfig({
+            bump: { type: 'release' },
+            monorepo: { versionMode: 'independent' },
+          }),
+          ...options,
+        },
+        bumpResult: {
+          bumped: true,
+          bumpedPackages: [
+            bumped('@scope/nav', '7.0.0-beta.0', '7.0.0', fromTag),
+          ],
+        },
+      })
+
+      expect(overview.groups[0]!.packages[0]).toMatchObject({ oldVersion, newVersion: '7.0.0' })
+    })
   })
 
   describe('When the release has version groups', () => {

@@ -85,7 +85,7 @@ See the [`HookContext`](./../typedoc/interfaces/HookContext.md) and [`ReleaseOve
 
 - **Type:** `(config, dryRun, { commits: GitCommit[], changelog: string }) => string | void | null | undefined | Promise<...>`
 
-Rewrites a generated changelog: called once for the changelog of each package and for the root changelog (in `independent` mode, the root changelog gathers the rewritten changelogs of the packages, without a call of its own), as written in the `CHANGELOG.md` files (not for the provider releases nor the social posts). Return a string to replace `changelog`, or nothing to keep it. With version groups, `config` is the config of the group of the changelog. To rewrite the release notes and the posts with AI, see [AI](./ai.md).
+Rewrites a generated changelog: called once for the changelog of each package and for the root changelog (in `independent` mode, the root changelog gathers the rewritten changelogs of the packages, without a call of its own), as written in the `CHANGELOG.md` files (not for the provider releases nor the social posts). Return a string to replace `changelog`, or nothing to keep it. With version groups, `config` is the config of the group of the changelog. To rewrite the changelogs (before this hook), the release notes and the posts with AI, see [AI](./ai.md).
 
 ```ts
 export default defineConfig({

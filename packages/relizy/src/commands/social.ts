@@ -1,15 +1,16 @@
 import type { ChatPostMessageResponse } from '@slack/web-api'
 import type { TweetV2PostTweetResult } from 'twitter-api-v2'
 import type { PackageBumpEntry, ReleaseLine, ReleaseOverview, ResolvedRelizyConfig, TeamsCard, TeamsVersion } from '../core'
-import type { AIReleaseContext, AISocialPlatform } from '../core/ai'
+import type { AIChangelogLines, AIReleaseContext, AISocialPlatform } from '../core/ai'
 import type { BumpResultTruthy, GitCommit, GroupBumpResult, HookContext, SlackChangelogFormat, SlackOptions, SlackReleaseSection, SocialLink, SocialNetworkResult, SocialOptions, SocialResult, SocialTemplateVariables, TweetSection } from '../types'
 import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
-import { collectContributorNames, filterOutPrivatePackages, getPosixRelativePath, isBumpedPackage, isPrerelease, withGitCache } from '@relizy/core'
+import { collectContributorNames, filterOutPrivatePackages, getIndependentTag, getPosixRelativePath, isBumpedPackage, isPrerelease, withGitCache } from '@relizy/core'
 import { assertVersionGroupsOption, checkTeamsWebhookUrl, executeHook, extractChangelogHighlights, fillAnnouncementText, fillSocialTemplate, generateChangelog, getAnnouncementLinks, getAnnouncementVariables, getHookContext, getKnownReleaseVersions, getPackageCommits, getPackagesOrBumpedPackages, getReleaseLines, getReleaseOverview, getReleaseTag, getReleaseTargets, getReleaseTitle, getReleaseUrl, getRootPackage, getSlackToken, getSlackWebhookUrl, getSocialChangelog, getSocialTemplateVariables, getTeamsCardSection, getTeamsWebhookUrl, getTweetLength, getTwitterCredentials, getVersionGroupTitle, hasVersionGroups, isExcludedLine, isPrereleaseOnlyRelease, isStepLeftOutByEveryGroup, keepReleaseLines, loadRelizyConfig, postReleaseToSlack, postReleaseToTeams, postReleaseToTwitter, readPackageJson, resolveAnnouncement, resolveSlackPostMaxLength, resolveTags, resolveTeamsAnnouncements, withoutPrivatePackages } from '../core'
 import { aiSafetyCheck, applyAIOverride, generateAISocialChangelog, generateAISocialReleases, isAIRewritingVersion, isAIRunInRelease, isAISocialEnabled } from '../core/ai'
 import { runWithEvents } from '../core/events'
 import { reportProgress } from '../core/progress'
+import { getReleasedConfig, getReleasedPackages, getReleasedRoot, getReleasedRootPackages, getVersionBeforeRelease } from '../core/released'
 import { emitStepItem, getSocialStepData, toSocialStepPost } from '../core/step-data'
 import { runCommand } from './run-command'
 
@@ -51,6 +52,49 @@ function isPostedInRelease(config: ResolvedRelizyConfig, platform: AISocialPlatf
     : config.social[platform]?.onlyStable ?? true
 
   return !onlyStable || !isPrereleaseOnlyRelease(config, versions)
+}
+
+const SOCIAL_PLATFORMS = ['twitter', 'slack', 'teams'] as const
+
+/**
+ * Why the social step of `relizy release` posts nothing although
+ * `release.social` is on, undefined when it posts: no platform enabled,
+ * versions awaiting approval, or (with the versions of the release) every
+ * enabled platform leaving out the prereleases with its `onlyStable`. The
+ * release and `previewRelease()` decide with it; the reason is the text the
+ * release logs and reports.
+ */
+export function getSocialStepSkip(config: ResolvedRelizyConfig, { awaitingApproval = false, versions }: {
+  /** Versions of the run are staged and not approved yet */
+  awaitingApproval?: boolean
+  /** The versions of the release, to apply the `onlyStable` of each platform */
+  versions?: string[]
+} = {}): { reason: string, disabledBy?: string } | undefined {
+  if (!isAnySocialPlatformEnabled(config)) {
+    return { reason: 'no platform enabled', disabledBy: 'social' }
+  }
+
+  if (awaitingApproval) {
+    // `publish.approve: false` names the option; in CI, npm never approves whatever the option
+    return {
+      reason: 'versions awaiting approval: run "relizy social" once approved',
+      ...(config.publish.approve === false && { disabledBy: 'publish.approve' }),
+    }
+  }
+
+  if (versions) {
+    const enabled = SOCIAL_PLATFORMS.filter(platform => config.social?.[platform]?.enabled)
+
+    if (enabled.every(platform => !isPostedInRelease(config, platform, versions))) {
+      // As the report of the release: `slack: prerelease, teams: prerelease`
+      return {
+        reason: enabled.map(platform => `${platform}: prerelease`).join(', '),
+        disabledBy: enabled.map(platform => `social.${platform}.onlyStable`).join(', '),
+      }
+    }
+  }
+
+  return undefined
 }
 
 // eslint-disable-next-line complexity, sonarjs/cognitive-complexity
@@ -384,6 +428,7 @@ async function handleSlackPost({
         postMaxLength: slackConfig.postMaxLength,
         changelogFormat: getSlackChangelogFormat(config),
         announcement,
+        credit: config.credit,
         dryRun,
       })
 
@@ -421,7 +466,7 @@ interface CollectedRelease {
    * Changelogs of the versions: by package name in `independent` mode, under
    * `ROOT_VERSION` for the root version
    */
-  changelogs: Map<string, { minified: string, rich: string }>
+  changelogs: Map<string, VersionChangelog>
   commits: GitCommit[]
   /**
    * Tag of the root version, as resolved for the post (`--to`)
@@ -430,6 +475,24 @@ interface CollectedRelease {
 }
 
 const ROOT_VERSION = ''
+
+/**
+ * The changelog of a version, with its lines for the AI
+ */
+interface VersionChangelog extends AIChangelogLines {
+  minified: string
+  rich: string
+}
+
+async function collectChangelog(packagePath: string, generate: (minify: boolean, onLines?: (lines: GitCommit[]) => void) => Promise<string>): Promise<VersionChangelog> {
+  let lines: GitCommit[] = []
+  const minified = await generate(true)
+  const rich = await generate(false, (rendered) => {
+    lines = rendered
+  })
+
+  return { minified, rich, lines, packagePath }
+}
 
 /**
  * How the Slack message renders its changelog: rich text with `changelog: 'full'`
@@ -447,6 +510,10 @@ interface AnnouncedVersion {
   line: ReleaseLine
   minified: string
   rich: string
+  /**
+   * Its lines, for the AI
+   */
+  changelog?: AIChangelogLines
   /**
    * Directory of its `CHANGELOG.md`, relative to the root of the repository
    * (`''` for the root), undefined when relizy writes none
@@ -471,7 +538,11 @@ async function collectIndependentRelease({ config, options, bumpResult, dryRun }
   bumpResult: BumpResultTruthy | undefined
   dryRun: boolean
 }): Promise<CollectedRelease> {
-  const packages = filterOutPrivatePackages(await getPackagesOrBumpedPackages({
+  // Alone, the last release: its packages are already bumped and tagged
+  const releasedPackages = bumpResult
+    ? undefined
+    : await getReleasedPackages(config)
+  const packages = filterOutPrivatePackages(releasedPackages ?? await getPackagesOrBumpedPackages({
     config,
     bumpResult,
     suffix: options.suffix ?? config.bump.suffix,
@@ -492,9 +563,14 @@ async function collectIndependentRelease({ config, options, bumpResult, dryRun }
       continue
     }
 
-    const generate = (minify: boolean) => generateChangelog({
+    // The commits made since the last release are not its own
+    const releasedTo = releasedPackages && (config.to || getIndependentTag({ name: pkg.name, version: newVersion }))
+
+    const generate = (minify: boolean, onLines?: (lines: GitCommit[]) => void) => generateChangelog({
       pkg: { ...pkg, fromTag: from },
-      config,
+      config: releasedTo
+        ? { ...config, to: releasedTo }
+        : config,
       dryRun,
       newVersion,
       include: {
@@ -504,15 +580,19 @@ async function collectIndependentRelease({ config, options, bumpResult, dryRun }
         contributors: false,
       },
       minify,
+      transformBody: onLines && ((body, lines) => {
+        onLines(lines)
+        return body
+      }),
     })
 
-    changelogs.set(pkg.name, { minified: await generate(true), rich: await generate(false) })
+    changelogs.set(pkg.name, await collectChangelog(pkg.path, generate))
 
-    // `to` is HEAD because the release tags do not exist yet at this stage of the release flow
+    // Without released tag, `to` is HEAD: the release tags do not exist yet at this stage of the release flow
     addCommits(commitsByHash, await getPackageCommits({
       pkg,
       from,
-      to: 'HEAD',
+      to: releasedTo ?? 'HEAD',
       config,
       changelog: true,
       dryRun,
@@ -524,7 +604,9 @@ async function collectIndependentRelease({ config, options, bumpResult, dryRun }
       bumped: true,
       bumpedPackages: packages.map(pkg => ({
         ...pkg,
-        oldVersion: (isBumpedPackage(pkg) && pkg.oldVersion) || pkg.version,
+        oldVersion: (isBumpedPackage(pkg) && pkg.oldVersion)
+          || (releasedPackages && getVersionBeforeRelease(pkg, getIndependentTag({ name: pkg.name, version: pkg.version }), config.cwd))
+          || pkg.version,
         newVersion: (isBumpedPackage(pkg) && pkg.newVersion) || pkg.version,
       })),
     },
@@ -536,13 +618,14 @@ async function collectIndependentRelease({ config, options, bumpResult, dryRun }
 }
 
 /**
- * The root version of a `unified`/`selective` release, with its changelog
+ * The root version of a `unified`/`selective` release, with its changelog.
+ * Undefined, alone, when the last release left its version group out.
  */
 async function collectRootRelease({ config, bumpResult, dryRun }: {
   config: ResolvedRelizyConfig
   bumpResult: BumpResultTruthy | undefined
   dryRun: boolean
-}): Promise<CollectedRelease> {
+}): Promise<CollectedRelease | undefined> {
   const rootPackageRead = readPackageJson(config.cwd)
 
   if (!rootPackageRead) {
@@ -550,15 +633,34 @@ async function collectRootRelease({ config, bumpResult, dryRun }: {
   }
 
   const newVersion = bumpResult?.newVersion || rootPackageRead.version
-  const { from, to } = await resolveTags<'social'>({
-    config,
-    step: 'social',
-    newVersion,
-    pkg: rootPackageRead,
-  })
+  // Alone, the last release: its version is already bumped and tagged
+  const releasedRoot = bumpResult
+    ? undefined
+    : await getReleasedRoot(rootPackageRead, config)
+
+  if (releasedRoot === null) {
+    logger.info('The last release left the root version out: it is not announced')
+    return undefined
+  }
+
+  const { from, to } = releasedRoot
+    ? { from: releasedRoot.from, to: config.to || releasedRoot.tag }
+    : await resolveTags<'social'>({
+        config,
+        step: 'social',
+        newVersion,
+        pkg: rootPackageRead,
+      })
   const fromTag = bumpResult?.fromTag || from
+  // The commits made since the last release are not its own
+  const releaseConfig = releasedRoot
+    ? {
+        ...getReleasedConfig(config),
+        to,
+      }
+    : config
   const rootPackage = bumpResult?.rootPackage || await getRootPackage({
-    config,
+    config: releaseConfig,
     force: false,
     suffix: undefined,
     changelog: true,
@@ -567,9 +669,9 @@ async function collectRootRelease({ config, bumpResult, dryRun }: {
     dryRun,
   })
 
-  const generate = (minify: boolean) => generateChangelog({
+  const generate = (minify: boolean, onLines?: (lines: GitCommit[]) => void) => generateChangelog({
     pkg: { ...rootPackage, fromTag },
-    config,
+    config: releaseConfig,
     dryRun,
     newVersion,
     include: {
@@ -579,6 +681,10 @@ async function collectRootRelease({ config, bumpResult, dryRun }: {
       contributors: false,
     },
     minify,
+    transformBody: onLines && ((body, lines) => {
+      onLines(lines)
+      return body
+    }),
   })
 
   return {
@@ -586,20 +692,29 @@ async function collectRootRelease({ config, bumpResult, dryRun }: {
       bumped: true,
       newVersion,
       fromTag,
-      bumpedPackages: bumpResult?.bumpedPackages ?? [],
+      bumpedPackages: bumpResult?.bumpedPackages ?? (releasedRoot
+        ? await getReleasedRootPackages({
+            config,
+            version: newVersion,
+            tag: releasedRoot.tag,
+            fromTag,
+          })
+        : []),
     },
     changelogs: new Map([
       [
         ROOT_VERSION,
-        { minified: await generate(true), rich: await generate(false) },
+        await collectChangelog(rootPackage.path, generate),
       ],
     ]),
     // With `changelog: true`, the authors of title-only commits (e.g. `docs:`) are credited too.
-    // `to` resolves to the future release tag (created later in the release flow), so `git log` uses HEAD
+    // Without released tag, `to` is the future release tag (created later in the release flow), so `git log` uses HEAD
     commits: await getPackageCommits({
       pkg: rootPackage,
       from: fromTag,
-      to: 'HEAD',
+      to: releasedRoot
+        ? to
+        : 'HEAD',
       config,
       changelog: true,
       repositoryCommits: true,
@@ -614,7 +729,7 @@ function collectRelease({ config, options, bumpResult, dryRun }: {
   options: Partial<SocialOptions>
   bumpResult: BumpResultTruthy | undefined
   dryRun: boolean
-}): Promise<CollectedRelease> {
+}): Promise<CollectedRelease | undefined> {
   return config.monorepo?.versionMode === 'independent'
     ? collectIndependentRelease({ config, options, bumpResult, dryRun })
     : collectRootRelease({ config, bumpResult, dryRun })
@@ -673,6 +788,11 @@ async function collectAnnouncedRelease({ config, options, dryRun }: {
       bumpResult: targetBumpResult,
       dryRun,
     })
+
+    if (!release) {
+      continue
+    }
+
     collected.push({ name: group?.name, release, config: targetConfig })
 
     if (group) {
@@ -711,6 +831,7 @@ async function collectAnnouncedRelease({ config, options, dryRun }: {
       line,
       minified: changelog?.minified.trim() ?? '',
       rich: changelog?.rich.trim() ?? '',
+      changelog,
       changelogDir: target && getChangelogDir({ config: target.config, line, released: target.release.released }),
     }
   })
@@ -808,6 +929,13 @@ function getTweetSections({ overview, versions, highlights, hasGroups }: {
           ? highlights.get(version) ?? []
           : [],
       }
+    }
+
+    const [only, ...others] = groupVersions
+    const label = only && getVersionTitle(only.line, hasGroups)
+    // A group of a single package named after it: its name is not written twice
+    if (only && label && others.length === 0 && hasGroups && label.startsWith(`${group.title} `)) {
+      return { title: label, highlights: highlights.get(only) ?? [] }
     }
 
     return {
@@ -915,15 +1043,25 @@ async function getTweetChangelog({ config, versions, overview, variables, hasGro
       return version!.minified
     }
 
-    return await generateAISocialChangelog({
+    const text = await generateAISocialChangelog({
       config,
       rawBody: version!.rich,
+      changelog: version!.changelog,
       fallbackBody: version!.minified,
       platform: 'twitter',
       maxLength,
       context: toAIContext(version!),
       dryRun,
     })
+
+    // The built-in prompt gives highlights, the one of a project its own text
+    return text === version!.minified || config.ai.systemPromptOverrides?.twitter
+      ? text
+      : [
+          {
+            highlights: parseHighlights(text),
+          },
+        ]
   }
 
   const rewritten = useAI
@@ -936,11 +1074,11 @@ async function getTweetChangelog({ config, versions, overview, variables, hasGro
           ? [
               {
                 id: String(index + 1),
+                version: version.line.version,
                 title: getVersionTitle(version.line, hasGroups),
                 body: version.rich,
-                highlights: version.line.group.versionMode === 'independent'
-                  ? 1
-                  : 3,
+                changelog: version.changelog,
+                highlights: 6,
               },
             ]
           : []),
@@ -999,6 +1137,7 @@ async function getSlackChangelog({ config, versions, overview, announcements, ha
     return await generateAISocialChangelog({
       config,
       rawBody: version!.rich,
+      changelog: version!.changelog,
       fallbackBody: getBody(version!),
       platform: 'slack',
       maxLength,
@@ -1017,8 +1156,10 @@ async function getSlackChangelog({ config, versions, overview, announcements, ha
           ? [
               {
                 id: String(index + 1),
+                version: version.line.version,
                 title: getVersionTitle(version.line, hasGroups),
                 body: version.rich,
+                changelog: version.changelog,
               },
             ]
           : []),
@@ -1074,6 +1215,7 @@ async function getTeamsChangelogs({ config, versions, hasGroups, dryRun }: {
       [version!, await generateAISocialChangelog({
         config,
         rawBody: version!.rich,
+        changelog: version!.changelog,
         fallbackBody: version!.minified,
         platform: 'teams',
         maxLength: TEAMS_CHANGELOG_MAX_LENGTH,
@@ -1092,8 +1234,10 @@ async function getTeamsChangelogs({ config, versions, hasGroups, dryRun }: {
       ? [
           {
             id: String(index + 1),
+            version: version.line.version,
             title: getVersionTitle(version.line, hasGroups),
             body: version.rich,
+            changelog: version.changelog,
           },
         ]
       : []),
@@ -1297,6 +1441,7 @@ async function handleTeamsPost({ config, versions, overview, rootTag, hasGroups,
         webhookUrl,
         badge: teamsConfig.badge,
         locale: teamsConfig.locale,
+        credit: config.credit,
         dryRun,
       })
       await executeHook('success:teams', config, dryRun, hookContext)

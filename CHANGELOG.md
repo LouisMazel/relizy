@@ -1,5 +1,521 @@
 # Changelog
 
+## v2.5.0-beta.17 (2026-12-04)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.16...v2.5.0-beta.17)
+
+### 🚀 Features
+
+- Commitlint counts the catalog entries, merge-preview --next-release ([#258](https://github.com/LouisMazel/relizy/pull/258))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.16 (2026-12-03)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.15...v2.5.0-beta.16)
+
+### 🚀 Features
+
+- **relizy:** Configure Codex in relizy mcp init ([4212ec2](https://github.com/LouisMazel/relizy/commit/4212ec2))
+
+  `relizy mcp init` now registers the MCP server of Codex in `.codex/config.toml`, instead of asking you to add it by hand. Codex is offered in the question, detected from `.codex/`, and available with `relizy mcp init --targets codex`.
+
+  Codex reads this file in the trusted projects only, and its rules from `AGENTS.md`.
+
+### 🩹 Fixes
+
+- **relizy:** Find the comment of a pull request beyond its first 100 comments ([a4e6e8d](https://github.com/LouisMazel/relizy/commit/a4e6e8d))
+
+  Past 100 comments, `pr-comment` and `merge-preview` posted a duplicate instead of updating theirs.
+
+### 📦 Build
+
+- **deps:** Update the maz-ui packages to 5.9.0-beta.4 ([95a1e7b](https://github.com/LouisMazel/relizy/commit/95a1e7b))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.15 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.14...v2.5.0-beta.15)
+
+### 🩹 Fixes
+
+- **relizy:** Version comparisons in release comments and merge previews: a stable release now compares with the last stable version instead of a prerelease ([747d027](https://github.com/LouisMazel/relizy/commit/747d027))
+
+  - A package joining an `independent` group compares with the repository release it starts at, such as `6.21.0 → 7.0.0`, not `7.0.0-beta.0 → 7.0.0`
+  - A first stable release shows its version alone, marked "first stable" in the merge preview
+  - Tags from a custom `templates.tagBody` are now read when finding the previous version
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.14 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.13...v2.5.0-beta.14)
+
+### 🩹 Fixes
+
+- **relizy:** A git hook (`pre-commit` or `commit-msg`) that refuses the release commit no longer loses a release whose packages are already published ([#253](https://github.com/LouisMazel/relizy/pull/253))
+
+  - Once packages are published, the commit is made again without the hooks from the files relizy staged, with a warning showing what the hook said
+  - With nothing published, or another cause such as signature or identity, the release fails as before; `release.noVerify` still skips the hooks from the start
+  - The warning of a failed changelog formatter now says the changelogs "may not be formatted"
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.13 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.12...v2.5.0-beta.13)
+
+No relevant changes since last release
+
+## v2.5.0-beta.12 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.11...v2.5.0-beta.12)
+
+### 🩹 Fixes
+
+- Release checks and terminal output: `relizy release` fails before publishing when a version is already on a registry, and warnings are shown in titled boxes ([#250](https://github.com/LouisMazel/relizy/pull/250))
+
+  - Right after the bump, `release` (dry run included) asks every registry about every version and fails with the list of the versions taken, before anything is published
+  - This check is skipped with `--skip-existing-versions`, `safetyCheck: false` or `publish.safetyCheck: false`; a registry that does not answer is left to the publish
+  - Warnings, details and links appear in titled boxes instead of loose lines, so they no longer break the terminal timeline and warnings are shown in full
+  - When the changelog formatter fails, the warning now lists its errors, without the command; a long output is cut after 15 lines
+  - In CI, a warning of several lines is a single annotation, and the end of a long error is kept
+
+- Pull request comment and `FETCH_HEAD`: a missing or expired token no longer ends with "No pull request to comment", and relizy stops overwriting your `.git/FETCH_HEAD` ([#251](https://github.com/LouisMazel/relizy/pull/251))
+
+  - When the pull request cannot be commented (missing or expired token, GitLab job token), the step says `Pull request not commented: <cause>` and carries `reason` in its data
+  - The `prComment` step is then `failed` in the report and in `failed_steps`, and the `pr-comment` event is `step:failed`; the release goes on
+  - The fetches of `sync` and `merge-preview` no longer write `.git/FETCH_HEAD`, so a `git pull` running at the same time no longer fails
+  - The logs of the GitHub or GitLab release step show the URL of the release
+  - `merge-preview` logs why a comment was not posted when the terminal is not interactive
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.11 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.10...v2.5.0-beta.11)
+
+### 🩹 Fixes
+
+- **relizy:** Slack messages with the Relizy credit are now posted without link previews, so Slack no longer shows the site's preview under the release, with a token or a webhook ([#249](https://github.com/LouisMazel/relizy/pull/249))
+
+  - Slack can only turn previews off for a whole message, so the other links in these messages have no preview either
+  - Messages without a credit, or using a `template`, are unchanged
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.10 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.9...v2.5.0-beta.10)
+
+### 🩹 Fixes
+
+- **relizy:** Release comments now go on the right pull request, and the credit in release notes is larger, with a different logo handling on private instances ([#248](https://github.com/LouisMazel/relizy/pull/248))
+
+  - A release run by a GitLab merge request pipeline or a GitHub `pull_request` event comments that pull request; `--pr-number` still takes priority
+  - A prerelease started by hand comments the open pull request of the branch; a prerelease started by a merge and stable versions still comment the merged one
+  - GitHub and GitLab release notes end with a line, then "Released with" and the relizy logo and name in bold, in the size of the text
+  - On private instances (GitLab self-managed, GitHub Enterprise Server), comments no longer load the relizy logo from its site; a `logo` set in `credit` stays
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.9 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.8...v2.5.0-beta.9)
+
+### 🩹 Fixes
+
+- `relizy commitlint` accepts scopes shared by several packages, prints a clean `--format json` report, and skips directories without `package.json` ([#247](https://github.com/LouisMazel/relizy/pull/247))
+
+  - When packages share a scope (e.g. `packages/components` and `docs/components`), touching any of them satisfies `scope-matches-files`; the error lists them all, released ones first
+  - `scope-required` suggests the scope of the touched package, found by its exact name
+  - With `--format json`, stdout carries only the JSON and the logs go to stderr
+  - A JSON report over 64 KB with errors is no longer truncated in a pipe
+  - Directories matched by `monorepo.packages` without a `package.json` are skipped without printing an error
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.8 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.7...v2.5.0-beta.8)
+
+### 🩹 Fixes
+
+- **relizy:** AI-written changelog texts no longer leave empty backticks or parentheses when a link the author did not write is removed ([76d83ba](https://github.com/LouisMazel/relizy/commit/76d83ba))
+
+  - A link the author did not write is removed with its punctuation; if the sentence needs it, the commit text is kept
+  - A link the author wrote now stays when a comma or a period follows it
+
+- **relizy:** Links in AI-written changelog texts are now read like the forges do: only URLs the change author wrote exactly are kept ([4ce3b2a](https://github.com/LouisMazel/relizy/commit/4ce3b2a))
+
+  - A link is kept only when its URL is exactly the one the author wrote, whatever punctuation follows it
+  - Links written another way (`www.`, `HTTPS://`, HTML, emails) are left out too
+  - When the sentence needs a URL the author did not write, the raw commit text is kept
+  - Code such as `list[0](item)` is no longer mistaken for a link
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.7 (2026-12-01)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.6...v2.5.0-beta.7)
+
+### 🚀 Features
+
+- **relizy:** Relizy credits itself, or your application, in what it commits and publishes, with new `credit` and `coAuthor` options, and `relizy social` alone now announces the last release correctly ([#246](https://github.com/LouisMazel/relizy/pull/246))
+
+  - `credit` (on by default) adds the relizy logo and a link to PR comments, merge previews, sync pull requests, GitHub/GitLab release notes and the CI summary. Slack and Teams get a link when there is room. `CHANGELOG.md` files and tweets never have it
+  - Set `credit` to `false` to remove it, or to `{ name, url, logo }` to credit another tool, such as the application running relizy
+  - `coAuthor` (on by default) ends the release commit, the sync merge commit and the merge of a rejected push with `Co-authored-by: relizy[bot] <noreply@relizy.dev>`. Set it to `false` or `{ name, email }` to change it
+  - `relizy social` alone now posts what the release posted, without later commits. It no longer posts nothing in `independent` mode, and with version groups it includes independent packages and uses the right root version
+  - With `bump.preid` in the config, `social` and `provider-release` alone no longer fail, and a tag of something else (`deploy-2024.1.0`) is no longer taken for a release
+
+### 🩹 Fixes
+
+- **relizy:** The logged link of a posted tweet now uses `x.com` instead of `twitter.com` ([9cc05fa](https://github.com/LouisMazel/relizy/commit/9cc05fa))
+
+### 🧪 Tests
+
+- **relizy:** The link to approve staged packages now points to the npm staged packages page, ``, instead of the general npm settings page ([3abadee](https://github.com/LouisMazel/relizy/commit/3abadee))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.6 (2026-11-30)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.5...v2.5.0-beta.6)
+
+### 🩹 Fixes
+
+- **relizy:** `relizy trust` messages and docs now explain that a new trusted publisher becomes permanent after a first successful publish within 2 days, and otherwise expires ([77c70eb](https://github.com/LouisMazel/relizy/commit/77c70eb))
+
+  - An expired configuration must be deleted with `npm trust revoke`, or in the package settings on npmjs.com, before `relizy trust` creates it again
+  - npm does not report expiry, so an expired configuration may still show as `exists`
+  - The `relizy trust` warning and the publish pre-flight warning now give these steps, instead of only telling you to run `relizy trust` again
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.5 (2026-11-30)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.4...v2.5.0-beta.5)
+
+### 🩹 Fixes
+
+- Safer release push, resume hints and `relizy trust` dry run: a refused branch no longer leaves tags on the remote, and `relizy init` detects existing release workflows like `relizy trust` ([#245](https://github.com/LouisMazel/relizy/pull/245))
+
+  - The release commit and its tags are pushed with `git push --atomic --follow-tags`, so a protected branch refusing the commit leaves no orphan tag. Remotes without atomic push (Azure Repos) get the branch first, then the tags
+  - After a refused push, the hint gives `git push && git push --follow-tags` (only `git push` with `--no-git-tag`). If merging the moved branch failed, it no longer tells to push or re-run
+  - `trust({ dryRun: true })` returns `planned`, with the configurations a run would set up, or `missing` for a package not on npm, instead of `exists`
+  - `relizy init` detects the workflow that already releases the same way as `relizy trust`: the action between quotes or `relizy publish`, not a lone `--dry-run`
+  - The guide explains how to resume a release when the branch is protected, and the CI/CD docs now say to re-run the same commit with `--skip-existing-versions`
+
+### 🧪 Tests
+
+- **relizy:** Test-only fix for the release preview cache test, which needed a git identity unavailable in CI; nothing changes for users ([#244](https://github.com/LouisMazel/relizy/pull/244))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.4 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.3...v2.5.0-beta.4)
+
+### 🩹 Fixes
+
+- **relizy:** `provider-release` alone now creates the right release with the changelog text, and release previews run faster ([#243](https://github.com/LouisMazel/relizy/pull/243))
+
+  - After a release, `provider-release` alone creates the release of the current version when tagged, from the previous release to its tag; before, it was empty or the next version's with `--from`
+  - In `independent` mode and with version groups, `provider-release` alone only creates the versions of the last release
+  - With `ai.changelog` and `ai.providerRelease` on and the same prompts, release notes reuse the version's text from `CHANGELOG.md` instead of calling the AI again
+  - The AI is still called when the changelog entry is missing or raw, or when a `generate:changelog` hook changes the file
+  - `mergePreview()` checks published versions in parallel, over HTTP first; `previewRelease()`, `previewChangelog()` and `commitlint()` read git refs and ranges once
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.3 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.2...v2.5.0-beta.3)
+
+### 🚀 Features
+
+- **relizy:** `ai.changelog` lets the AI rewrite the `CHANGELOG.md` files, with the same text reused for the GitHub/GitLab release notes; off by default ([#240](https://github.com/LouisMazel/relizy/pull/240))
+
+  - Set `ai: { changelog: { enabled: true } }`; `onlyStable` and a per-version-group override are supported
+  - `relizy changelog` gets new `--ai` and `--no-ai` flags
+  - In `relizy release`, `--no-ai` turns it off, while `--ai` leaves it as configured
+
+- **relizy:** `changelog.groupByPr` lists one changelog line per merged pull request, from its title, instead of one per commit; off by default ([#241](https://github.com/LouisMazel/relizy/pull/241))
+
+  - Versions are still computed from all the commits, and breaking changes keep their own line
+  - It applies to pull requests merged with a merge commit; the title comes from the merge commit, else the API with a token, else the commits are listed
+  - Also available as the `groupByPr` option of `relizy changelog` and `relizy release`, and in version group `changelog` settings
+
+- **relizy:** The AI can now read your code and pull request descriptions, and rewrites each changelog change on its own with a fixed format ([#242](https://github.com/LouisMazel/relizy/pull/242))
+
+  - `ai.includeDiff` sends the code of each changelog line to the AI, with optional `exclude` and `maxSize`; off by default, and your source code goes to the AI provider
+  - `ai.includePrDescription` sends pull request descriptions, when they exist; off by default and applies to every target
+  - The AI rewrites each change as a one-sentence summary plus points, and relizy renders sections, scopes, references and code blocks; a change the AI skips keeps its raw text
+  - Social posts start from the rewritten notes, which is cheaper; `--log-level verbose` shows what the AI receives and writes, and AI previews are no longer cut
+  - A tweet keeps one highlight per version, cut on a word when too long; with `--from`, an independent package's previous version is its own
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.2 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.1...v2.5.0-beta.2)
+
+### 🩹 Fixes
+
+- **relizy:** Say nothing when the commit status `relizy/release` cannot be set and nobody asked for it, with `release.report.status: 'auto'` ([8cd293e](https://github.com/LouisMazel/relizy/commit/8cd293e))
+
+  `auto` (`--report-status auto`, the default of the GitHub action) sets the commit status when it can, and says nothing without the permission. `true` keeps its warning: it was asked. Given as a flag or an option of `release()`, `auto` keeps the `true` or the `false` of the config file.
+
+- Set the commit status silently by default in the GitHub action, and give its `synced_branches` output ([1ae0401](https://github.com/LouisMazel/relizy/commit/1ae0401))
+
+  - `report-status` is `auto` by default: the commit status `relizy/release` is set when the job can, without any message otherwise. `true` warns when it cannot, `false` turns it off.
+  - `synced_branches`, the branches of the sync that have the release, is an output of the action.
+  - The READMEs of the action and of the GitLab component tell `report-status`.
+
+### 🧪 Tests
+
+- **relizy:** Pin the silent default of report-status in the GitHub action ([d47645d](https://github.com/LouisMazel/relizy/commit/d47645d))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.1 (2026-11-29)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.0...v2.5.0-beta.1)
+
+### 🚀 Features
+
+- **relizy:** Offer the stable channel as a profile in `relizy init` ([5c4593f](https://github.com/LouisMazel/relizy/commit/5c4593f))
+
+  `relizy init` offers `stable` with the `alpha`, `beta`, `rc` and `canary` channels: `relizy release --profile stable` releases a stable version under the `latest` dist-tag, and graduates a prerelease, so every channel has a name. None is written by default, and `--yes` writes none.
+
+- **relizy:** Follow a CI release while it runs with the commit status `relizy/release` (`release.report.status`) ([af015e6](https://github.com/LouisMazel/relizy/commit/af015e6))
+
+  With `release.report.status` (`--report-status`, `report: { status: true }` of `release()`), `relizy release` sets the commit status `relizy/release` on the commit it releases, and updates it at each step: `running publish: Publishing the packages`, then `released 1.2.0`, `nothing to release`, `failed push: <error>` or `cancelled <step>` when the job is cancelled. The forge shows it next to the commit with a link to the run, and a program reads it with `readReleaseStatus()` of `@relizy/core`: the log of a CI job cannot be read while it runs.
+
+  - GitHub Actions and GitLab CI only, never in dry-run nor on a pull request run.
+  - Needs `statuses: write` on GitHub, a token with the `api` scope on GitLab (the job token cannot set statuses): without it, one warning with the fix, and the release goes on.
+  - Off by default: without the option, a release behaves exactly as before.
+
+- **relizy:** Tell how to resume a release that failed after publishing ([bea0930](https://github.com/LouisMazel/relizy/commit/bea0930))
+
+  When a release fails after publishing (or staging) versions and before the end of its push, the error is followed by how to resume it, with a link to the new guide "Resume a release":
+
+  - In CI: re-run the release from the same commit, never after new commits, with `--skip-existing-versions` ("Re-run failed jobs" in GitHub Actions).
+  - On a laptop: a refused push is ended with `git push --follow-tags`; after a failed commit, restore the files of the bump before the same re-run.
+
+  The "already exists" and "already staged" errors say it too: skipping the existing versions is only safe from the same commit, as new commits would be tagged with versions that do not contain them.
+
+  No new option, the exit code and the report are unchanged.
+
+- Follow the release with the commit status `relizy/release` in the GitHub action and the GitLab component ([a011195](https://github.com/LouisMazel/relizy/commit/a011195))
+
+  - GitHub action: new input `report-status`, on by default: a release sets the commit status `relizy/release` at each step. The job needs `statuses: write`, else the release warns once and goes on. A relizy that does not know `--report-status` runs as before, with a notice. `report-status: false` turns it off.
+  - GitLab component: new input `report-status`, off by default: it needs `GITLAB_TOKEN` with the `api` scope, the job token cannot set commit statuses.
+
+- **relizy:** Grant `statuses: write` to the release workflow generated by `relizy init` ([087e64c](https://github.com/LouisMazel/relizy/commit/087e64c))
+
+  The GitHub workflow that `relizy init` writes with the relizy action grants `statuses: write` to the release job: the action sets the commit status `relizy/release` by default, and a workflow listing its permissions has no other. A workflow that runs relizy without the action is unchanged.
+
+### 🩹 Fixes
+
+- **relizy:** Only print the merge preview of `--pr-number` outside its pipeline, post it with `--comment` ([e91a3c7](https://github.com/LouisMazel/relizy/commit/e91a3c7))
+
+  Outside the pipeline of the pull request (a terminal, an app), `relizy merge-preview --pr-number 42` prints what the merge releases and posts nothing, as before 2.5: `--comment` (`comment: true` of `mergePreview()`) posts the comment, `--check` the commit status. The `mergePreview` settings of the config keep applying in the pipeline only. `posted.reason` tells when the comment was not asked.
+
+- **relizy:** Install relizy with `relizy init` when pnpm stops on build scripts of other dependencies ([06fa650](https://github.com/LouisMazel/relizy/commit/06fa650))
+
+  When pnpm stops the install on build scripts of other dependencies awaiting approval (`ERR_PNPM_IGNORED_BUILDS`, relizy has none), `relizy init` installs relizy without approving them (they never run), and tells to run `pnpm approve-builds`. An install that still fails undoes what it changed in the `package.json` and the lockfile, and `init` writes neither the `prepare` script nor the commit-msg hook: they ran relizy, not installed, and stopped every `pnpm install`, in the CI too, and every commit.
+
+### 📖 Documentation
+
+- **relizy:** Tell the AI agents to resume a failed release only from its commit, after preview_release and with the approval of the user ([aca505e](https://github.com/LouisMazel/relizy/commit/aca505e))
+
+### 🧪 Tests
+
+- **relizy:** Pin the comment of the pull request merged by a release, and the permission it needs ([372540e](https://github.com/LouisMazel/relizy/commit/372540e))
+
+  The comment lists the versions, the tags, the npm and provider release links, the install command and the staged versions awaiting approval; the generated workflow only grants `pull-requests: write` when the release comments.
+
+- **relizy:** Pin the release reports, the events, the CI output and the commit statuses touched by the release follow-up ([45f45cc](https://github.com/LouisMazel/relizy/commit/45f45cc))
+
+  Pins, before any change: the outputs of a failed release, the events of a failed release and of a release with nothing to release, the plain CI output outside GitHub and GitLab, the wording of the "already exists" error, the requests of the merge preview status on GitHub and GitLab, and how a failed release resumes on a real repository (a failed commit leaves the bump files, a re-run of the same commit releases the same version; a refused push leaves the commit and the tag, a re-run finds nothing to release).
+
+- **relizy:** Pin the report-status input of the GitHub action and the GitLab component, with a relizy that knows the flag or not ([e03106b](https://github.com/LouisMazel/relizy/commit/e03106b))
+- **relizy:** Pin the cleanup of a release whose commit git refused, which keeps the files of the user ([427f374](https://github.com/LouisMazel/relizy/commit/427f374))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
+## v2.5.0-beta.0 (2026-11-28)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.4.0...v2.5.0-beta.0)
+
+### 🚀 Features
+
+- **relizy:** Stage the versions on npm, approve them with one 2FA, and set up trusted publishing ([a80d3a6](https://github.com/LouisMazel/relizy/commit/a80d3a6))
+
+  `publish.staged` uploads the versions to the npm staging area: they become installable once a maintainer approves them with one 2FA, at the end of `relizy release` or with `relizy stage`. Trusted publishing is checked before publishing, and `relizy trust` sets it up for every package from the release workflows. See the [staged publishing guide](https://relizy.dev/guide/staged-publishing).
+
+  ```ts
+  import { defineConfig } from 'relizy'
+
+  export default defineConfig({
+    publish: {
+      staged: { tags: ['latest'] },
+    },
+  })
+  ```
+
+  ```bash
+  relizy stage list
+  relizy stage approve --all
+  relizy trust
+  ```
+
+- **relizy:** Publish, approve and set up trust with the web 2FA of npm ([e931716](https://github.com/LouisMazel/relizy/commit/e931716))
+
+  An npm account with a security key or a passkey validates on a page of npmjs.com: relizy opens it in the browser and goes on once validated, for the publish, the approval and `relizy trust`. A code is asked only when npm needs one. An application shows the page with `onWebAuth({ url, purpose })`.
+
+- Update npm for staged publishing in the GitHub action and the GitLab component, and give the staging outputs ([75522f7](https://github.com/LouisMazel/relizy/commit/75522f7))
+
+  The action and the component update npm when it is older than 11.15.0 (staged publishing, `npm trust`), whether or not the job can get an ID token, to npm 11, which runs on the Node of every project: a stage-only token without ID token needs it too.
+
+  The action declares the outputs of a release that staged versions: `staged`, `stage_ids`, `awaiting_approval` and `publish_auth`; the component gives them as `RELIZY_STAGED`... in its dotenv artifact. `--staged` and `--approve` go through the `args` input; the approval is skipped in CI. The `npm-token` input is not needed with trusted publishing (`relizy trust`).
+
+- **relizy:** Post the merge preview of a pull request from outside its pipeline ([bdc656e](https://github.com/LouisMazel/relizy/commit/bdc656e))
+
+  `relizy merge-preview --pr-number <number>` and `mergePreview({ prNumber })` now comment the pull/merge request from anywhere (an app, a terminal): outside a pull request pipeline, the pull request is read from the API of GitHub or GitLab (its target branch, its last commit, its title), and the comment relizy already posted on it is updated, never duplicated. The comment is only posted when HEAD is the last commit of the pull request.
+
+  The token is the one of the config (`RELIZY_GITHUB_TOKEN`, `GITHUB_TOKEN`, `GH_TOKEN`; `RELIZY_GITLAB_TOKEN`, `GITLAB_TOKEN`, `GITLAB_API_TOKEN`), else, outside CI, the one of the logged-in GitHub CLI or, new, GitLab CLI (`glab`).
+
+  When the pull request is not commented, the report says why in `mergePreview.posted.reason` (no token, forge unknown, pull request not found or closed, HEAD not its last commit, refused by the API) and the command warns:
+
+  ```ts
+  const report = await mergePreview({ prNumber: 7 })
+  report.mergePreview?.posted // { comment: false, status: false, reason: 'the pull request #7 was not found in acme/app' }
+  ```
+
+  Inside a pull request pipeline, and without `prNumber` outside one, nothing changes.
+
+- **relizy:** Add `relizy commitlint` to an existing commit-msg hook with `relizy init` ([96356e0](https://github.com/LouisMazel/relizy/commit/96356e0))
+
+  When the project already has a commit-msg hook (husky, `core.hooksPath` or `.git/hooks`) that is a plain shell script, without another linter of the commit messages and without `exec` nor `exit` ending it before its last line, `relizy init` now adds `npx --no -- relizy commitlint --edit "$1"` at its end: asked in an interactive terminal (yes by default), done with `--yes`. Any other hook is kept with the warning giving the line to add, as before. `installCommitMsgHook()` gives the `added` status for it.
+
+- **relizy:** Offer the alpha, beta, rc and canary channels as profiles in `relizy init` ([2e7ac41](https://github.com/LouisMazel/relizy/commit/2e7ac41))
+
+  When the project publishes, `relizy init` offers to release on other channels, written as profiles of the config: `alpha`, `beta` and `rc` (prereleases under the dist-tag of the same name) and `canary` (a version of the current commit, without commit nor tag). None is chosen by default, then release with `relizy release --profile rc`.
+
+  ```ts
+  import { defineConfig } from 'relizy'
+
+  export default defineConfig({
+    profiles: {
+      rc: {
+        description: 'Release candidate under the rc dist-tag',
+        bump: { type: 'prerelease', preid: 'rc' },
+        publish: { tag: 'rc' },
+      },
+    },
+  })
+  ```
+
+### 🩹 Fixes
+
+- **relizy:** Show the error and the warnings at the end of a command in boxes, and name the command that failed ([eac46fb](https://github.com/LouisMazel/relizy/commit/eac46fb))
+
+  The end of a command shows what went wrong and how to go on, and its warnings, in boxes, and a failed command is named (`relizy stage approve failed`) instead of always saying `Release failed`.
+
+- **relizy:** Announce the social step in the release preview only when it posts ([b247a39](https://github.com/LouisMazel/relizy/commit/b247a39))
+
+  `previewRelease()` and the `preview_release` tool of the MCP server now decide the social step as `relizy release` does: with `release.social` on, the step is disabled when no platform is enabled, when the versions stay staged awaiting approval (`publish.approve: false`, or in CI), or when every enabled platform leaves out a release of prereleases (`onlyStable`). The step then gives the reason the release reports, in the new `reason` field of `PreviewStep`:
+
+  ```ts
+  const social = preview.steps.find(step => step.name === 'social')
+  // { name: 'social', enabled: false, disabledBy: 'social', reason: 'no platform enabled' }
+  ```
+
+  The release itself is unchanged.
+
+- **relizy:** Show `templates.emptyChangelogContent` in the changelog previews ([f1dc855](https://github.com/LouisMazel/relizy/commit/f1dc855))
+
+  The changelog of a package released without commit of its own (a dependent, a package of a unified release) now holds the `emptyChangelogContent` text ("No relevant changes for this release" by default) in `previewChangelog()`, `previewRelease({ changelog: true })`, the `preview_changelog` tool of the MCP server and the merge preview, as in the `CHANGELOG.md` the release writes. Before, the previews gave only its title and its compare link. The provider releases and the social posts are unchanged.
+
+- **relizy:** Comment the pull request merged by the release, not an open one of its branch ([96d4bed](https://github.com/LouisMazel/relizy/commit/96d4bed))
+
+  The comment of a release made at the merge of a pull request now goes on that pull request:
+
+  - On a push to the target branch, the pull request merged into this branch by the released commit comes first: an open pull request from the branch, such as the one syncing `main` into `develop`, no longer takes its comment.
+  - In a GitHub Actions run started by the merge (`pull_request` event, `closed` action, merged), the pull request of the event is commented.
+
+  The comment is still updated in place on a re-run, a release without pull request still skips its comment with a warning, and a release from a branch with an open pull request comments it as before.
+
+- **relizy:** Undo the install of relizy by `relizy init` when pnpm stops on build scripts awaiting approval ([9510d7e](https://github.com/LouisMazel/relizy/commit/9510d7e))
+
+  When pnpm refuses to finish the install of relizy because dependencies of the project have build scripts awaiting approval (`ERR_PNPM_IGNORED_BUILDS`), `relizy init` now restores the `package.json` and the `pnpm-lock.yaml` pnpm had already changed, and gives the commands to run: `pnpm approve-builds`, then the install of relizy. relizy itself has no build script. The other failures of the install are reported as before.
+
+### 📖 Documentation
+
+- Document staged publishing, the approval, relizy stage and relizy trust ([8a9636f](https://github.com/LouisMazel/relizy/commit/8a9636f))
+
+  New guides on staged publishing and on moving off npm tokens before January 2027, the trusted publishing guide rewritten around relizy trust and the auth modes, the publish.staged and publish.approve options, the new flags, the stage and trust commands and APIs, the outputs, events and app flows of the staged versions.
+
+### 📦 Build
+
+- **deps:** Update 3 dependencies (patch and minor) ([c71b098](https://github.com/LouisMazel/relizy/commit/c71b098))
+
+  - @clack/prompts ^1.8.1 -> ^1.9.0
+  - commander ^15.0.0 -> ^15.1.0
+  - vue ^3.5.44 -> ^3.5.46
+
+### 🧪 Tests
+
+- **relizy:** Pin the exact sibling versions of two successive canaries ([0713b25](https://github.com/LouisMazel/relizy/commit/0713b25))
+
+  Two canaries of a dependent and of its sibling, one after the other: the dependent of each canary only accepts the canary of its sibling published by the same run, and the stable and prerelease releases keep their `workspace:^` range.
+
+- Set fixed coverage thresholds instead of raising them on each local run ([0e38a76](https://github.com/LouisMazel/relizy/commit/0e38a76))
+
+  The thresholds were raised to the coverage of the last local run (autoUpdate), so any change covering a bit less failed the CI. They are now fixed: 95% of the statements, functions and lines, 90% of the branches.
+
+- **relizy:** Put the items of an expected output on their own lines, as the lint asks ([69ccb1c](https://github.com/LouisMazel/relizy/commit/69ccb1c))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.4.0 (2026-11-20)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.3.0...v2.4.0)

@@ -54,13 +54,44 @@ Each release adds a section at the top of the `CHANGELOG.md` of the package, und
 - **Breaking changes**: a commit with `!` or a `BREAKING CHANGE:` footer is prefixed with `⚠️`, and listed again, with its body, under `#### ⚠️ Breaking Changes`.
 - **Contributors**: see [Contributors](#contributors).
 
-A release without relevant commit gets the text of [`templates.emptyChangelogContent`](./../config/commit-templates.md) (`No relevant changes for this release`).
+A release without relevant commit gets the text of [`templates.emptyChangelogContent`](./../config/commit-templates.md) (`No relevant changes for this release`), in the file and in its previews (`relizy release --dry-run`, `previewChangelog()`, the merge preview).
 
 ## Commit Bodies
 
 With [`changelog.includeCommitBody`](./../config/changelog.md#includecommitbody) (`true` by default), the body of each commit is shown under its line, indented. The git trailers are removed (`Co-authored-by:`, `Signed-off-by:`, `Closes #12`, the `---` line GitHub adds before them in a squash merge) and so are the lines crediting an AI tool; a `BREAKING CHANGE:` footer is kept, as it tells how to migrate.
 
 Write the body for the users of the package: it ends up in the changelog and in the provider release.
+
+## Group by Pull Request
+
+With [`changelog.groupByPr`](./../config/changelog.md#groupbypr) (`false` by default), the commits of a merged pull request are one line:
+
+```md
+<!-- One line per commit -->
+
+### 🚀 Enhancements
+
+- Add the OAuth client ([a1b2c3d](https://github.com/acme/my-lib/commit/a1b2c3d))
+
+### 🩹 Fixes
+
+- Fix the tests ([e4f5a6b](https://github.com/acme/my-lib/commit/e4f5a6b))
+
+<!-- groupByPr: true -->
+
+### 🚀 Enhancements
+
+- **auth:** Add OAuth ([#12](https://github.com/acme/my-lib/pull/12))
+```
+
+- **Merge**: the pull requests of GitHub, GitLab and Bitbucket merged with a merge commit. A squash merge is already one line; a rebase merge keeps its commits.
+- **Line**: the type, the scope and the description of the title, `feat(auth): add OAuth`. A title that is not conventional, or of a type not listed, takes the type of the strongest commit. The body is kept when a single commit is grouped.
+- **Title**: read from the merge commit, else from the GitHub or GitLab API with a token. Without it, the commits are listed.
+- **Breaking changes**: they keep their own line, with how to migrate.
+- **Packages**: a pull request changing several packages is in the changelog of each, with the type and the scope of the title when a commit of the package has them, else the strongest type and the scope of its commits.
+- **Long-lived branches**: merging `develop` into `main` is not a pull request of its own, the ones merged into `develop` are. Known: `main`, `master`, `trunk`, `develop`, `dev`, `next`, `staging`, `production`, `alpha`, `beta`, `canary`, `release/*`... and the branches of [`sync.rules`](./../config/sync.md#rules).
+
+It applies to the changelogs, the release notes and the social posts. The versions, and the `commits` of the [`generate:changelog`](./../config/hooks.md#generate-changelog) hook, still come from all the commits.
 
 ## Contributors
 
@@ -89,7 +120,7 @@ A changelog goes from the tag of the previous release to `HEAD`. The previous re
 - In standalone, `unified` and `selective` mode, the release tags follow [`templates.tagBody`](./../config/commit-templates.md#tagbody) (<code v-pre>v{{newVersion}}</code> by default), plus the `v1.2.3` and `1.2.3` formats. The `name@1.2.3` tags of packages released independently in the same repository are never used.
 - In `independent` mode, the release tags of a package are its `name@1.2.3` tags.
 - The previous release is the highest version strictly below the version released, and not above its major: a hotfix of an older version or a prerelease of the next one, tagged later on another branch, is never picked instead.
-- A stable release starts at the previous stable release: a graduation from `2.0.0-beta.3` to `2.0.0` starts at `v1.x`, not at the last beta.
+- A stable release starts at the previous stable release: a graduation from `2.0.0-beta.3` to `2.0.0` starts at `v1.x`, not at the last beta. A first stable release, after prereleases only, gets every commit since the beginning, or since the package was created.
 
 ::: tip Changing the tag template
 After changing `templates.tagBody`, the `v1.2.3` tags are still recognized. If the previous tags followed another custom template, Relizy warns about it: pass the tag of the previous release with `--from` for the first release with the new template.
@@ -110,4 +141,4 @@ A tag orphaned by a rebase gives a wrong range: see [Rewritten Tags & Rebases](.
 - A breaking change explains the migration in its `BREAKING CHANGE:` footer.
 - `relizy commitlint` checks the messages and shows the changelog entry of a commit, see [Commitlint](./../commitlint/index.md).
 
-To rewrite the release notes of the provider releases and of the social posts with AI, see [AI Changelog](./ai-changelog.md).
+To rewrite the changelogs, the notes of the provider releases and the social posts with AI, see [AI Changelog](./ai-changelog.md).

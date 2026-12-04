@@ -1,13 +1,48 @@
+import type { GitCommit } from '@relizy/core'
 import type { ResolvedRelizyConfig } from '../core'
 import type { BumpResultTruthy, ChangelogConfig, ChangelogOptions, PackageBase } from '../types'
 import { logger } from '@maz-ui/node'
-import { aggregateIndependentChangelogs, plural, withGitCache } from '@relizy/core'
-import { assertVersionGroupsOption, executeFormatCmd, executeHook, generateChangelog, getPackagesOrBumpedPackages, getReleaseTargets, getRootPackage, loadRelizyConfig, readPackageJson, resolveTags, writeChangelogToFile } from '../core'
+import { aggregateIndependentChangelogs, extractVersionFromTag, plural, withGitCache } from '@relizy/core'
+import { assertVersionGroupsOption, executeFormatCmd, executeHook, generateChangelog, getKnownReleaseVersions, getPackagesOrBumpedPackages, getReleaseTargets, getRootPackage, loadRelizyConfig, readPackageJson, resolveTags, writeChangelogToFile } from '../core'
+import { aiSafetyCheck, applyAIOverride, generateAIChangelogBody, isAIChangelogEnabled, isAIRewritingVersion, usesAIChangelog } from '../core/ai'
 import { runWithEvents } from '../core/events'
 import { relativePath } from '../core/package-sets'
 import { showPreview } from '../core/progress'
 import { clearChangelogFiles, recordChangelogFile, takeChangelogFiles } from '../core/step-data'
 import { runCommand } from './run-command'
+
+/**
+ * The AI rewrite of the changes of a changelog (`ai.changelog`), undefined when the AI does not write it
+ */
+function getAIRewrite({ config, isRoot = false, packageName, packagePath, project, version, previousVersion, dryRun }: {
+  config: ResolvedRelizyConfig
+  isRoot?: boolean
+  packageName: string
+  packagePath: string
+  project: string
+  version: string
+  previousVersion?: string
+  dryRun: boolean
+}): ((body: string, lines: GitCommit[]) => Promise<string>) | undefined {
+  if (!isAIChangelogEnabled(config)) {
+    return undefined
+  }
+
+  if (!isAIRewritingVersion(config, 'changelog', version)) {
+    logger.info(`Skipping the AI for the changelog of the prerelease ${version} (onlyStable of the AI)`)
+    return undefined
+  }
+
+  return (rawBody, lines) => generateAIChangelogBody({
+    config,
+    rawBody,
+    changelog: { lines, packagePath },
+    packageName,
+    isRoot,
+    context: { project, version, previousVersion },
+    dryRun,
+  })
+}
 
 /**
  * Write the changelog entry of a package (only shown in dry-run), recorded for
@@ -83,7 +118,7 @@ async function generateIndependentRootChangelog({
   })
 
   if (dryRun) {
-    showPreview({ title: `Root changelog of ${rootPackageRead.name}`, content: aggregatedChangelog })
+    showPreview({ title: 'Root changelog', content: aggregatedChangelog })
   }
   else {
     logger.debug('Aggregated root changelog written')
@@ -146,6 +181,16 @@ async function generateSimpleRootChangelog({
     config,
     dryRun,
     newVersion,
+    transformBody: getAIRewrite({
+      config,
+      isRoot: true,
+      packageName: rootPackage.name,
+      packagePath: rootPackage.path,
+      project: config.projectName || rootPackage.name,
+      version: newVersion,
+      previousVersion: extractVersionFromTag(fromTag ?? '') || bumpResult?.oldVersion,
+      dryRun,
+    }),
   })
 
   const changelogPath = writeChangelog({
@@ -157,7 +202,7 @@ async function generateSimpleRootChangelog({
 
   if (dryRun) {
     showPreview({
-      title: `Root changelog of ${rootPackage.name}`,
+      title: 'Root changelog',
       meta: [`${fromTag}...${to}`],
       content: rootChangelog,
     })
@@ -199,7 +244,21 @@ async function generateChangelogs({
   const getPackageChangelog = (pkg: PackageBase): Promise<string> => {
     if (!changelogs.has(pkg.name)) {
       const newVersion = bumpResult?.bumpedPackages?.find(p => p.name === pkg.name)?.newVersion || pkg.newVersion || pkg.version
-      changelogs.set(pkg.name, generateChangelog({ pkg, config, dryRun, newVersion }))
+      changelogs.set(pkg.name, generateChangelog({
+        pkg,
+        config,
+        dryRun,
+        newVersion,
+        transformBody: getAIRewrite({
+          config,
+          packageName: pkg.name,
+          packagePath: pkg.path,
+          project: pkg.name,
+          version: newVersion,
+          previousVersion: extractVersionFromTag(config.from || pkg.fromTag || '', pkg.name) || undefined,
+          dryRun,
+        }),
+      }))
     }
 
     return changelogs.get(pkg.name)!
@@ -270,24 +329,32 @@ function runChangelog(options: Partial<ChangelogOptions> = {}): Promise<void> {
     errorMessage: 'Error generating changelogs!',
     hook: 'changelog',
     options,
-    loadConfig: () => loadRelizyConfig({
-      configFile: options.configName,
-      profile: options.profile,
-      baseConfig: options.config,
-      overrides: {
-        from: options.from,
-        to: options.to,
-        logLevel: options.logLevel,
-        monorepo: options.privatePackages !== undefined
-          ? { privatePackages: options.privatePackages }
-          : undefined,
-        changelog: {
-          rootChangelog: options.rootChangelog,
-          formatCmd: options.formatCmd,
-          includeCommitBody: options.includeCommitBody,
-        } satisfies ChangelogConfig,
-      },
-    }),
+    loadConfig: async () => {
+      const config = await loadRelizyConfig({
+        configFile: options.configName,
+        profile: options.profile,
+        baseConfig: options.config,
+        overrides: {
+          from: options.from,
+          to: options.to,
+          logLevel: options.logLevel,
+          safetyCheck: options.safetyCheck,
+          monorepo: options.privatePackages !== undefined
+            ? { privatePackages: options.privatePackages }
+            : undefined,
+          changelog: {
+            rootChangelog: options.rootChangelog,
+            formatCmd: options.formatCmd,
+            includeCommitBody: options.includeCommitBody,
+            groupByPr: options.groupByPr,
+          } satisfies ChangelogConfig,
+        },
+      })
+
+      applyAIOverride(config, options.ai, { changelog: true })
+
+      return config
+    },
     run: async ({ config, dryRun, ui, hookContext }) => {
       logger.debug(`Version mode: ${config.monorepo?.versionMode || 'standalone'}`)
 
@@ -301,7 +368,20 @@ function runChangelog(options: Partial<ChangelogOptions> = {}): Promise<void> {
           : `${plural(count, 'changelog')} written`,
         data: takeChangelogFiles,
         failedData: takeChangelogFiles,
-        run: () => writeChangelogs({ config, options, dryRun }),
+        run: async () => {
+          const versions = getKnownReleaseVersions({ config, bumpResult: options.bumpResult })
+          // Before anything is written
+          if (config.safetyCheck && usesAIChangelog({
+            config,
+            ai: options.ai,
+            versions,
+            groups: options.groups,
+          })) {
+            await aiSafetyCheck({ config })
+          }
+
+          return await writeChangelogs({ config, options, dryRun })
+        },
       })
 
       logger.success(`${dryRun ? '[dry run] ' : ''}Changelog generation completed!`)
@@ -338,6 +418,8 @@ async function writeChangelogs({ config, options, dryRun }: {
     nothing: 'no changelog to generate',
   })) {
     if (target.group) {
+      // The --ai/--no-ai option wins over the ai options of the group
+      applyAIOverride(target.config, options.ai, { changelog: true })
       logger.debug(`Generating changelogs of version group "${target.group.name}"`)
     }
 

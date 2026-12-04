@@ -2,25 +2,32 @@ import type { ReleaseReport, ReleaseStepReport, ResolvedRelizyConfig, SyncSource
 import type { StepCheck } from '../core/events'
 import type { AIRewrite, ReleaseLink } from '../core/progress'
 import type { GitProvider, HookContext, PostedRelease, PublishResponse, ReleaseContext, ReleaseOptions, SocialResult, SyncResult } from '../types'
+import type { PrCommentOutcome } from './pr-comment'
+import process from 'node:process'
 import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
-import { assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, getCIName, getGitPushTarget, getHeadCommit, getPullRequestOutdatedWarning, getPullRequestPushWarning, isPullRequestRun, plural, prepareCiRepository, withGitCache } from '@relizy/core'
-import { createCommandUi, createCommitAndTags, describeBumpResult, describeSyncResult, executeHook, getBumpResultDetails, getHookContext, getReleaseTagNames, getSyncSource, getSyncTargets, hasSyncFailures, isFancyUi, isRelizyCancelError, loadRelizyConfig, mergeConfig, pushCommitAndTags, rollbackModifiedFiles, syncBranches, syncSafetyCheck, writeReleaseReport } from '../core'
-import { applyAIOverride } from '../core/ai'
+import { assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, filterOutPrivatePackages, getCIName, getGitPushTarget, getHeadCommit, getPullRequestOutdatedWarning, getPullRequestPushWarning, isInCI, isPullRequestRun, plural, prepareCiRepository, RejectedPushMergeError, withGitCache } from '@relizy/core'
+import { closeReleaseStatus, createCommandUi, createCommitAndTags, describeBumpResult, describeSyncResult, executeHook, getBumpResultDetails, getHookContext, getReleaseTagNames, getSyncSource, getSyncTargets, hasSyncFailures, isFancyUi, isRelizyCancelError, loadRelizyConfig, mergeConfig, pushCommitAndTags, rollbackModifiedFiles, startReleaseStatus, syncBranches, syncSafetyCheck, writeReleaseReport } from '../core'
+import { aiSafetyCheck, applyAIOverride, usesAIChangelog } from '../core/ai'
+import { describeApproval, runApprovalStep } from '../core/approve'
 import { assertBumpConfirmable } from '../core/bump-prompt'
 import { ensurePushAccess } from '../core/ci'
 import { runWithEvents } from '../core/events'
 import { takeReleaseFacts } from '../core/progress'
-import { attachStepLinks, getNpmLinks, getProviderReleaseLinks, getReleaseAI, getReleaseContent, getReleaseGit, getReleasePublish } from '../core/release-facts'
+import { runTrustedPublishingPreflight } from '../core/publish-checks'
+import { assertVersionsAvailable } from '../core/published-versions'
+import { attachStepLinks, getNpmLinks, getProviderReleaseLinks, getReleaseAI, getReleaseContent, getReleaseGit, getReleasePublish, isAwaitingApproval } from '../core/release-facts'
 import { describeTags } from '../core/release-report'
-import { getBumpStepData, getProviderReleaseStepData, getSocialStepData, takeChangelogFiles, takeCommitAndTagStepData, takePrCommentStepData, takePublishStepData } from '../core/step-data'
+import { describeResumeHint } from '../core/resume-hint'
+import { describePublishOutcome, getPublishStepLabel, getStagedVersions, getStagingShare, isStagingConfigured, markStagedExplicit } from '../core/staging'
+import { getBumpStepData, getProviderReleaseStepData, getSocialStepData, takeChangelogFiles, takeCommitAndTagStepData, takePublishStepData } from '../core/step-data'
 import { bump } from './bump'
 import { changelog } from './changelog'
-import { tryPostPrComment } from './pr-comment'
+import { describePrCommentOutcome, PR_COMMENT_STEP, tryPostPrComment } from './pr-comment'
 import { describeProviderReleaseResult, providerRelease, providerReleaseSafetyCheck } from './provider-release'
 import { publish, publishSafetyCheck } from './publish'
 
-import { describeSocialResult, isAnySocialPlatformEnabled, social, socialSafetyCheck } from './social'
+import { describeSocialResult, getSocialStepSkip, social, socialSafetyCheck } from './social'
 
 /** The options of `release` that canary mode turns off */
 export const CANARY_OFF_OPTIONS: ReadonlySet<string> = new Set([
@@ -101,6 +108,11 @@ export function applyCanaryMode(config: ResolvedRelizyConfig, options: Pick<Rele
 export async function getReleaseConfig(options: Partial<ReleaseOptions> = {}): Promise<ResolvedRelizyConfig> {
   const config = await loadReleaseConfig(options)
 
+  // An `auto` of the run keeps what the config says
+  if (options.report?.status === 'auto') {
+    config.release.report = { ...config.release.report, status: config.release.report?.status ?? 'auto' }
+  }
+
   if (config.release.canary) {
     applyCanaryMode(config, options)
   }
@@ -137,6 +149,7 @@ function loadReleaseConfig(options: Partial<ReleaseOptions>) {
         formatCmd: options.formatCmd,
         rootChangelog: options.rootChangelog,
         includeCommitBody: options.includeCommitBody,
+        groupByPr: options.groupByPr,
       },
       publish: {
         access: options.access,
@@ -150,6 +163,8 @@ function loadReleaseConfig(options: Partial<ReleaseOptions>) {
         args: options.args,
         packageManager: options.packageManager,
         safetyCheckTimeout: options.safetyCheckTimeout,
+        staged: options.staged,
+        approve: options.approve,
       },
       release: {
         commit: options.commit,
@@ -164,7 +179,9 @@ function loadReleaseConfig(options: Partial<ReleaseOptions>) {
         social: options.social,
         prComment: options.prComment,
         sync: options.sync,
-        report: options.report,
+        report: options.report?.status === 'auto'
+          ? { ...options.report, status: undefined }
+          : options.report,
       },
       monorepo: options.privatePackages !== undefined
         ? { privatePackages: options.privatePackages }
@@ -354,6 +371,21 @@ async function releaseSafetyCheck({
           }),
       check: () => providerReleaseSafetyCheck({ config, provider, ai }),
     }),
+    // Only when the AI can rewrite the changelogs (`--ai` does not turn it on in a release)
+    ...(config.release.changelog && usesAIChangelog({
+      config,
+      ai: ai === false
+        ? false
+        : undefined,
+      groups: options.groups,
+    })
+      ? [
+          runCheck(checks, {
+            name: 'changelog',
+            check: () => aiSafetyCheck({ config }),
+          }),
+        ]
+      : []),
     // The release only publishes with release.publish (disabled by --no-publish)
     runCheck(checks, {
       name: 'publish',
@@ -411,6 +443,20 @@ async function releaseSafetyCheck({
   logger.success('Safety checks passed')
 }
 
+/** A publish failed after staging versions: they stay staged, never rejected by relizy */
+function warnStagedBeforeFailure(): void {
+  const staged = getStagedVersions()
+  if (staged.length === 0) {
+    return
+  }
+
+  const versions = staged.map(version => `${version.name}@${version.version}`).join(', ')
+  const names = [
+    ...new Set(staged.map(version => version.name)),
+  ].join(' ')
+  logger.warn(`Staged before the failure, still awaiting approval: ${versions}. Approve them with "relizy stage approve", or reject them with "relizy stage reject ${names}"`)
+}
+
 /** The published versions: `relizy@2.0.0`, or their count */
 function describePublished(packages: PublishResponse['publishedPackages']): string {
   return packages.length === 1
@@ -420,9 +466,19 @@ function describePublished(packages: PublishResponse['publishedPackages']): stri
 
 export function release(options: Partial<ReleaseOptions> = {}): Promise<ReleaseReport> {
   // One git cache for the run: the same refs and ranges are read for each package and each step
-  return runWithEvents(options.onProgress, () => withGitCache(() => runRelease(options)), {
+  return runWithEvents(options.onProgress, () => withGitCache(async () => {
+    try {
+      return await runRelease(options)
+    }
+    finally {
+      // The last commit status of the release is posted before it returns
+      await closeReleaseStatus()
+    }
+  }), {
     onConfirm: options.onConfirm,
     onOtp: options.onOtp,
+    onPrompt: options.onPrompt,
+    onWebAuth: options.onWebAuth,
     command: 'release',
   })
 }
@@ -438,6 +494,10 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
   const config = await getReleaseConfig(options)
   const isCanary = config.release.canary === true
 
+  if (options.staged === true) {
+    markStagedExplicit()
+  }
+
   if (isCanary) {
     logger.info('Canary mode enabled')
   }
@@ -446,6 +506,11 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
 
   logger.debug(`Version mode: ${config.monorepo?.versionMode || 'standalone'}`)
   logger.debug(`Push: ${config.release.push}, Publish: ${config.release.publish}, Provider Release: ${config.release.providerRelease}`)
+
+  // Before the release commit: after a merge, its pull request is the one commented, and the commit status goes to it
+  const startCommit = getHeadCommit(config.cwd)
+  // Before the first event of the release
+  startReleaseStatus({ config, dryRun, sha: startCommit })
 
   const ui = createCommandUi({
     command: 'release',
@@ -460,6 +525,12 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
   takeReleaseFacts()
   // The step running when the release fails
   let currentStep = 'Checks'
+  // The versions published or staged by the run, or already on the registry (skipped), for the hint of a failure
+  let publishedCount = 0
+  const countPublished = (data: ReturnType<typeof takePublishStepData>) => {
+    publishedCount = data.packages.filter(pkg => pkg.status !== 'failed').length
+    return data
+  }
 
   // Known once the bump is done, for the hooks of the next steps
   let hookContext: HookContext | undefined
@@ -508,8 +579,6 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
           failedStep: currentStep,
         }),
   })
-  // Before the release commit: after a merge, its pull request is the one commented
-  const startCommit = getHeadCommit(config.cwd)
   const postPrComment = (releaseContext: ReleaseContext) => tryPostPrComment({
     config,
     releaseContext: { ...releaseContext, sha: startCommit },
@@ -576,6 +645,7 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
       done: describeBumpResult,
       data: getBumpStepData,
       // Already listed before the confirmation
+      detailsTitle: 'Versions',
       details: result => getBumpResultDetails(result, config.bump.yes || Boolean(options.onConfirm)),
       run: () => bump({
         dryRun,
@@ -590,7 +660,7 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
 
     hookContext = getHookContext(config, bumpResult.bumped ? bumpResult : undefined)
     if (bumpResult.bumped) {
-      facts.content = getReleaseContent({ bumpResult, config })
+      facts.content = await getReleaseContent({ bumpResult, config })
     }
 
     if (!bumpResult.bumped) {
@@ -600,11 +670,8 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
 
       if (config.release.prComment) {
         await ui.step({
-          name: 'pr-comment',
+          ...PR_COMMENT_STEP,
           title: 'Post PR comment',
-          running: 'Commenting the pull request',
-          done: posted => posted ? 'Pull request commented' : 'No pull request to comment',
-          data: takePrCommentStepData,
           run: () => postPrComment({
             status: 'no-release',
             report: reportOf('nothing'),
@@ -618,6 +685,23 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
       writeReleaseReport({ config, report })
 
       return report
+    }
+
+    // The trusted publishing pre-flight needs the packages the bump plans:
+    // warnings only, before anything is published
+    if (config.release.publish) {
+      await runTrustedPublishingPreflight({
+        config,
+        packages: filterOutPrivatePackages(bumpResult.bumpedPackages),
+      })
+    }
+
+    if (config.release.publish && config.safetyCheck && config.publish.safetyCheck) {
+      await guardBeforePublish({
+        config,
+        dryRun,
+        guard: () => assertVersionsAvailable({ config, packages: bumpResult.bumpedPackages }),
+      })
     }
 
     if (config.release.commit) {
@@ -654,6 +738,11 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
           dryRun,
           bumpResult,
           config,
+          safetyCheck: false,
+          // `ai.changelog` is opt-in: `--ai` does not turn it on, `--no-ai` turns it off
+          ai: options.ai === false
+            ? false
+            : undefined,
           configName: options.configName,
           force,
           suffix: options.suffix,
@@ -679,22 +768,62 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
     currentStep = 'Publish'
     let publishResponse: PublishResponse | undefined
 
+    /** The approval of the staged versions, then the facts that follow it: the install command and the pages of the approved versions */
+    const approveAndRecord = async () => {
+      currentStep = 'Approval'
+      const data = await runApprovalStep({
+        ui,
+        config,
+        dryRun,
+        packages: bumpResult.bumpedPackages,
+      })
+      if (!data) {
+        return
+      }
+
+      const approved = data.packages.filter(pkg => pkg.status === 'approved')
+      steps.push({
+        name: 'approve',
+        status: approved.length > 0
+          ? 'done'
+          : data.packages.some(pkg => pkg.status === 'failed')
+            ? 'failed'
+            : 'skipped',
+        detail: describeApproval(data),
+      })
+
+      if (facts.publish && publishResponse) {
+        const staged = getStagedVersions()
+        facts.publish = getReleasePublish({ config, packages: publishResponse.publishedPackages, staged })
+        links.push(...getNpmLinks({
+          config,
+          packages: publishResponse.publishedPackages.filter(pkg => approved.some(version => version.name === pkg.name && version.version === (pkg.newVersion || pkg.version))),
+        }))
+      }
+    }
+
     if (config.release.publish) {
       publishResponse = await ui.step({
         name: 'publish',
         title: 'Publish packages to registry',
-        running: 'Publishing the packages',
+        running: getPublishStepLabel(getStagingShare({
+          config,
+          packages: filterOutPrivatePackages(bumpResult.bumpedPackages),
+        })),
         done: (response) => {
           const packages = response?.publishedPackages.map(pkg => `${pkg.name}@${pkg.newVersion ?? pkg.version}`).join(', ')
           const tag = config.publish.tag
             ? ` (${config.publish.tag})`
             : ''
+          if (packages && getStagedVersions().length > 0) {
+            return `${describePublishOutcome(response!.publishedPackages, 'Published')}${tag}`
+          }
           return packages
             ? `Published ${packages}${tag}`
             : 'Nothing to publish'
         },
-        data: () => takePublishStepData(config, { dryRun }),
-        failedData: () => takePublishStepData(config, { dryRun }),
+        data: () => countPublished(takePublishStepData(config, { dryRun })),
+        failedData: () => countPublished(takePublishStepData(config, { dryRun })),
         run: async () => {
           // Packages are published before the push: make sure the release commit
           // will be pushable, as new commits may have landed while the release ran.
@@ -718,7 +847,8 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
               groups: options.groups,
             })
 
-            if (isCanary) {
+            // With staging, the approval of a canary comes first: its versions are in the files rolled back
+            if (isCanary && !isStagingConfigured(config)) {
               logger.debug('Canary publish done, rolling back modified files...')
               await rollbackModifiedFiles({ config })
             }
@@ -728,6 +858,7 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
           catch (error) {
             logger.fail('Publish failed, rolling back modified files...')
             await rollbackModifiedFiles({ config })
+            warnStagedBeforeFailure()
             throw error
           }
         },
@@ -758,13 +889,31 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
         await rollbackModifiedFiles({ config })
       }
     }
-    addStep('publish', Boolean(config.release.publish), publishResponse && describePublished(publishResponse.publishedPackages))
+    // A canary has no push: its staged versions are approved right after the publish, then its files rolled back
+    if (isCanary && publishResponse && isStagingConfigured(config)) {
+      await approveAndRecord()
+      logger.debug('Canary publish done, rolling back modified files...')
+      await rollbackModifiedFiles({ config })
+    }
+
+    const staged = getStagedVersions()
+    addStep('publish', Boolean(config.release.publish), publishResponse && (staged.length > 0
+      ? describePublishOutcome(publishResponse.publishedPackages, 'Published')
+      : describePublished(publishResponse.publishedPackages)))
     if (publishResponse) {
-      facts.publish = getReleasePublish({ config, packages: publishResponse.publishedPackages })
-      links.push(...getNpmLinks({ config, packages: publishResponse.publishedPackages }))
+      // The step data also counts the versions skipped as already on the registry
+      publishedCount = Math.max(publishedCount, publishResponse.publishedPackages.length)
+      facts.publish = getReleasePublish({ config, packages: publishResponse.publishedPackages, staged })
+      // No page for a staged version: it is not on npm until approved
+      links.push(...getNpmLinks({
+        config,
+        packages: publishResponse.publishedPackages.filter(pkg => !isAwaitingApproval(pkg, staged)),
+      }))
     }
 
     currentStep = 'Commit'
+    // The merge of a rejected push has the same hooks
+    let pushConfig = config
     if (config.release.commit) {
       createdTags = await ui.step({
         name: 'commit-and-tag',
@@ -777,6 +926,15 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
         run: () => createCommitAndTags({
           config,
           noVerify: config.release.noVerify,
+          // Published: a hook must not lose the versions
+          onHooksSkipped: publishedCount > 0
+            ? () => {
+                pushConfig = {
+                  ...config,
+                  release: { ...config.release, noVerify: true },
+                }
+              }
+            : undefined,
           bumpedPackages: bumpResult.bumpedPackages,
           newVersion: bumpResult.newVersion,
           groups: bumpResult.groups,
@@ -818,7 +976,7 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
             await executeHook('before:push', config, dryRun, hookContext)
             const target = await getGitPushTarget(config.cwd)
             await pushCommitAndTags({
-              config,
+              config: pushConfig,
               dryRun,
               cwd: config.cwd,
               tags: createdTags,
@@ -945,10 +1103,20 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
       addStep('providerRelease', Boolean(config.release.providerRelease), `${plural(postedReleases.length, 'release')} on ${provider}`)
     }
 
+    if (!isCanary && publishResponse) {
+      await approveAndRecord()
+    }
+
     currentStep = 'Social media'
     let socialResults: SocialResult | undefined
 
-    if (config.release.social && isAnySocialPlatformEnabled(config)) {
+    // A post would announce versions nobody can install yet
+    const socialSkip = config.release.social
+      ? getSocialStepSkip(config, {
+          awaitingApproval: getStagedVersions().some(version => !version.approved),
+        })
+      : undefined
+    if (config.release.social && !socialSkip) {
       socialResults = await ui.step({
         name: 'social',
         title: 'Post release to social media',
@@ -972,8 +1140,8 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
         name: 'social',
         title: 'Post release to social media',
         label: 'Social posts',
-        reason: config.release.social
-          ? 'no platform enabled'
+        reason: socialSkip
+          ? socialSkip.reason
           : getOffReason({
               config,
               options,
@@ -1004,17 +1172,14 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
     }
 
     currentStep = 'PR comment'
-    let prCommentPosted = false
+    let prComment: PrCommentOutcome = { posted: false }
     if (config.release.prComment) {
       // The comment is the summary of the release so far
       await collectFacts()
       const reportSoFar = reportOf('released')
-      prCommentPosted = await ui.step({
-        name: 'pr-comment',
+      prComment = await ui.step({
+        ...PR_COMMENT_STEP,
         title: 'Post PR comment',
-        running: 'Commenting the pull request',
-        done: posted => posted ? 'Pull request commented' : 'No pull request to comment',
-        data: takePrCommentStepData,
         run: () => postPrComment({
           status: 'success',
           bumpResult,
@@ -1036,7 +1201,12 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
         }),
       })
     }
-    addStep('prComment', prCommentPosted, dryRun ? 'previewed' : 'posted')
+    if (prComment.reason) {
+      steps.push({ name: 'prComment', status: 'failed', detail: prComment.reason })
+    }
+    else {
+      addStep('prComment', prComment.posted, dryRun ? 'previewed' : 'posted')
+    }
 
     await collectFacts()
     const report = reportOf('released')
@@ -1061,11 +1231,28 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
     await collectFacts()
     const report = reportOf('failed', error)
 
-    await postPrComment({ status: 'failed', error: report.error, report })
+    // Out of a step: its cause has no line of its own
+    const comment = await postPrComment({ status: 'failed', error: report.error, report })
+    if (comment.reason) {
+      logger.warn(describePrCommentOutcome(comment))
+    }
     await executeHook('error:release', config, dryRun, hookContext)
 
     writeReleaseReport({ config, report })
     ui.fail(error, currentStep, report)
+
+    const hint = !dryRun && describeResumeHint({
+      failedStep: currentStep,
+      published: publishedCount,
+      startCommit,
+      ci: isInCI(),
+      githubActions: Boolean(process.env.GITHUB_ACTIONS),
+      mergeFailed: error instanceof RejectedPushMergeError,
+      gitTag: config.release.gitTag,
+    })
+    if (hint) {
+      logger.warn(hint)
+    }
 
     throw error
   }
