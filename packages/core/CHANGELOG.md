@@ -1,5 +1,21 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.13 (2026-12-04)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.12...@relizy/core@2.6.0-beta.13)
+
+### 🚀 Features
+
+- **core:** Commitlint counts the catalog entries, merge-preview --next-release ([#258](https://github.com/LouisMazel/relizy/pull/258))
+
+  With the new `catalogs` option, a commit changing an entry of a catalog (`pnpm-workspace.yaml`, `.yarnrc.yml`, bun's root `package.json`) also touches the packages using this entry, as in the release: `commit.packages` lists them, and `commit.catalogPackages` the ones reached only through the catalog.
+
+  The catalogs are compared at `hash` (with its parent), in the staged files without it, or from the merge base of `from` with `to` for a squash commit. `single-package` then tells to commit the catalog change apart.
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.12 (2026-12-03)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.11...@relizy/core@2.6.0-beta.12)

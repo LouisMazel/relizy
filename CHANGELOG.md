@@ -1,5 +1,17 @@
 # Changelog
 
+## v2.5.0-beta.17 (2026-12-04)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.16...v2.5.0-beta.17)
+
+### 🚀 Features
+
+- Commitlint counts the catalog entries, merge-preview --next-release ([#258](https://github.com/LouisMazel/relizy/pull/258))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.16 (2026-12-03)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.15...v2.5.0-beta.16)
