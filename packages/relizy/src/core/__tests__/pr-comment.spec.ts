@@ -626,6 +626,8 @@ describe('Given detectPullRequest function', () => {
 
     beforeEach(() => {
       vi.mocked(runGitSync).mockReturnValue('develop')
+      // The CI of relizy runs on GitHub Actions: its pull request would win over the merge request
+      vi.stubEnv('GITHUB_ACTIONS', undefined)
       vi.stubEnv('GITLAB_CI', 'true')
       vi.stubEnv('CI_PIPELINE_SOURCE', 'merge_request_event')
       vi.stubEnv('CI_MERGE_REQUEST_IID', '1608')
