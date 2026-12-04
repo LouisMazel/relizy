@@ -734,6 +734,7 @@ mergePreviewCommand
   .option('--no-check', 'Do not set the commit status')
   .option('--commitlint', 'Lint the commits of the pull request, as warnings (default: mergePreview.commitlint)')
   .option('--no-commitlint', 'Do not lint the commits of the pull request')
+  .option('--next-release', 'The merge does not release (a pull request into develop): show the versions of the next release instead of the release of the merge')
   .option('--report-json <file>', 'Write the report of the preview to this JSON file')
   .option('--report-markdown <file>', 'Write the preview to this markdown file, e.g. for an artifact of GitLab CI')
   .action(async (options) => {
@@ -763,6 +764,7 @@ mergePreviewCommand
         prCommentMode: options.prCommentMode,
         check: getCliSwitch('check'),
         commitlint: getCliSwitch('commitlint'),
+        nextRelease: options.nextRelease,
         prNumber: program.opts().prNumber,
         logLevel: program.opts().logLevel,
         configName: program.opts().config,

@@ -111,6 +111,32 @@ relizy merge-preview --pr-number 42 --comment
 
 When nothing is posted, the report says why in `mergePreview.posted.reason`: not asked (no `--comment`), or, with a warning of the command, no token, forge unknown (`repo.provider`), pull request not found or closed, checkout not its last commit, refused by the API.
 
+### Pull Requests That Do Not Release
+
+The merge of a pull request into a branch that does not release (`develop`, when `main` releases) changes the next release all the same. Run the merge preview on these pull requests too, with `--next-release`: the comment is titled `The next release` instead of `If you merge this pull request`, and shows the versions of the next release with the pull request. The pull requests into the branch that releases keep the preview of their merge.
+
+```yaml
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  merge-preview:
+    # the rest of the job as above
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: relizy/action@v2
+        with:
+          command: merge-preview
+          # The merge of a pull request into develop does not release
+          args: ${{ github.base_ref != 'main' && '--next-release' || '' }}
+```
+
+The versions are the ones of the release job, computed on the target branch with the pull request: give the options of the job that releases. The job fails as well when the next release would fail.
+
 ## How the Merge Is Computed
 
 The preview is the real release of the merge: the commits of the target branch not released yet, plus the ones of the pull request. Each released package tells what the pull request brings to it (`this PR: 1 feature`) and what comes from the target branch (`main: 1 fix`).

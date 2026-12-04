@@ -2,7 +2,7 @@ import type { MergePreviewChecks, MergePreviewContext, MergePreviewPlan, MergePr
 import type { MergePreviewConfig, ReleaseOptions } from '../types'
 import { logger } from '@maz-ui/node'
 import { fetchGitTags, getCurrentGitBranch, getPublishTag, plural, prepareCiRepository, tryGitSync, withGitCache } from '@relizy/core'
-import { checkMergePreview, createCommandUi, detectPullRequest, formatMergePreviewMarkdown, getMergePreviewPullRequest, getMergePreviewStatusDescription, getMergePreviewTerminalOutput, getRemotePullRequestName, isFancyUi, markErrorReported, MERGE_PREVIEW_MARKER, planMergePreview, postPrCommentWithReason, prepareMergePreviewContext, readRemotePullRequest, resolveMergePreviewSquash, setMergePreviewStatus, writeReleaseReport } from '../core'
+import { checkMergePreview, createCommandUi, detectPullRequest, formatMergePreviewMarkdown, getMergePreviewPullRequest, getMergePreviewStatusDescription, getMergePreviewTerminalOutput, getRemotePullRequestName, isFancyUi, isMergeRelease, markErrorReported, MERGE_PREVIEW_MARKER, planMergePreview, postPrCommentWithReason, prepareMergePreviewContext, readRemotePullRequest, resolveMergePreviewSquash, setMergePreviewStatus, writeReleaseReport } from '../core'
 import { runWithEvents } from '../core/events'
 import { generateBumpChangelogs } from '../core/release-preview'
 import { planBumps } from './bump'
@@ -38,6 +38,13 @@ export interface MergePreviewOptions extends Pick<ReleaseOptions, 'type' | 'prei
    * @default false
    */
   changelog?: boolean
+  /**
+   * The merge of the pull request does not release (a pull request into
+   * `develop` when `main` releases): the comment shows the versions of the
+   * next release, with this pull request, instead of the release of the merge
+   * @default false
+   */
+  nextRelease?: boolean
 }
 
 /** Thrown when the release of the merge would fail: the job of the merge preview fails */
@@ -53,9 +60,11 @@ export class MergePreviewError extends Error {
   }
 }
 
-function describeProblems(checks: MergePreviewChecks, context?: MergePreviewContext): string {
+function describeProblems(checks: MergePreviewChecks, result: Pick<MergePreviewResult, 'context' | 'nextRelease'>): string {
   const problems = checks.problems.map(problem => `- ${problem.message}`)
-  return [`${context ? 'The release of the merge' : 'The next release'} would fail:`, ...problems].join('\n')
+  return [`${isMergeRelease(result)
+    ? 'The release of the merge'
+    : 'The next release'} would fail:`, ...problems].join('\n')
 }
 
 /** `Pull request` or `Merge request` */
@@ -192,10 +201,11 @@ async function computePreview({ config, options, settings, ui }: {
 
     await fetchGitTags({ cwd: config.cwd, logger })
 
-    const subject = context ? 'The merge' : 'The next release'
+    const mergeRelease = isMergeRelease({ context, nextRelease: options.nextRelease })
+    const subject = mergeRelease ? 'The merge' : 'The next release'
     const plan = await ui.step({
       name: 'merge-preview',
-      running: context ? 'Computing the release of the merge' : 'Computing the next release',
+      running: mergeRelease ? 'Computing the release of the merge' : 'Computing the next release',
       done: result => result.outcome.packages.length > 0
         ? `${subject} releases ${plural(result.outcome.packages.length, 'package')}`
         : `${subject} releases nothing`,
@@ -409,7 +419,7 @@ function getReport(result: MergePreviewResult, config: ResolvedRelizyConfig, pos
     },
     ...(checks.problems.length > 0
       ? {
-          error: describeProblems(checks, context),
+          error: describeProblems(checks, result),
         }
       : {}),
   }
@@ -423,7 +433,9 @@ function getOutcomeMessage(result: MergePreviewResult): string {
     return 'Merge preview ready'
   }
 
-  return `${result.context ? 'The merge' : 'The next release'} releases nothing`
+  return `${isMergeRelease(result)
+    ? 'The merge'
+    : 'The next release'} releases nothing`
 }
 
 /**
@@ -489,6 +501,7 @@ async function previewMerge({ config, options, ui }: { config: ResolvedRelizyCon
       distTag: getPublishTag(version, config.publish.tag),
     },
     branch: context?.pullRequest.targetBranch ?? getBranch(config.cwd),
+    nextRelease: options.nextRelease,
   }
 
   const asked = outsideCi
@@ -527,7 +540,7 @@ async function previewMerge({ config, options, ui }: { config: ResolvedRelizyCon
   })
 
   if (failed) {
-    const error = new MergePreviewError(describeProblems(checks, context), report)
+    const error = new MergePreviewError(describeProblems(checks, result), report)
     // Already shown by the output of the command
     markErrorReported(error)
     throw error

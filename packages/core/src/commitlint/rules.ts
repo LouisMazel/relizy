@@ -321,6 +321,15 @@ export const BUILT_IN_RULES: Record<CommitlintRuleName, RuleDefinition> = {
       const allowed = commit.scope
         ? `add "${commit.scope}" to the exceptScopes of the rule`
         : 'give it a scope listed in the exceptScopes of the rule'
+      const throughCatalog = released.filter(name => commit.catalogPackages?.includes(name))
+      if (throughCatalog.length > 0) {
+        return [
+          {
+            message: `The ${commit.bump} commit releases ${released.length} packages: ${formatPackageNames(released)} (${formatPackageNames(throughCatalog)} through the catalog entry it changes)`,
+            fix: `commit the catalog change apart first (e.g. "chore: update <dependency>"), or for a transverse change, ${allowed}`,
+          },
+        ]
+      }
       return [
         {
           message: `The ${commit.bump} commit releases ${released.length} packages: ${formatPackageNames(released)}`,

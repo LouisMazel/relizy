@@ -156,6 +156,17 @@ A commit that bumps a version releases a single package. Relizy links a commit t
                       to the exceptScopes of the rule
 ```
 
+A commit changing an entry of a [catalog](./../guide/dependency-management.md#catalogs) also touches the packages using this entry, in any dependency field, as in the release (the other rules on the packages of a commit count them too). A commit with a bump that also updates the catalog fails when another released package uses the entry: commit the catalog change apart first, in a commit without bump (`chore: update stylelint`).
+
+```text
+✖ feat(stylelint-config)!: support stylelint 18
+
+  ✖ single-package  The major commit releases 2 packages: maz-ui, @maz-ui/stylelint-config
+                    (maz-ui through the catalog entry it changes)
+                    → commit the catalog change apart first (e.g. "chore: update <dependency>"),
+                      or for a transverse change, add "stylelint-config" to the exceptScopes of the rule
+```
+
 Only the released packages count, as for [`scope-required`](#scope-required). The commits whose scope is in `exceptScopes` can release several packages: `deps` by default, for the dependency updates (Renovate, Dependabot). Your list replaces the default one, keep `deps` in it if you need it. A scope of `exceptScopes` must also be [allowed](#scope-enum), e.g. in [`commitlint.scopes`](./config.md#scopes):
 
 ```ts
