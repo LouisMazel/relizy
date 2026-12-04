@@ -1,6 +1,6 @@
 import type { LogLevel } from '@maz-ui/node'
 import type { CommitlintResult, PullRequestTitle } from '@relizy/core'
-import type { CommitlintReport, CommitlintSummary, InstalledHook, PullRequestLint, ReportEntry, ResolvedRelizyConfig } from '../core'
+import type { CommitlintReport, CommitlintSummary, InstalledHook, LintCommitMessageOptions, PullRequestLint, ReportEntry, ResolvedRelizyConfig } from '../core'
 import type { CommitlintTitleMode } from '../types'
 import { relative } from 'node:path'
 import process from 'node:process'
@@ -109,6 +109,13 @@ async function getPullRequestLint({ config, mode, kind, from, to = 'HEAD' }: {
   })
 }
 
+/** The squash commit holds the changes of the whole range: its catalogs are compared between its bounds */
+function getSquashCatalogs(from: string | undefined, to: string | undefined): LintCommitMessageOptions['catalogs'] {
+  return from
+    ? { from, to: to ?? 'HEAD' }
+    : false
+}
+
 async function lintMessages(options: CommitlintOptions, config: ResolvedRelizyConfig): Promise<CommitlintReport> {
   const packages = getWorkspacePackages(config)
   const helpUrl = config.commitlint?.helpUrl
@@ -200,7 +207,12 @@ async function lintMessages(options: CommitlintOptions, config: ResolvedRelizyCo
       ...new Set(commits.flatMap(commit => commit.files)),
     ]
     entries.push({
-      result: withSeverity(await lintCommitMessage(pullRequest.title, { config, packages, files }), lint.title as 'error' | 'warn'),
+      result: withSeverity(await lintCommitMessage(pullRequest.title, {
+        config,
+        packages,
+        files,
+        catalogs: getSquashCatalogs(from, options.to),
+      }), lint.title as 'error' | 'warn'),
       label: pullRequest.kind === 'merge request'
         ? 'MR title'
         : 'PR title',

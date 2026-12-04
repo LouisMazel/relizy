@@ -226,6 +226,12 @@ async function checkCommitlint({ config, plan, context, option, checks }: {
       packages,
       files: entry.files,
       hash: entry.hash,
+      // The squash commit holds the changes of the whole pull request
+      ...(entry.squash
+        ? {
+            catalogs: { from: context.targetSha, to: context.headSha },
+          }
+        : {}),
       suggest: false,
     })
     const errors = result.problems.filter(problem => problem.severity === 'error')
