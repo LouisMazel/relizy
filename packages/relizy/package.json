@@ -109,7 +109,7 @@
     "@types/node": "^26.6.11",
     "@types/semver": "^7.8.0",
     "@yoloship/claude-sdk": "0.2.0-beta.9",
-    "ai": "^7.1.0",
+    "ai": "^7.1.1",
     "memfs": "^4.80.1",
     "minisearch": "^7.2.0",
     "tsx": "^4.23.15",
