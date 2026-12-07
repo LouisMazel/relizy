@@ -24,7 +24,7 @@
     "@maz-ui/icons": "5.9.0-beta.4",
     "@maz-ui/themes": "5.9.0-beta.4",
     "maz-ui": "5.9.0-beta.4",
-    "vue": "^3.5.46"
+    "vue": "^3.5.47"
   },
   "devDependencies": {
     "@maz-ui/translations": "5.9.0-beta.4",
