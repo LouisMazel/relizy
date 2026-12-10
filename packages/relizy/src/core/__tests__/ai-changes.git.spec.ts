@@ -128,6 +128,34 @@ describe('Given the changes explained to the AI', () => {
       expect((await rewrite('a')).changes).not.toContain('docs/guide.md')
     })
 
+    it('Then a package with a single commit of the pull request has its message', async () => {
+      repository.writeJson('packages/b', { name: 'b', version: '1.0.0' })
+      repository.commit('chore: add b')
+      repository.git('switch', '--quiet', '-c', 'folders')
+      repository.commit('feat: folders', { 'packages/a/folders.js': 'folders\n' })
+      repository.commit('fix(b): drop the repos step\n\nThe onboarding starts with the folders.', { 'packages/b/index.js': 'b\n' })
+      repository.git('switch', '--quiet', 'main')
+      repository.git('merge', '--quiet', '--no-ff', 'folders', '-m', 'Merge pull request #13 from owner/folders', '-m', 'Folders in one place')
+
+      const { changes } = await rewrite('b')
+
+      expect(changes).toContain('<title>Folders in one place</title>')
+      expect(changes).toContain('<commits>\n- fix(b): drop the repos step\n</commits>')
+      // Its body is the one of the line
+      expect(changes.match(/The onboarding starts/g)).toHaveLength(1)
+    })
+
+    it('Then a line saying what its single commit says has no commits', async () => {
+      repository.git('switch', '--quiet', '-c', 'typo')
+      repository.commit('fix: typo again', { 'packages/a/typo.js': 'typo\n' })
+      repository.git('switch', '--quiet', 'main')
+      repository.git('merge', '--quiet', '--no-ff', 'typo', '-m', 'Merge pull request #14 from owner/typo', '-m', 'fix: typo again')
+
+      expect((await rewrite('a')).changes).toMatch(/<title>typo again<\/title>\n<diff>/)
+      config.changelog.groupByPr = false
+      expect((await rewrite('a')).changes).toMatch(/<title>add a<\/title>\n<diff>/)
+    })
+
     it('Then the excluded files are left out', async () => {
       config.ai.includeDiff = {
         exclude: ['docs/**'],

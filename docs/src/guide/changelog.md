@@ -88,7 +88,7 @@ With [`changelog.groupByPr`](./../config/changelog.md#groupbypr) (`false` by def
 - **Line**: the type, the scope and the description of the title, `feat(auth): add OAuth`. A title that is not conventional, or of a type not listed, takes the type of the strongest commit. The body is kept when a single commit is grouped.
 - **Title**: read from the merge commit, else from the GitHub or GitLab API with a token. Without it, the commits are listed.
 - **Breaking changes**: they keep their own line, with how to migrate.
-- **Packages**: a pull request changing several packages is in the changelog of each, with the type and the scope of the title when a commit of the package has them, else the strongest type and the scope of its commits.
+- **Packages**: a pull request changing several packages is in the changelog of each, with the type and the scope of the title when a commit of the package has them, else the strongest type and the scope of its commits. The line keeps the title of the pull request; with the [AI](./ai-changelog.md), the model also gets the messages of the commits of the package, even of a single one when the title says something else, to write what changed in it.
 - **Long-lived branches**: merging `develop` into `main` is not a pull request of its own, the ones merged into `develop` are. Known: `main`, `master`, `trunk`, `develop`, `dev`, `next`, `staging`, `production`, `alpha`, `beta`, `canary`, `release/*`... and the branches of [`sync.rules`](./../config/sync.md#rules).
 
 It applies to the changelogs, the release notes and the social posts. The versions, and the `commits` of the [`generate:changelog`](./../config/hooks.md#generate-changelog) hook, still come from all the commits.
