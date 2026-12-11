@@ -30,8 +30,8 @@
     "pre-commit": "lint-staged"
   },
   "devDependencies": {
-    "@maz-ui/eslint-config": "5.6.0",
-    "@maz-ui/mcp": "5.9.0-beta.4",
+    "@maz-ui/eslint-config": "5.6.1-beta.1",
+    "@maz-ui/mcp": "5.9.0-beta.7",
     "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
     "cross-env": "10.1.0",

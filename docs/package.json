@@ -27,8 +27,8 @@
     "vue": "^3.5.47"
   },
   "devDependencies": {
-    "@maz-ui/translations": "5.9.0-beta.4",
-    "@maz-ui/vite-plugin": "5.9.0-beta.4",
+    "@maz-ui/translations": "5.9.0-beta.7",
+    "@maz-ui/vite-plugin": "5.9.0-beta.7",
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
     "typedoc": "^0.28.20",
