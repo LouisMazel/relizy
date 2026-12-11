@@ -54,11 +54,14 @@ function getMembers(line: GitCommit): GitCommit[] {
 function getCommitMessages(line: GitCommit, config: ResolvedRelizyConfig): string {
   const members = getMembers(line)
 
-  // The body of a single commit is the one of its line
-  return members.length > 1
+  const isSingle = members.length === 1
+
+  // The title of a pull request can say something else than its single commit
+  return !isSingle || members[0]!.description !== line.description
     ? redactSecretsInText(members.map(commit => [
         `- ${commit.message}`,
-        getBody(commit, config),
+        // The body of a single commit is the one of its line
+        !isSingle && getBody(commit, config),
       ].filter(Boolean).join('\n')).join('\n'))
     : ''
 }
