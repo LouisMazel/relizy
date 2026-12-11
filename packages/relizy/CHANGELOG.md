@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.5.0-beta.18 (2026-12-11)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.17...v2.5.0-beta.18)
+
+### 🩹 Fixes
+
+- **relizy:** Give the AI the message of the single commit of a pull request in a package ([#268](https://github.com/LouisMazel/relizy/pull/268))
+
+  With `changelog.groupByPr`, when a pull request changes a package with a single commit, the AI now gets the message of this commit, not only the title of the pull request: it writes what changed in the package.
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.17 (2026-12-04)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.16...v2.5.0-beta.17)
