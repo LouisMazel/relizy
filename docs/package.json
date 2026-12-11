@@ -21,9 +21,9 @@
     "typecheck": "vue-tsc --noEmit --skipLibCheck"
   },
   "dependencies": {
-    "@maz-ui/icons": "5.9.0-beta.4",
-    "@maz-ui/themes": "5.9.0-beta.4",
-    "maz-ui": "5.9.0-beta.4",
+    "@maz-ui/icons": "5.9.0-beta.7",
+    "@maz-ui/themes": "5.9.0-beta.7",
+    "maz-ui": "5.9.0-beta.7",
     "vue": "^3.5.47"
   },
   "devDependencies": {
