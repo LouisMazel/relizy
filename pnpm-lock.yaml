@@ -167,11 +167,11 @@ importers:
   .:
     devDependencies:
       '@maz-ui/eslint-config':
-        specifier: 5.6.0
-        version: 5.6.0(@typescript-eslint/typescript-estree@8.72.1(supports-color@7.2.0)(typescript@6.0.3))(@typescript-eslint/utils@8.72.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(@vue/compiler-sfc@3.5.47)(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0)(tailwindcss@4.3.5)(typescript@6.0.3)(vitest@5.1.2)
+        specifier: 5.6.1-beta.1
+        version: 5.6.1-beta.1(@typescript-eslint/typescript-estree@8.72.1(supports-color@7.2.0)(typescript@6.0.3))(@typescript-eslint/utils@8.72.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(@vue/compiler-sfc@3.5.47)(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0)(tailwindcss@4.3.5)(typescript@6.0.3)(vitest@5.1.2)
       '@maz-ui/mcp':
-        specifier: 5.9.0-beta.4
-        version: 5.9.0-beta.4
+        specifier: 5.9.0-beta.7
+        version: 5.9.0-beta.7
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -209,24 +209,24 @@ importers:
   docs:
     dependencies:
       '@maz-ui/icons':
-        specifier: 5.9.0-beta.4
-        version: 5.9.0-beta.4(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
+        specifier: 5.9.0-beta.7
+        version: 5.9.0-beta.7(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
       '@maz-ui/themes':
-        specifier: 5.9.0-beta.4
-        version: 5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))
+        specifier: 5.9.0-beta.7
+        version: 5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))
       maz-ui:
-        specifier: 5.9.0-beta.4
-        version: 5.9.0-beta.4(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(shiki@4.6.0)(valibot@1.5.0(typescript@6.0.3))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(esbuild@0.28.2)(rolldown@1.2.16)(rollup@4.67.4)(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))(zod@4.6.7)
+        specifier: 5.9.0-beta.7
+        version: 5.9.0-beta.7(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(shiki@4.6.0)(valibot@1.5.0(typescript@6.0.3))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(esbuild@0.28.2)(rolldown@1.2.16)(rollup@4.67.4)(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))(zod@4.6.7)
       vue:
         specifier: ^3.5.47
         version: 3.5.47(typescript@6.0.3)
     devDependencies:
       '@maz-ui/translations':
-        specifier: 5.9.0-beta.4
-        version: 5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))
+        specifier: 5.9.0-beta.7
+        version: 5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))
       '@maz-ui/vite-plugin':
-        specifier: 5.9.0-beta.4
-        version: 5.9.0-beta.4(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
+        specifier: 5.9.0-beta.7
+        version: 5.9.0-beta.7(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
       '@tailwindcss/vite':
         specifier: ^4.3.5
         version: 4.3.5(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))
@@ -258,11 +258,11 @@ importers:
   packages/core:
     dependencies:
       '@maz-ui/node':
-        specifier: 5.8.0-beta.1
-        version: 5.8.0-beta.1
+        specifier: 5.8.0-beta.2
+        version: 5.8.0-beta.2
       '@maz-ui/utils':
-        specifier: 5.9.0-beta.4
-        version: 5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))
+        specifier: 5.9.0-beta.7
+        version: 5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))
       confbox:
         specifier: ^0.3.2
         version: 0.3.2
@@ -316,11 +316,11 @@ importers:
         specifier: ^1.9.0
         version: 1.9.0
       '@maz-ui/node':
-        specifier: 5.8.0-beta.1
-        version: 5.8.0-beta.1
+        specifier: 5.8.0-beta.2
+        version: 5.8.0-beta.2
       '@maz-ui/utils':
-        specifier: 5.9.0-beta.4
-        version: 5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))
+        specifier: 5.9.0-beta.7
+        version: 5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))
       '@relizy/core':
         specifier: workspace:^
         version: link:../core
@@ -378,7 +378,7 @@ importers:
         version: 7.8.0
       '@yoloship/claude-sdk':
         specifier: 0.2.0-beta.9
-        version: 0.2.0-beta.9(libphonenumber-js@1.13.17)
+        version: 0.2.0-beta.9(libphonenumber-js@1.13.18)
       ai:
         specifier: ^7.1.0
         version: 7.1.0(zod@4.6.7)
@@ -966,6 +966,10 @@ packages:
     resolution: {integrity: sha512-EriSTlt5OC9/7SXkRSCAhfSxxoSUgBm33OH+IkwbdpgoqsSsUg7y3uh+IICI/Qg4BBWr3U2i39RpmycbxMq4ew==}
     engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
 
+  '@eslint-community/regexpp@4.12.4':
+    resolution: {integrity: sha512-1qH3WeISXHFS8P3QI0lntHlMrlfTh1OarxlRbPNDEkSCqoyXC3apBE7MDyRKOL8HpuW48aQtff30wvEFww/4ww==}
+    engines: {node: ^12.0.0 || ^14.0.0 || >=16.0.0}
+
   '@eslint/compat@2.1.1':
     resolution: {integrity: sha512-rMcy8GSrwNzcISX/BlTDY/GLB4eCopEuy9woIls3To+15OLxykZrxxq+WUcylCPCQ6F4MujjBM1DX5V1aqI3Vw==}
     engines: {node: ^20.19.0 || ^22.13.0 || >=24}
@@ -1208,17 +1212,21 @@ packages:
   '@keyv/serialize@1.1.1':
     resolution: {integrity: sha512-dXn3FZhPv0US+7dtJsIi2R+c7qWYiReoEh5zUntWCf4oSpMNib8FDhSoed6m3QyZdx5hK7iLFkYk3rNxwt8vTA==}
 
-  '@kurkle/color@0.3.4':
-    resolution: {integrity: sha512-M5UknZPHRu3DEDWoipU6sE8PdkZ6Z/S+v4dD+Ke8IaNlpdSQah50lz1KtcFBa2vsdOnwbbnxJwVM4wty6udA5w==}
+  '@kurkle/color@0.6.6':
+    resolution: {integrity: sha512-Bd1NjGyoe27ExXRIBu13YymFP6k/wFxpUkX97Z3RlofLFV43nECB2G8vETZzcZzz2Ct2oRzwYElX65lxyi5UNg==}
 
-  '@maz-ui/eslint-config@5.6.0':
-    resolution: {integrity: sha512-A5EmASHGlrwgu/Lf8vhiKL5DLDrhCnHNjb4JMJ8upAqMXKOvfo8bChG/nIGzrnrCub+0OGCwqE3BY1ID+vJSPg==}
+  '@maz-ui/eslint-config@5.6.1-beta.1':
+    resolution: {integrity: sha512-hNAuamX6jwa03gk3WkAzc3pllKEyBtX4AevqzJdR65k+IrZ0lDaDybOmCG6Tqmrx8UmmHPcg9D/SJXH9dt/nMw==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
     peerDependencies:
       eslint: ^9.10.0 || ^10.0.0
+      typescript: ^5.0.0 || ^6.0.0
+    peerDependenciesMeta:
+      typescript:
+        optional: true
 
-  '@maz-ui/icons@5.9.0-beta.4':
-    resolution: {integrity: sha512-HxNtaZawT0f6W9kcJfgQa2rMRwPI9tT+0F94GhaOYsNQi9cYpJaZ6wWHXUQTmzrUSAFjuYgFt/7G0KHqTbJihw==}
+  '@maz-ui/icons@5.9.0-beta.7':
+    resolution: {integrity: sha512-psWAVvwe6MFzmi8DnDPEiA3jED0HHdtjDtL0R7+5AVyrg6Cki2rqwBj0hiEbhkVHx+zst2ZbELyPifz3ucs/gQ==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
     hasBin: true
     peerDependencies:
@@ -1236,8 +1244,8 @@ packages:
       vue:
         optional: true
 
-  '@maz-ui/mcp@5.9.0-beta.4':
-    resolution: {integrity: sha512-twJ+hfmuPsBe4NVxKIX/LPaqdBmRBdueY3eHfDWQni2BVudaGLp+FJAcddxyr0r9kVz5tedX/ogQA+FrnrNJAQ==}
+  '@maz-ui/mcp@5.9.0-beta.7':
+    resolution: {integrity: sha512-4oudDE7CgfKuxmQc+2d7qqgp/ki1Hl1d2oirnulg9WIvl1E3pjUx2GahLw53+alx4tt9wfa4tCftERtBca0v+g==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
     hasBin: true
 
@@ -1245,18 +1253,18 @@ packages:
     resolution: {integrity: sha512-mXzK6uZMmUA8D97ewELuDte7vr1+Ao8JU3ihGTCr8SDio+7mD+oOlBYAA8zT0fzj0i+mbEbTojSMSxjgEcVyig==}
     engines: {node: '>=18.0.0'}
 
-  '@maz-ui/node@5.8.0-beta.1':
-    resolution: {integrity: sha512-gArty2bcc9MOve6+L/jRx2kvflyb5zELJTRXK9Am+7y5VYNeJTSX+Q+oMHOQvQeLNWqZBXAp9lMy+sZx5plKnA==}
+  '@maz-ui/node@5.8.0-beta.2':
+    resolution: {integrity: sha512-uue6RmoAYEZa/FBBCXHzYUIH+rncWxmOXliyfcozOP28tDADRUr6FDnwbgZm30ERT0KzWCr+s8xLsDLvRd2qCw==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
 
-  '@maz-ui/themes@5.9.0-beta.4':
-    resolution: {integrity: sha512-57uJbE7JsKgxZ/0shTtya6w6N06UyfRVY7Dqe2WHCo9KSXjp27pkhKmy9Fgmo6GWBFghrSSKAQk7byGoLpdxfA==}
+  '@maz-ui/themes@5.9.0-beta.7':
+    resolution: {integrity: sha512-Vab5SS9t3ODPHeIIb1af6mPwsDK93GIqXGYHED6GuKohzJd8kb38pnFj1nYLnpeuz+ZZGomr/2DLqis5YDDgNA==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
     peerDependencies:
       vue: '>=3.5.0 <4.0.0'
 
-  '@maz-ui/translations@5.9.0-beta.4':
-    resolution: {integrity: sha512-xwiGgpF8cVEWkfnZEpaoG1W59zw0499dSf4SoT+61/gbixJRMxaSxIleL67dZaeWj+K02wfXWAsnYNF0G81MsA==}
+  '@maz-ui/translations@5.9.0-beta.7':
+    resolution: {integrity: sha512-DQHi2eH+iJIDpLmjn2AGzimbCI4l9U+q3TtoOwswNFGyCrrRSZdDSW3x2zPCTSN8/JgW5+k83yuKovv4QSVgRw==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
     peerDependencies:
       vue: '>=3.5.0 <4.0.0'
@@ -1270,8 +1278,8 @@ packages:
       libphonenumber-js:
         optional: true
 
-  '@maz-ui/utils@5.9.0-beta.4':
-    resolution: {integrity: sha512-n18kZ8J49pbb3SF/ZyxvChKdtwnaiu2rUThdp2yARVmEe0WGNVbIT0qRuwxlD1Y6pf8xXVoFaTCh5MaUG6ZdgQ==}
+  '@maz-ui/utils@5.9.0-beta.7':
+    resolution: {integrity: sha512-f5j3okg54AGl2PxaspGt1CuexuEFeqcM+xdL8zO6s7ny1qUkX6CUGNtum4cvzoMxq4rn4LByxH+VUZPoSqMwWg==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
     peerDependencies:
       libphonenumber-js: '>= 1 < 2'
@@ -1282,8 +1290,8 @@ packages:
       vue:
         optional: true
 
-  '@maz-ui/vite-plugin@5.9.0-beta.4':
-    resolution: {integrity: sha512-rHtZ5/OEclWcSgmiHRXJTE1cgceRAFLq7OGd1CYxwHToiGvLyw4qfzUdAHNVR/u6cgzVM0yktEsqu+VlRTtrDA==}
+  '@maz-ui/vite-plugin@5.9.0-beta.7':
+    resolution: {integrity: sha512-+tToh6LEW6/VTkIW1kYkPDzcdkKmzngclvgeMrU6CbApqTTcJKTMHVxeRK/sjqerL1qhiW3+DbTbsZ0/38pVUw==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
     peerDependencies:
       vite: '>=6.0.0 <9.0.0'
@@ -2103,11 +2111,11 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
-  '@tanstack/virtual-core@3.19.11':
-    resolution: {integrity: sha512-/5iHb0RHBvj8Di59FDs4ESNm45jls33aZAi4zccVXZjc/6ZvwQP6nzEYeT6weXjTf9E6/vrp2JhYWRyO+ZP13A==}
+  '@tanstack/virtual-core@3.19.17':
+    resolution: {integrity: sha512-oPqgWxdEaEVPdksi76yQ0IuLWA/mPv/ThES3pbTVicrnHOhDAYJMWOrigfPwgTZO0LrebMM/TEW8/VqZWpNCrw==}
 
-  '@tanstack/vue-virtual@3.13.52':
-    resolution: {integrity: sha512-qTwG7HNr5o+FPd/u+T05N73A8howtkB9FgQI71VcBzx6J2KsYzlVugRz/0ji17kl26D8SAdKux1Wmk3yhTI1Kw==}
+  '@tanstack/vue-virtual@3.13.58':
+    resolution: {integrity: sha512-/dsSFmFXcNHI3+USmErugl8Ne/XrrqbGiq2aaJKercdKq+0XYiNTEhXoHeHNjKaS9lYUAR0V72upf/ZUQQ2Xyw==}
     peerDependencies:
       vue: ^2.7.0 || ^3.0.0
 
@@ -2677,9 +2685,9 @@ packages:
   character-entities@2.0.2:
     resolution: {integrity: sha512-shx7oQ0Awen/BRIdkjkvz54PnEEI/EjwXDSIZp86/KKdbafHh1Df/RYGBhn4hbe2+uKC9FnT5UCEdyPz3ai9hQ==}
 
-  chart.js@4.6.1:
-    resolution: {integrity: sha512-hJyniucsFmq//EvXYvJ6c6mahPoI3kaxdjVH8awTaJ/fDNWeSqqqArixMJWkWNN6fcYvPU3HneSANFNYtRi61g==}
-    engines: {pnpm: '>=8'}
+  chart.js@4.6.3:
+    resolution: {integrity: sha512-KbF9XJ3USE/eqhh5yNJh5fNIu/yDtVabYaNk2SueG86wpmN4XPAp+EAiOsTMQWdvnhUEDfvqd3RJuM37cWEKXg==}
+    engines: {pnpm: '>=12'}
 
   chokidar@5.0.0:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
@@ -3168,8 +3176,8 @@ packages:
     peerDependencies:
       eslint: '>=9.38.0'
 
-  eslint-plugin-sonarjs@4.2.2:
-    resolution: {integrity: sha512-usNF9GfP89ibwhfxpZaCMW40sC7UEOusDgDCk7lyqAhh4AYdbBaAgLVL5Y/QS0jSed8eJ2ACGH6zzE8ezd/yZQ==}
+  eslint-plugin-sonarjs@4.2.3:
+    resolution: {integrity: sha512-yR0AflB1rmuHUYarKknnSi5Fc5uxwnkE/CdMiGLgQz2XnUt4Aj6oMyB9OfGkgZ+uhhbYxHFtReX0UpH1nZLn5A==}
     peerDependencies:
       eslint: ^8.0.0 || ^9.0.0 || ^10.0.0
 
@@ -3382,6 +3390,11 @@ packages:
 
   figlet@1.12.0:
     resolution: {integrity: sha512-Ith3WsUi0N/EqGt+0/F6XnWhT04sohhH2tT0Dq7GdUmWbMTIoCbg2Jq9qKggmTO62ST5kRCfB311EmIMbizGyA==}
+    engines: {node: '>= 17.0.0'}
+    hasBin: true
+
+  figlet@1.13.0:
+    resolution: {integrity: sha512-gtv594/YXiGqBNyxnz7OcJkFwJ8VHv8nKPQpg6lKNvkAj3tBVI5rP+sapaTQ96EsBl063MNZMGwCjB80ymcnXA==}
     engines: {node: '>= 17.0.0'}
     hasBin: true
 
@@ -3734,8 +3747,8 @@ packages:
     resolution: {integrity: sha512-+bT2uH4E5LGE7h/n3evcS/sQlJXCpIp6ym8OWJ5eV6+67Dsql/LaaT7qJBAt2rzfoa/5QBGBhxDix1dMt2kQKQ==}
     engines: {node: '>= 0.8.0'}
 
-  libphonenumber-js@1.13.17:
-    resolution: {integrity: sha512-V92dxRHhYTsHF5B6IjR8rtKW6qL7xKuERPFFqZt7XQl8A+NikbwEzjhxGpM+R6JnWjaL7/wokWSdTG/eyYAscQ==}
+  libphonenumber-js@1.13.18:
+    resolution: {integrity: sha512-2Llz3WJHYERXg0S23G9oSK2FX2eVDwjJlNiCaujI7CPedP44tFfChBv6f63hzuHQJnkIXoMOxQZ0M+XmEKjc3Q==}
 
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
@@ -3885,8 +3898,8 @@ packages:
     resolution: {integrity: sha512-MqIQVVkz+uGEHi3TsHx/czcxxCbRIL7sv5K5DnYw/tI+apY54IbPefV/cmgxp6LoJSEx/TqcHdLs/298afG5QQ==}
     engines: {node: '>=6'}
 
-  marked@18.2.1:
-    resolution: {integrity: sha512-ii4bxCTCqqwpT86XZWgJNs+ZnAIZksmLGYMViWA7PDIXYIeNo1x6cDdX3JOip9NM/cI6p8z57FxliACboTruMA==}
+  marked@18.4.0:
+    resolution: {integrity: sha512-evbvoaiBPFO2lk2kSkIbrwjPMuX/HjKyefPdZbtwccsJWY91xlLF/SzB5hRsAOwStztmKC09i+IGsUcTYMt//A==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -3894,8 +3907,8 @@ packages:
     resolution: {integrity: sha512-/IXtbwEk5HTPyEwyKX6hGkYXxM9nbj64B+ilVJnC/R6B0pH5G4V3b0pVbL7DBj4tkhBAppbQUlf6F6Xl9LHu1g==}
     engines: {node: '>= 0.4'}
 
-  maz-ui@5.9.0-beta.4:
-    resolution: {integrity: sha512-ZKSwda7DDlXtzIOZ8SXXtqvTuC/BaLkSExZaR3EvmyvZA5FRJReC7yAlIqzxWSeM3EOZ1GjHHVBNBoUshpU5XQ==}
+  maz-ui@5.9.0-beta.7:
+    resolution: {integrity: sha512-e6ZQ2GBUwBlrVuTPxPcTLybc4i2oBx5YaEViL5IYLMXHOsYzc64OpqFUCcaUlZU9zKF7DiPnQ+WxVjG3wi6ooQ==}
     engines: {node: ^22.23.4 || ^24.22.1 || >=26.12.1}
     hasBin: true
     peerDependencies:
@@ -4539,6 +4552,10 @@ packages:
 
   postcss@8.5.33:
     resolution: {integrity: sha512-RVHEU9/Pp1Fnjr/MpAJsZoADukCKhfIi15OunEYiGktIkYLkPVvC1sioWolGDS7XByMTx9m/IGbro0Js13zhnQ==}
+    engines: {node: ^10 || ^12 || >=14}
+
+  postcss@8.5.34:
+    resolution: {integrity: sha512-P1Qzj0XXZjMda74C7qiVnBG90UKNbyNUAOeQRBW8X63RsIMV57gevRqjnkELdwtZ/S2/uQFksJhmwuN8xShLPw==}
     engines: {node: ^10 || ^12 || >=14}
 
   prelude-ls@1.2.1:
@@ -5418,7 +5435,7 @@ snapshots:
     dependencies:
       json-schema: 0.4.0
 
-  '@antfu/eslint-config@10.0.0(@typescript-eslint/typescript-estree@8.72.1(supports-color@7.2.0)(typescript@6.0.3))(@typescript-eslint/utils@8.72.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(@vue/compiler-sfc@3.5.47)(eslint-plugin-format@2.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)))(eslint-plugin-sonarjs@4.2.2(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)))(eslint-plugin-vuejs-accessibility@2.6.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0))(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)(vitest@5.1.2)':
+  '@antfu/eslint-config@10.0.0(@typescript-eslint/typescript-estree@8.72.1(supports-color@7.2.0)(typescript@6.0.3))(@typescript-eslint/utils@8.72.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(@vue/compiler-sfc@3.5.47)(eslint-plugin-format@2.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)))(eslint-plugin-sonarjs@4.2.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)))(eslint-plugin-vuejs-accessibility@2.6.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0))(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)(vitest@5.1.2)':
     dependencies:
       '@antfu/install-pkg': 2.1.0
       '@clack/prompts': 1.9.0
@@ -5459,7 +5476,7 @@ snapshots:
       yaml-eslint-parser: 2.1.0
     optionalDependencies:
       eslint-plugin-format: 2.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))
-      eslint-plugin-sonarjs: 4.2.2(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))
+      eslint-plugin-sonarjs: 4.2.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))
       eslint-plugin-vuejs-accessibility: 2.6.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0)
     transitivePeerDependencies:
       - '@eslint/json'
@@ -5475,7 +5492,7 @@ snapshots:
   '@antfu/install-pkg@2.1.0':
     dependencies:
       package-manager-detector: 1.9.0
-      tinyexec: 1.3.1
+      tinyexec: 1.4.0
 
   '@babel/code-frame@8.0.6':
     dependencies:
@@ -5791,6 +5808,8 @@ snapshots:
 
   '@eslint-community/regexpp@4.12.2': {}
 
+  '@eslint-community/regexpp@4.12.4': {}
+
   '@eslint/compat@2.1.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))':
     dependencies:
       '@eslint/core': 1.2.1
@@ -5820,7 +5839,7 @@ snapshots:
   '@eslint/css-tree@4.1.2':
     dependencies:
       mdn-data: 2.37.2
-      source-map-js: 1.2.2
+      source-map-js: 1.3.0
 
   '@eslint/markdown@8.0.3(supports-color@7.2.0)':
     dependencies:
@@ -6055,17 +6074,19 @@ snapshots:
 
   '@keyv/serialize@1.1.1': {}
 
-  '@kurkle/color@0.3.4': {}
+  '@kurkle/color@0.6.6': {}
 
-  '@maz-ui/eslint-config@5.6.0(@typescript-eslint/typescript-estree@8.72.1(supports-color@7.2.0)(typescript@6.0.3))(@typescript-eslint/utils@8.72.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(@vue/compiler-sfc@3.5.47)(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0)(tailwindcss@4.3.5)(typescript@6.0.3)(vitest@5.1.2)':
+  '@maz-ui/eslint-config@5.6.1-beta.1(@typescript-eslint/typescript-estree@8.72.1(supports-color@7.2.0)(typescript@6.0.3))(@typescript-eslint/utils@8.72.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(@vue/compiler-sfc@3.5.47)(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0)(tailwindcss@4.3.5)(typescript@6.0.3)(vitest@5.1.2)':
     dependencies:
-      '@antfu/eslint-config': 10.0.0(@typescript-eslint/typescript-estree@8.72.1(supports-color@7.2.0)(typescript@6.0.3))(@typescript-eslint/utils@8.72.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(@vue/compiler-sfc@3.5.47)(eslint-plugin-format@2.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)))(eslint-plugin-sonarjs@4.2.2(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)))(eslint-plugin-vuejs-accessibility@2.6.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0))(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)(vitest@5.1.2)
+      '@antfu/eslint-config': 10.0.0(@typescript-eslint/typescript-estree@8.72.1(supports-color@7.2.0)(typescript@6.0.3))(@typescript-eslint/utils@8.72.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(@vue/compiler-sfc@3.5.47)(eslint-plugin-format@2.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)))(eslint-plugin-sonarjs@4.2.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)))(eslint-plugin-vuejs-accessibility@2.6.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0))(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)(vitest@5.1.2)
       consola: 3.4.2
       eslint: 10.16.0(jiti@2.7.0)(supports-color@7.2.0)
       eslint-plugin-better-tailwindcss: 4.11.0(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(tailwindcss@4.3.5)(typescript@6.0.3)
       eslint-plugin-format: 2.0.1(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))
-      eslint-plugin-sonarjs: 4.2.2(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))
+      eslint-plugin-sonarjs: 4.2.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))
       eslint-plugin-vuejs-accessibility: 2.6.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0))(globals@17.14.0)(supports-color@7.2.0)
+    optionalDependencies:
+      typescript: 6.0.3
     transitivePeerDependencies:
       - '@angular-eslint/eslint-plugin'
       - '@angular-eslint/eslint-plugin-template'
@@ -6095,10 +6116,9 @@ snapshots:
       - svelte-eslint-parser
       - tailwindcss
       - ts-declaration-location
-      - typescript
       - vitest
 
-  '@maz-ui/icons@5.9.0-beta.4(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))':
+  '@maz-ui/icons@5.9.0-beta.7(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))':
     dependencies:
       magic-string: 0.30.21
       tinyglobby: 0.2.17
@@ -6107,7 +6127,7 @@ snapshots:
       vite: 8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
       vue: 3.5.47(typescript@6.0.3)
 
-  '@maz-ui/mcp@5.9.0-beta.4': {}
+  '@maz-ui/mcp@5.9.0-beta.7': {}
 
   '@maz-ui/node@5.0.0-beta.26':
     dependencies:
@@ -6115,42 +6135,42 @@ snapshots:
       consola: 3.4.2
       figlet: 1.12.0
 
-  '@maz-ui/node@5.8.0-beta.1':
+  '@maz-ui/node@5.8.0-beta.2':
     dependencies:
       colorette: 2.0.20
       consola: 3.4.2
-      figlet: 1.12.0
+      figlet: 1.13.0
 
-  '@maz-ui/themes@5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))':
+  '@maz-ui/themes@5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))':
     dependencies:
-      '@maz-ui/utils': 5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))
+      '@maz-ui/utils': 5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))
       vue: 3.5.47(typescript@6.0.3)
     transitivePeerDependencies:
       - libphonenumber-js
 
-  '@maz-ui/translations@5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))':
+  '@maz-ui/translations@5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))':
     dependencies:
-      '@maz-ui/utils': 5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))
+      '@maz-ui/utils': 5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))
       vue: 3.5.47(typescript@6.0.3)
     transitivePeerDependencies:
       - libphonenumber-js
 
-  '@maz-ui/utils@5.0.0-beta.28(libphonenumber-js@1.13.17)':
+  '@maz-ui/utils@5.0.0-beta.28(libphonenumber-js@1.13.18)':
     optionalDependencies:
-      libphonenumber-js: 1.13.17
+      libphonenumber-js: 1.13.18
 
-  '@maz-ui/utils@5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))':
+  '@maz-ui/utils@5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))':
     dependencies:
       fuzzysort: 4.0.2
     optionalDependencies:
-      libphonenumber-js: 1.13.17
+      libphonenumber-js: 1.13.18
       vue: 3.5.47(typescript@6.0.3)
 
-  '@maz-ui/vite-plugin@5.9.0-beta.4(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))':
+  '@maz-ui/vite-plugin@5.9.0-beta.7(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))':
     dependencies:
-      '@maz-ui/icons': 5.9.0-beta.4(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
+      '@maz-ui/icons': 5.9.0-beta.7(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
       '@maz-ui/vite-svg-loader': 0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
-      postcss: 8.5.33
+      postcss: 8.5.34
       tinyglobby: 0.2.17
       vite: 8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
     transitivePeerDependencies:
@@ -6694,11 +6714,11 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1)
 
-  '@tanstack/virtual-core@3.19.11': {}
+  '@tanstack/virtual-core@3.19.17': {}
 
-  '@tanstack/vue-virtual@3.13.52(vue@3.5.47(typescript@6.0.3))':
+  '@tanstack/vue-virtual@3.13.58(vue@3.5.47(typescript@6.0.3))':
     dependencies:
-      '@tanstack/virtual-core': 3.19.11
+      '@tanstack/virtual-core': 3.19.17
       vue: 3.5.47(typescript@6.0.3)
 
   '@tybys/wasm-util@0.9.0':
@@ -7098,10 +7118,10 @@ snapshots:
 
   '@yarnpkg/lockfile@1.1.0': {}
 
-  '@yoloship/claude-sdk@0.2.0-beta.9(libphonenumber-js@1.13.17)':
+  '@yoloship/claude-sdk@0.2.0-beta.9(libphonenumber-js@1.13.18)':
     dependencies:
       '@maz-ui/node': 5.0.0-beta.26
-      '@maz-ui/utils': 5.0.0-beta.28(libphonenumber-js@1.13.17)
+      '@maz-ui/utils': 5.0.0-beta.28(libphonenumber-js@1.13.18)
       package-manager-detector: 1.9.0
       semver: 7.8.6
       zod: 4.6.7
@@ -7322,9 +7342,9 @@ snapshots:
 
   character-entities@2.0.2: {}
 
-  chart.js@4.6.1:
+  chart.js@4.6.3:
     dependencies:
-      '@kurkle/color': 0.3.4
+      '@kurkle/color': 0.6.6
 
   chokidar@5.0.0:
     dependencies:
@@ -7435,12 +7455,12 @@ snapshots:
   css-tree@2.2.1:
     dependencies:
       mdn-data: 2.0.28
-      source-map-js: 1.2.4
+      source-map-js: 1.3.0
 
   css-tree@3.2.1:
     dependencies:
       mdn-data: 2.27.1
-      source-map-js: 1.2.4
+      source-map-js: 1.3.0
 
   css-what@7.0.0: {}
 
@@ -7853,10 +7873,11 @@ snapshots:
       regexp-ast-analysis: 0.7.1
       scslre: 0.3.0
 
-  eslint-plugin-sonarjs@4.2.2(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)):
+  eslint-plugin-sonarjs@4.2.3(eslint@10.16.0(jiti@2.7.0)(supports-color@7.2.0)):
     dependencies:
-      '@eslint-community/regexpp': 4.12.2
+      '@eslint-community/regexpp': 4.12.4
       '@sonarsource/analyzer-commons-configurations': 2.31.0-5284
+      aria-query: 5.3.2
       builtin-modules: 3.3.0
       bytes: 3.1.2
       eslint: 10.16.0(jiti@2.7.0)(supports-color@7.2.0)
@@ -7864,7 +7885,7 @@ snapshots:
       globals: 17.14.0
       jsx-ast-utils-x: 0.1.0
       lodash.merge: 4.6.2
-      minimatch: 10.2.6
+      minimatch: 11.0.9
       scslre: 0.3.0
       semver: 7.8.6
       ts-api-utils: 2.5.0(typescript@6.0.3)
@@ -8147,6 +8168,10 @@ snapshots:
       picomatch: 4.0.7
 
   figlet@1.12.0:
+    dependencies:
+      commander: 14.0.3
+
+  figlet@1.13.0:
     dependencies:
       commander: 14.0.3
 
@@ -8444,7 +8469,7 @@ snapshots:
       prelude-ls: 1.2.1
       type-check: 0.4.0
 
-  libphonenumber-js@1.13.17: {}
+  libphonenumber-js@1.13.18: {}
 
   lightningcss-android-arm64@1.33.0:
     optional: true
@@ -8575,23 +8600,23 @@ snapshots:
 
   markdown-title@1.0.2: {}
 
-  marked@18.2.1: {}
+  marked@18.4.0: {}
 
   math-intrinsics@1.1.0: {}
 
-  maz-ui@5.9.0-beta.4(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(shiki@4.6.0)(valibot@1.5.0(typescript@6.0.3))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(esbuild@0.28.2)(rolldown@1.2.16)(rollup@4.67.4)(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))(zod@4.6.7):
+  maz-ui@5.9.0-beta.7(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(shiki@4.6.0)(valibot@1.5.0(typescript@6.0.3))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue-router@5.6.1(@vue/compiler-sfc@3.5.47)(esbuild@0.28.2)(rolldown@1.2.16)(rollup@4.67.4)(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vue@3.5.47(typescript@6.0.3))(zod@4.6.7):
     dependencies:
       '@floating-ui/vue': 2.0.1(vue@3.5.47(typescript@6.0.3))
-      '@maz-ui/icons': 5.9.0-beta.4(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
-      '@maz-ui/themes': 5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))
-      '@maz-ui/translations': 5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))
-      '@maz-ui/utils': 5.9.0-beta.4(libphonenumber-js@1.13.17)(vue@3.5.47(typescript@6.0.3))
-      '@tanstack/vue-virtual': 3.13.52(vue@3.5.47(typescript@6.0.3))
-      chart.js: 4.6.1
+      '@maz-ui/icons': 5.9.0-beta.7(@maz-ui/vite-svg-loader@0.2.0(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3)))(vite@8.3.5(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
+      '@maz-ui/themes': 5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))
+      '@maz-ui/translations': 5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))
+      '@maz-ui/utils': 5.9.0-beta.7(libphonenumber-js@1.13.18)(vue@3.5.47(typescript@6.0.3))
+      '@tanstack/vue-virtual': 3.13.58(vue@3.5.47(typescript@6.0.3))
+      chart.js: 4.6.3
       dayjs: 1.11.23
       dompurify: 3.5.0
-      libphonenumber-js: 1.13.17
-      marked: 18.2.1
+      libphonenumber-js: 1.13.18
+      marked: 18.4.0
       vue: 3.5.47(typescript@6.0.3)
     optionalDependencies:
       shiki: 4.6.0
@@ -9540,6 +9565,12 @@ snapshots:
       picocolors: 1.1.1
       source-map-js: 1.2.2
 
+  postcss@8.5.34:
+    dependencies:
+      nanoid: 3.3.20
+      picocolors: 1.1.1
+      source-map-js: 1.3.0
+
   prelude-ls@1.2.1: {}
 
   prettier-linter-helpers@1.0.1:
@@ -9769,7 +9800,7 @@ snapshots:
 
   scslre@0.3.0:
     dependencies:
-      '@eslint-community/regexpp': 4.12.2
+      '@eslint-community/regexpp': 4.12.4
       refa: 0.12.1
       regexp-ast-analysis: 0.7.1
 
