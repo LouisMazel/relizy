@@ -31,6 +31,8 @@ jobs:
       issues: write
       # npm trusted publishing (OIDC): publishes without NPM_TOKEN once set up on npmjs.com
       id-token: write
+      # The commit status relizy/release, to follow the release while it runs (optional)
+      statuses: write
     steps:
       - uses: actions/checkout@v7
         with:
@@ -101,26 +103,36 @@ The guide: [Commitlint](https://relizy.dev/commitlint/#lint-the-commits-of-a-pul
 
 ## Inputs
 
-| Input                                                                                              | Default                | Description                                                                                                                                                    |
-| -------------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `command`                                                                                          | `release`              | The relizy command: `release`, `merge-preview`, `commitlint`, or another command of the CLI, its options in `args`                                             |
-| `release-type`                                                                                     | `auto`                 | `auto` (no type flag: `bump.type` of the config or the profile, else the commits), `patch`, `minor`, `major`, `prerelease`, `prepatch`, `preminor`, `premajor` |
-| `profile`                                                                                          |                        | A [release profile](https://relizy.dev/config/profiles) of the config (`beta`, `canary`...), as `--profile` (relizy 2.3.0 or later)                            |
-| `args`                                                                                             |                        | More arguments for the command, e.g. `--tag beta --preid beta` for `relizy release`, `--title` for `relizy commitlint`                                         |
-| `github-token`                                                                                     | `${{ github.token }}`  | GitHub releases, push and PR comment                                                                                                                           |
-| `npm-token`                                                                                        |                        | npm publishing, not needed with trusted publishing                                                                                                             |
-| `slack-token`, `teams-webhook-url`                                                                 |                        | Slack posts, Microsoft Teams cards                                                                                                                             |
-| `twitter-api-key`, `twitter-api-key-secret`, `twitter-access-token`, `twitter-access-token-secret` |                        | Twitter posts                                                                                                                                                  |
-| `claude-code-oauth-token`, `anthropic-api-key`                                                     |                        | AI rewrites (the claude CLI is installed with `claude-code-oauth-token`)                                                                                       |
-| `setup`                                                                                            | `true`                 | Set up Node.js and the package manager and install the dependencies                                                                                            |
-| `package-manager`                                                                                  | from the lockfile      | `npm`, `pnpm`, `yarn` or `bun`                                                                                                                                 |
-| `node-version`                                                                                     | `.nvmrc`, else `lts/*` | Node.js version                                                                                                                                                |
-| `relizy-version`                                                                                   | the one of the project | Version of relizy, else the one of the action                                                                                                                  |
-| `working-directory`                                                                                | `.`                    | Directory of the project                                                                                                                                       |
+| Input                                                                                              | Default                | Description                                                                                                                                                                                                    |
+| -------------------------------------------------------------------------------------------------- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `command`                                                                                          | `release`              | The relizy command: `release`, `merge-preview`, `commitlint`, or another command of the CLI, its options in `args`                                                                                             |
+| `release-type`                                                                                     | `auto`                 | `auto` (no type flag: `bump.type` of the config or the profile, else the commits), `patch`, `minor`, `major`, `prerelease`, `prepatch`, `preminor`, `premajor`                                                 |
+| `profile`                                                                                          |                        | A [release profile](https://relizy.dev/config/profiles) of the config (`beta`, `canary`...), as `--profile` (relizy 2.3.0 or later)                                                                            |
+| `args`                                                                                             |                        | More arguments for the command, e.g. `--tag beta --preid beta` for `relizy release`, `--title` for `relizy commitlint`                                                                                         |
+| `report-status`                                                                                    | `auto`                 | Set the commit status `relizy/release` while a release runs (`statuses: write`): `auto` when it can, `true` warns when it cannot, `false` never: [Release Progress](https://relizy.dev/guide/release-progress) |
+| `github-token`                                                                                     | `${{ github.token }}`  | GitHub releases, push and PR comment                                                                                                                                                                           |
+| `npm-token`                                                                                        |                        | npm publishing, not needed with trusted publishing                                                                                                                                                             |
+| `slack-token`, `teams-webhook-url`                                                                 |                        | Slack posts, Microsoft Teams cards                                                                                                                                                                             |
+| `twitter-api-key`, `twitter-api-key-secret`, `twitter-access-token`, `twitter-access-token-secret` |                        | Twitter posts                                                                                                                                                                                                  |
+| `claude-code-oauth-token`, `anthropic-api-key`                                                     |                        | AI rewrites (the claude CLI is installed with `claude-code-oauth-token`)                                                                                                                                       |
+| `setup`                                                                                            | `true`                 | Set up Node.js and the package manager and install the dependencies                                                                                                                                            |
+| `package-manager`                                                                                  | from the lockfile      | `npm`, `pnpm`, `yarn` or `bun`                                                                                                                                                                                 |
+| `node-version`                                                                                     | `.nvmrc`, else `lts/*` | Node.js version                                                                                                                                                                                                |
+| `relizy-version`                                                                                   | the one of the project | Version of relizy, else the one of the action                                                                                                                                                                  |
+| `working-directory`                                                                                | `.`                    | Directory of the project                                                                                                                                                                                       |
 
 ## Outputs
 
-The outputs of `relizy release`: `released`, `status`, `version`, `tags`, `packages`, `branch`, `commit`, `dist_tags`, `urls`, `install`, `failed_steps`, `summary` (markdown) and `report` (JSON: `fromJSON(steps.release.outputs.report)`). See [the outputs](https://relizy.dev/guide/github-actions#outputs-and-summary).
+The outputs of `relizy release`: `released`, `status`, `version`, `tags`, `packages`, `branch`, `commit`, `dist_tags`, `urls`, `install`, `synced_branches`, `failed_steps`, `summary` (markdown) and `report` (JSON: `fromJSON(steps.release.outputs.report)`). With staged publishing (`publish.staged`), also `staged` (`'true'`, absent when nothing was staged), `stage_ids`, `awaiting_approval` and `publish_auth`: `released` is then not "installable", the versions await an approval (`relizy stage approve --all`, never in CI). See [the outputs](https://relizy.dev/guide/github-actions#outputs-and-summary).
+
+```yaml
+- uses: relizy/action@v2
+  id: release
+  with:
+    args: --staged
+- if: steps.release.outputs.staged == 'true'
+  run: echo "Approve ${{ steps.release.outputs.awaiting_approval }} with relizy stage approve --all"
+```
 
 ## Versions
 

@@ -254,3 +254,13 @@ export function getPackagesOfFiles(files: string[], packages: WorkspacePackage[]
 export function findPackageByScope(scope: string, packages: WorkspacePackage[]): WorkspacePackage | undefined {
   return packages.find(pkg => pkg.scopes.includes(scope))
 }
+
+/**
+ * Every package designated by a scope: packages can share a folder name. The
+ * released ones come first.
+ */
+export function findPackagesByScope(scope: string, packages: WorkspacePackage[]): WorkspacePackage[] {
+  return packages
+    .filter(pkg => pkg.scopes.includes(scope))
+    .sort((a, b) => Number(b.released !== false) - Number(a.released !== false))
+}

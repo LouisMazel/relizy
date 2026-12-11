@@ -722,6 +722,24 @@ describe('Given postReleaseToTwitter function', () => {
 })
 
 describe('Given fitTweetSections function', () => {
+  it('When the highlights are too long, Then each section keeps one, cut on a word', () => {
+    const long = 'a very long highlight that never ends and says too much '.repeat(3).trim()
+    const result = fitTweetSections([
+      {
+        title: 'relizy 2.5.0',
+        highlights: [long, long],
+      },
+      {
+        title: 'core 2.6.0',
+        highlights: [long],
+      },
+    ], 150)
+
+    expect(result.match(/• /g)).toHaveLength(2)
+    expect(result).toContain('…')
+    expect(getTweetLength(result)).toBeLessThanOrEqual(150)
+  })
+
   const sections: TweetSection[] = [
     {
       title: 'Maz UI 7.0.0',

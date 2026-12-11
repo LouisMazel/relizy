@@ -138,6 +138,8 @@ A commit changing an entry of a catalog belongs to the packages referencing this
 | `chore: update vitest`           | `vitest`            | The commit belongs to the packages using vitest, no bump |
 | `chore: allow the esbuild build` | none (not an entry) | No package gets the commit                               |
 
+A `devDependencies` entry counts too: a build tool changes what is published. A breaking commit changing a catalog entry used by other packages makes them major as well: commit the catalog change apart, in a commit without bump. The rule [`single-package`](./../commitlint/rules.md#single-package) of the commitlint catches it before the commit.
+
 The dependents of the released packages then follow `dependencyTypes`, as usual. The package manager replaces `catalog:` with the range of the catalog when publishing.
 
 ## Between Version Groups

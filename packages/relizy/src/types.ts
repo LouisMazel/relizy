@@ -1,7 +1,7 @@
-import type { BumpReleaseType, CommitlintBuiltInRules, CommitlintChangelogLinter, CommitlintCommit, CommitlintCustomRuleOutcome, CommitlintRuleConfig, CommitlintRuleLevel, CommitlintRuleName, CommitlintRulesConfig, CommitlintCustomRule as CoreCommitlintCustomRule, CommitlintCustomRuleContext as CoreCommitlintCustomRuleContext, GitCommit, GitCommitAuthor, GitProvider, PackageBase, PackageManager, PrivatePackages, RawGitCommit, ReadPackage, Reference, RegistryTarget, RepoConfig, SemverBumpType } from '@relizy/core'
+import type { BumpReleaseType, CommitlintBuiltInRules, CommitlintChangelogLinter, CommitlintCommit, CommitlintCustomRuleOutcome, CommitlintRuleConfig, CommitlintRuleLevel, CommitlintRuleName, CommitlintRulesConfig, CommitlintCustomRule as CoreCommitlintCustomRule, CommitlintCustomRuleContext as CoreCommitlintCustomRuleContext, GitCommit, GitCommitAuthor, GitIdentity, GitProvider, PackageBase, PackageManager, PrivatePackages, RawGitCommit, ReadPackage, Reference, RegistryTarget, RepoConfig, SemverBumpType, StagedEntry, StagedPublishing, TrustedPublisherSource, TrustResult, WebAuthHandler } from '@relizy/core'
 import type { CallSettings, LanguageModel } from 'ai'
 import type { ReleaseOverview, ReleaseReport, RelizyConfigOverrides, ResolvedRelizyConfig, RootPackage } from './core'
-import type { RelizyEventListener } from './core/events'
+import type { ApproveStepPackage, RelizyEventListener } from './core/events'
 
 export type VersionMode = 'unified' | 'independent' | 'selective'
 
@@ -18,7 +18,7 @@ export type { CommitlintBuiltInRules, CommitlintChangelogLinter, CommitlintCommi
 /**
  * PACKAGE, REPOSITORY AND REGISTRY TYPES, declared in `@relizy/core`
  */
-export type { BumpReleaseType, GitProvider, PackageBase, PackageManager, PrivatePackages, ReadPackage, RegistryTarget, RepoConfig }
+export type { BumpReleaseType, GitIdentity, GitProvider, PackageBase, PackageManager, PrivatePackages, ReadPackage, RegistryTarget, RepoConfig, StagedPublishing }
 
 /**
  * OTHERS
@@ -143,7 +143,9 @@ export interface ConfirmPlan {
 }
 
 /**
- * What the registry asks a one-time password for, as `onOtp` receives it
+ * What the registry asks a one-time password for, as `onOtp` receives it. A publish asks it once
+ * per registry and reuses it for the next packages; an approval, a rejection or a trust setup asks it
+ * once for its whole batch, never reusing the one of the publish
  */
 export interface OtpRequest {
   /**
@@ -154,6 +156,163 @@ export interface OtpRequest {
    * The package being published
    */
   packageName?: string
+  /**
+   * What the code is for: `publish`, `approve` (staged versions), `reject` (staged versions), `trust`
+   * (trusted publishers). Absent for a publish of relizy before 2.5
+   */
+  purpose?: 'publish' | 'approve' | 'reject' | 'trust'
+  /**
+   * The versions (or packages) the code covers, for a batch
+   */
+  count?: number
+}
+
+/**
+ * A question relizy asks an application instead of the prompt of the terminal (`onPrompt`): never
+ * the validation of the bump plan, which stays `onConfirm`. Answer `true` to go on; `false` (or no
+ * handler without terminal) is the safe answer: nothing approved, rejected, revoked or written
+ */
+export interface AppPrompt {
+  /**
+   * - `approve-staged`: approve the staged versions with one 2FA
+   * - `reject-staged`: reject the staged versions (final)
+   * - `replace-trust`: revoke and recreate trusted publisher configurations that differ
+   * - `write-config`: write the `publish.staged` value `relizy trust` proposes (`detail` holds the diff)
+   */
+  kind: 'approve-staged' | 'reject-staged' | 'replace-trust' | 'write-config'
+  items: Array<{
+    name: string
+    version?: string
+    stageId?: string
+    detail?: string
+  }>
+}
+
+/**
+ * The options of `stage()`: list, approve or reject the staged versions of the packages of the project
+ */
+export interface StageOptions {
+  /** `list` (read-only), `approve` or `reject` (final) */
+  action: 'list' | 'approve' | 'reject'
+  /**
+   * Only these packages, by name. Without them nor `all`: `list` lists every public package of the
+   * project, `approve` and `reject` ask in an interactive terminal (all checked) and fail without one
+   */
+  packages?: string[]
+  /** Every staged version of the public packages of the project */
+  all?: boolean
+  /** The 2FA code, else asked through `onOtp` or the terminal */
+  otp?: string
+  /**
+   * Show what would be done: npm is never called, nor `onOtp`
+   * @default false
+   */
+  dryRun?: boolean
+  /** Gives the 2FA code (`purpose: 'approve'` or `'reject'`) once npm needs one it cannot get on the web, once for the batch */
+  onOtp?: (request: OtpRequest) => string | Promise<string>
+  /** Confirms the rejection (`reject-staged`): without it and without terminal, nothing is rejected */
+  onPrompt?: (request: AppPrompt) => boolean | Promise<boolean>
+  /**
+   * Shows the web 2FA page of npm to the person (security key, passkey, or a code typed on the page), for
+   * the publish and the approval: the run goes on once validated. Checking "skip 2FA for the next 5 minutes"
+   * on the page, when npm offers it, covers the whole batch. Without it, the CLI opens the page in the browser
+   */
+  onWebAuth?: WebAuthHandler
+  /** Receives the progress of the run, as typed events */
+  onProgress?: RelizyEventListener
+  /** Name of the config file to use (`relizy.<name>.config.ts`) */
+  configName?: string
+  /** Config already resolved by `loadRelizyConfig()` */
+  config?: ResolvedRelizyConfig
+  /** Profile to apply */
+  profile?: string
+  /** Log level */
+  logLevel?: RelizyLogLevel
+}
+
+/** What `stage()` did */
+export interface StageResponse {
+  action: StageOptions['action']
+  /** The staged versions of the packages (`list`), or the ones selected (`approve`, `reject`) */
+  staged: StagedEntry[]
+  /** One result per version approved or rejected */
+  results: ApproveStepPackage[]
+}
+
+/** The options of `trust()`: the npm trusted publishers of the packages of the project */
+export interface TrustOptions {
+  /** Only these packages, by name; every public package of the project otherwise */
+  packages?: string[]
+  /** Every public package of the project (the default) */
+  all?: boolean
+  /** Revoke and recreate the configurations of the workflow that differ, after a confirmation (`replace-trust`) */
+  replace?: boolean
+  /** The release workflow file, instead of the ones found (`.github/workflows/release.yml`) */
+  file?: string
+  /** GitHub repository, `owner/repo`, instead of the git remote */
+  repo?: string
+  /** GitLab project, `group/project`, instead of the git remote */
+  project?: string
+  /** The environment of the job, instead of the one read in the workflow */
+  env?: string
+  /** A CircleCI pipeline written by hand: its identifiers (not read from the files) */
+  circleci?: { orgId: string, projectId: string, pipelineDefinitionId: string, vcsOrigin: string, contextIds?: string[] }
+  /** The 2FA code, else asked through `onOtp` or the terminal */
+  otp?: string
+  /** Answer yes to the confirmations (replace, write the config) */
+  yes?: boolean
+  /** Show what would be set up: npm is never called */
+  dryRun?: boolean
+  /** Gives the 2FA code (`purpose: 'trust'`), once for the packages */
+  onOtp?: (request: OtpRequest) => string | Promise<string>
+  /** Confirms the replacements (`replace-trust`) and the write of `publish.staged` (`write-config`) */
+  onPrompt?: (request: AppPrompt) => boolean | Promise<boolean>
+  /**
+   * Shows the web 2FA page of npm to the person (security key, passkey, or a code typed on the page), for
+   * the publish and the approval: the run goes on once validated. Checking "skip 2FA for the next 5 minutes"
+   * on the page, when npm offers it, covers the whole batch. Without it, the CLI opens the page in the browser
+   */
+  onWebAuth?: WebAuthHandler
+  /** Receives the progress of the run, as typed events */
+  onProgress?: RelizyEventListener
+  /** Name of the config file to use (`relizy.<name>.config.ts`) */
+  configName?: string
+  /** Config already resolved by `loadRelizyConfig()` */
+  config?: ResolvedRelizyConfig
+  /** Profile to apply */
+  profile?: string
+  /** Log level */
+  logLevel?: RelizyLogLevel
+}
+
+/** A trusted publisher configuration a dry run of `trust()` would set up */
+export interface PlannedTrustedPublisher {
+  /** The workflow (and its environment) or the pipeline npm would trust */
+  source: TrustedPublisherSource
+  /** Direct publish allowed */
+  allowPublish: boolean
+  /** Staged publish allowed */
+  allowStagePublish: boolean
+}
+
+/** The outcome of `trust()` for one package */
+export interface TrustPackageResult extends Omit<TrustResult, 'status'> {
+  /** `planned` in a dry run: npm only gives the configurations of a package with a 2FA, they are not read */
+  status: TrustResult['status'] | 'planned'
+  /** What a dry run would set up: an existing configuration would be kept */
+  planned?: PlannedTrustedPublisher[]
+}
+
+/** What `trust()` did */
+export interface TrustResponse {
+  /** One result per package: `created`, `exists`, `differs`, `replaced`, `missing` or `failed`, and in a dry run `planned` or `missing` */
+  results: TrustPackageResult[]
+  /** The `publish.staged` the configurations ask for, when it differs from the config */
+  proposedStaged?: StagedPublishing
+  /** The proposed value was written in the config file */
+  configWritten: boolean
+  /** The packages set up now with no release pending: their configuration expires without a first publish within 2 days */
+  expiring: string[]
 }
 
 export interface PostedRelease {
@@ -491,7 +650,7 @@ export interface VersionGroup {
   /**
    * Changelog options of this group, overriding the global `changelog` ones.
    */
-  changelog?: Pick<ChangelogConfig, 'rootChangelog' | 'includeCommitBody'>
+  changelog?: Pick<ChangelogConfig, 'rootChangelog' | 'includeCommitBody' | 'groupByPr'>
   /**
    * Release steps of this group, overriding the global `release` ones:
    * `providerRelease: false` creates no provider release for its packages,
@@ -503,7 +662,7 @@ export interface VersionGroup {
    * `{ providerRelease: { enabled: false } }` to create the provider releases
    * of the group without AI.
    */
-  ai?: Pick<AIConfig, 'providerRelease'>
+  ai?: Pick<AIConfig, 'changelog' | 'providerRelease'>
 }
 
 export type ConfigType = {
@@ -687,6 +846,13 @@ export interface ChangelogConfig {
    * @default true
    */
   includeCommitBody?: boolean
+  /**
+   * One line per pull request merged with a merge commit, from its title, instead
+   * of one per commit: as a squash merge, without squashing. The versions are still
+   * computed from all the commits.
+   * @default false
+   */
+  groupByPr?: boolean
 }
 export interface ChangelogOptions extends ChangelogConfig {
   /**
@@ -740,6 +906,16 @@ export interface ChangelogOptions extends ChangelogConfig {
    * Custom suffix for prerelease versions - replace the last .X with .suffix (e.g. 1.0.0-beta.0 -> 1.0.0-beta.suffix)
    */
   suffix?: string
+  /**
+   * Override AI configuration for this run
+   * true = force-enable AI, false = force-disable AI, undefined = use config
+   */
+  ai?: boolean
+  /**
+   * Check the AI provider before writing, when the AI rewrites the changelogs
+   * @default true
+   */
+  safetyCheck?: boolean
   /**
    * Override of `monorepo.privatePackages`: `release` generates the changelogs of the private packages too
    */
@@ -937,7 +1113,7 @@ export interface PublishConfig {
    */
   buildCmd?: string
   /**
-   * Authenticate to each registry the packages need (`whoami`) before publishing
+   * Check, before publishing, what each registry the packages need will accept: the login or token (`whoami`, npm and pnpm), the npm of trusted publishing (OIDC) and whether npm trusts the job for each package published (warnings only), the npm a staged publish needs, the notes on tokens (direct publishing with granular tokens ends in January 2027)
    * @default true
    */
   safetyCheck?: boolean
@@ -978,6 +1154,27 @@ export interface PublishConfig {
    * @default true
    */
   checkWorkspaceDependencies?: boolean
+  /**
+   * Upload the versions to the npm staging area instead of publishing them: a maintainer approves each one with 2FA before it is installable (`relizy stage approve`, the approval step of `relizy release`, or npmjs.com).
+   * - `false`: publish directly.
+   * - `true`: stage every version, except canaries.
+   * - `{ tags, packages }`: stage the versions that match every filter given. `tags`: dist-tags (`['latest']`: stable releases staged, prereleases direct). `packages`: names or globs (`['@scope/core', '@scope/plugin-*']`).
+   *
+   * Only npmjs stages: on other registries the versions are published directly. A canary is staged only when `tags` lists its tag, or with `--staged` on its run. A profile with `staged: { tags }` over a config with `staged: { packages }` keeps both filters: set the whole object or a boolean to replace it. Pass `--staged` or `--no-staged` to decide for one run.
+   * @default false
+   * @see https://relizy.dev/guide/staged-publishing
+   */
+  staged?: StagedPublishing
+  /**
+   * What `relizy release` (and `relizy publish` run alone) does with the versions it staged, once pushed. Only used when the run staged something.
+   * - `'prompt'`: ask in an interactive terminal (an app answers through `onPrompt`), then one 2FA for all of them.
+   * - `true`: approve without asking; npm still asks for the 2FA code.
+   * - `false`: never; approve later with `relizy stage approve` or on npmjs.com.
+   *
+   * Never in CI, whatever the value: npm only accepts an interactive 2FA, never a CI or OIDC token. The release succeeds and lists the versions awaiting approval. Pass `--approve` or `--no-approve` to decide for one run.
+   * @default 'prompt'
+   */
+  approve?: 'prompt' | boolean
 }
 
 export interface PublishOptions extends PublishConfig {
@@ -1024,9 +1221,21 @@ export interface PublishOptions extends PublishConfig {
    * Gives the one-time password the registry asks for, instead of the prompt of the terminal:
    * asked once per registry, then reused for the next packages. An empty password (or none) cancels
    * the publish (a `RelizyCancelError`; the packages published before stay published), an error thrown
-   * by it fails the publish. For an application asking in its own interface
+   * by it fails the publish. For an application asking in its own interface. Also asked for the approval
+   * of the staged versions (`purpose: 'approve'`, once for the batch, only when npm needs a code it cannot get on the web)
    */
   onOtp?: (request: OtpRequest) => string | Promise<string>
+  /**
+   * Answers the questions of the staged versions instead of the prompt of the terminal: approve them now
+   * (`approve-staged`, with `publish.approve: 'prompt'`). Without it and without terminal, nothing is approved
+   */
+  onPrompt?: (request: AppPrompt) => boolean | Promise<boolean>
+  /**
+   * Shows the web 2FA page of npm to the person (security key, passkey, or a code typed on the page), for
+   * the publish and the approval: the run goes on once validated. Checking "skip 2FA for the next 5 minutes"
+   * on the page, when npm offers it, covers the whole batch. Without it, the CLI opens the page in the browser
+   */
+  onWebAuth?: WebAuthHandler
   /**
    * Custom suffix for prerelease versions - replace the last .X with .suffix (e.g. 1.0.0-beta.0 -> 1.0.0-beta.suffix)
    */
@@ -1065,6 +1274,11 @@ export interface ReleaseReportConfig {
    * a GitHub Actions run), e.g. for an artifact of GitLab CI (relative to `cwd`)
    */
   markdown?: string
+  /**
+   * Set the commit status `relizy/release` on the commit being released and update it while it runs (at each step on GitHub, the first step and the end on GitLab), so that the forge, a program or a teammate follows a CI release while it runs: the log of a CI job is not readable by a program while it runs. Needs `statuses: write` on GitHub, a token with the `api` scope on GitLab (the job token cannot set statuses). Only in GitHub Actions and GitLab CI, never in dry-run nor on a pull request run. It never fails a release: `true` warns once when it cannot be set, `'auto'` says nothing (the default of the GitHub action). Given as a flag or an option of `release()`, `'auto'` keeps the value of the config file.
+   * @default false
+   */
+  status?: boolean | 'auto'
 }
 
 export interface ReleaseConfig {
@@ -1189,9 +1403,21 @@ export interface ReleaseOptions extends ReleaseConfig, BumpConfig, ChangelogConf
    * Gives the one-time password the registry asks for, instead of the prompt of the terminal:
    * asked once per registry, then reused for the next packages. An empty password (or none) cancels
    * the publish (a `RelizyCancelError`; the packages published before stay published), an error thrown
-   * by it fails the publish. For an application asking in its own interface
+   * by it fails the publish. For an application asking in its own interface. Also asked for the approval
+   * of the staged versions (`purpose: 'approve'`, once for the batch, only when npm needs a code it cannot get on the web)
    */
   onOtp?: (request: OtpRequest) => string | Promise<string>
+  /**
+   * Answers the questions of the staged versions instead of the prompt of the terminal: approve them now
+   * (`approve-staged`, with `publish.approve: 'prompt'`). Without it and without terminal, nothing is approved
+   */
+  onPrompt?: (request: AppPrompt) => boolean | Promise<boolean>
+  /**
+   * Shows the web 2FA page of npm to the person (security key, passkey, or a code typed on the page), for
+   * the publish and the approval: the run goes on once validated. Checking "skip 2FA for the next 5 minutes"
+   * on the page, when npm offers it, covers the whole batch. Without it, the CLI opens the page in the browser
+   */
+  onWebAuth?: WebAuthHandler
   /**
    * Config already resolved by `loadRelizyConfig()`: used as is instead of loading the config file
    * (the profile, the `overrides` and the options of the call still apply over it)
@@ -1601,7 +1827,7 @@ export interface AiSdkProviderOptions {
   reasoning?: CallSettings['reasoning']
 }
 
-export type AIPromptTarget = 'providerRelease' | 'twitter' | 'slack' | 'teams'
+export type AIPromptTarget = 'changelog' | 'providerRelease' | 'twitter' | 'slack' | 'teams'
 export type AISystemPromptOverrides = Partial<Record<AIPromptTarget, string>>
 
 export interface AIExtraGuidelines extends Partial<Record<AIPromptTarget, string>> {
@@ -1623,6 +1849,19 @@ export interface AITargetConfig {
    * @default ai.onlyStable
    */
   onlyStable?: boolean
+}
+
+export interface AIDiffOptions {
+  /**
+   * Globs of the files left out, relative to the root of the repository, added to the default ones
+   * @example ['src/generated/**']
+   */
+  exclude?: string[]
+  /**
+   * Maximum size sent by call, in bytes. `claude-code` accepts about 120000, changelog included.
+   * @default 100000
+   */
+  maxSize?: number
 }
 
 export interface AISocialConfig {
@@ -1684,6 +1923,27 @@ export interface AIConfig {
    * @default true
    */
   onlyStable?: boolean
+  /**
+   * Send the code of the changes to the AI, next to the changelog: the diff of each
+   * commit, or of each pull request with `changelog.groupByPr`. Your source code is
+   * sent to the AI provider. Lockfiles, snapshots, built and generated files, env
+   * files, keys and certificates are left out.
+   * @default false
+   */
+  includeDiff?: boolean | AIDiffOptions
+  /**
+   * Send the description of the pull requests to the AI, when they have one: it only
+   * explains why, the commits and the diff win over it. Needs `changelog.groupByPr`,
+   * and a GitHub or GitLab token.
+   * @default false
+   */
+  includePrDescription?: boolean
+  /**
+   * Enable AI rewriting for the `CHANGELOG.md` files. In a release, the notes of
+   * the GitHub/GitLab releases with the same changes reuse the same text.
+   * `--ai` of `relizy release` does not turn it on.
+   */
+  changelog?: AITargetConfig
   /**
    * Enable AI rewriting for GitHub/GitLab release notes.
    */
@@ -1889,6 +2149,10 @@ export interface SlackOptions {
    */
   announcement?: { message?: string, links: SocialLink[] }
   /**
+   * Credit of the last line of the message, not added to a `template`
+   */
+  credit?: boolean | Credit
+  /**
    * Run without side effects
    * @default false
    */
@@ -1905,6 +2169,16 @@ export interface SlackPackageEntry {
   newVersion?: string
   version: string
   hasTransition: boolean
+}
+
+/** The tool credited in what relizy publishes (`credit`) */
+export interface Credit {
+  /** Its name */
+  name: string
+  /** The http(s) URL of its site, linked by the name */
+  url: string
+  /** The http(s) URL of its logo, shown before the name; none by default */
+  logo?: string
 }
 
 export interface TemplatesConfig {
@@ -2251,6 +2525,26 @@ export interface RelizyConfig {
    * Sign the release tags with GPG (`git tag -s`).
    */
   signTags?: boolean
+  /**
+   * Co-author of the commits relizy writes (`Co-authored-by` trailer): the release
+   * commit, the merge commit of a branch sync and the merge of a rejected push. `true`
+   * credits relizy (`relizy[bot] <noreply@relizy.dev>`), `{ name, email }` another
+   * identity instead, e.g. the application running relizy, `false` nobody. The author
+   * of the commits does not change. A name with `[bot]` is never listed in the
+   * contributors of the changelog.
+   * @default true
+   */
+  coAuthor?: boolean | GitIdentity
+  /**
+   * The credit at the end of what relizy publishes: the comments of the pull requests,
+   * the pull requests of a branch sync, the notes of the provider releases, the summary
+   * of the CI job, the Slack messages (without `template`) and the Teams cards (as a link, without
+   * the logo). Never in the `CHANGELOG.md` files nor the tweets. `true` credits relizy,
+   * `{ name, url, logo }` another tool instead, e.g. the application running relizy,
+   * `false` nobody.
+   * @default true
+   */
+  credit?: boolean | Credit
   /**
    * Monorepo config
    */

@@ -63,6 +63,8 @@ export default defineConfig({
 })
 ```
 
+The co-author trailer is added after the body, even an empty one: see [`coAuthor`](./overview.md#coauthor).
+
 ## tagBody
 
 - **Type:** `string`

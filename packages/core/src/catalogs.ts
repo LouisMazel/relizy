@@ -1,6 +1,7 @@
 import type { Buffer } from 'node:buffer'
 import { posix } from 'node:path'
 import { parseJSON, parseYAML } from 'confbox'
+import { cachedGitRead } from './git-cache'
 import { runGitSyncBuffer } from './git-exec'
 
 /**
@@ -197,9 +198,20 @@ export function readFilesAtCommits(cwd: string, objects: string[]): (string | un
   return contents
 }
 
+/** A commit hash: the files read at it never change, unlike the index or `HEAD` */
+const COMMIT_HASH_PATTERN = /^[0-9a-f]{7,40}$/
+
 /** Content of a file at a commit, `undefined` when it does not exist there */
 function readFileAtCommit(cwd: string, revision: string, file: string): string | undefined {
-  return readFilesAtCommits(cwd, [`${revision}:${file}`])[0]
+  if (!COMMIT_HASH_PATTERN.test(revision)) {
+    return readFilesAtCommits(cwd, [`${revision}:${file}`])[0]
+  }
+
+  return cachedGitRead({
+    key: ['file-at-commit', revision, file],
+    cwd,
+    read: () => readFilesAtCommits(cwd, [`${revision}:${file}`])[0],
+  })
 }
 
 const changedEntriesCache = new Map<string, Set<string>>()
@@ -239,19 +251,47 @@ export function prefetchCatalogChanges({ commits, cwd }: { commits: CatalogCommi
   let index = 0
 
   for (const commit of pending) {
-    const changed = new Set<string>()
-
-    for (const file of commit.catalogFiles) {
-      const before = readCatalogEntries(file, contents[index++])
-      const after = readCatalogEntries(file, contents[index++])
-
-      for (const key of getChangedCatalogEntries(before, after)) {
-        changed.add(key)
-      }
-    }
+    const changed = diffCatalogFiles(commit.catalogFiles, contents.slice(index, index + commit.catalogFiles.length * 2))
+    index += commit.catalogFiles.length * 2
 
     changedEntriesCache.set(`${cwd}\0${commit.hash}`, changed)
   }
+}
+
+/** The entries changed in catalog files, from their contents before and after, in pairs */
+function diffCatalogFiles(files: CatalogFile[], contents: (string | undefined)[]): Set<string> {
+  const changed = new Set<string>()
+
+  files.forEach((file, position) => {
+    const before = readCatalogEntries(file, contents[position * 2])
+    const after = readCatalogEntries(file, contents[position * 2 + 1])
+
+    for (const key of getChangedCatalogEntries(before, after)) {
+      changed.add(key)
+    }
+  })
+
+  return changed
+}
+
+/**
+ * The catalog entries changed between two revisions, for changes that are not
+ * one commit (staged files, a squash of several commits). Not cached.
+ *
+ * @param options - The options
+ * @param options.files - Files changed between the revisions, relative to the root of the repository
+ * @param options.from - Revision before the changes, e.g. `HEAD`
+ * @param options.to - Revision after the changes; an empty string reads the index (the staged files)
+ * @param options.cwd - Root of the repository, where git is run
+ * @returns The changed `<catalog>:<dependency>` keys, empty when no catalog file changed
+ */
+export function getCatalogChangesBetween({ files, from, to, cwd }: { files: string[], from: string, to: string, cwd: string }): Set<string> {
+  const catalogFiles = CATALOG_FILES.filter(file => files.includes(file))
+  if (catalogFiles.length === 0) {
+    return new Set()
+  }
+
+  return diffCatalogFiles(catalogFiles, readFilesAtCommits(cwd, catalogFiles.flatMap(file => [`${from}:${file}`, `${to}:${file}`])))
 }
 
 /**
@@ -291,7 +331,7 @@ export function getCommitCatalogChanges({ hash, files, cwd }: CatalogCommit & { 
  * commit changes what the package declares, as an edit of its `package.json` would.
  *
  * @param options - The options
- * @param options.hash - Hash of the commit
+ * @param options.hash - Hash of the commit; an empty string reads the index (the staged files)
  * @param options.packageRelativePath - Directory of the package (POSIX, relative to the repository)
  * @param options.entries - The changed `<catalog>:<dependency>` keys, see `getCommitCatalogChanges`
  * @param options.cwd - Root of the repository, where git is run

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
-import { clearGitCache, isAncestor, isInCI, RELIZY_BOT_IDENTITY, runGitSync, tryGitSync } from '@relizy/core'
+import { clearGitCache, getGitFetchArgs, isAncestor, isInCI, RELIZY_BOT_IDENTITY, runGitSync, tryGitSync } from '@relizy/core'
 
 type Env = NodeJS.ProcessEnv
 
@@ -44,7 +44,10 @@ export interface MergePreviewContext {
   warning?: string
 }
 
-function readGitHubEvent(env: Env): Record<string, any> | undefined {
+/**
+ * The payload of the event of the GitHub Actions run (`GITHUB_EVENT_PATH`), none outside one or unreadable
+ */
+export function readGitHubEvent(env: Env): Record<string, any> | undefined {
   const eventPath = env.GITHUB_EVENT_PATH
   if (!eventPath || !existsSync(eventPath)) {
     return undefined
@@ -115,13 +118,12 @@ export function getMergePreviewPullRequest(env: Env = process.env): MergePreview
 }
 
 function fetchTargetBranch(branch: string, cwd: string): void {
-  if (tryGitSync([
-    'fetch',
+  if (tryGitSync(getGitFetchArgs([
     '--quiet',
     '--no-tags',
     'origin',
     `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-  ], { cwd }) !== undefined) {
+  ]), { cwd }) !== undefined) {
     clearGitCache()
   }
 }

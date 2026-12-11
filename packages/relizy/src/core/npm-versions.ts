@@ -14,12 +14,15 @@ export function isVersionPublished({
   config,
   packageManager,
   registryTarget,
+  preferHttp,
 }: {
   pkg: PackageBase
   version: string
   config: ResolvedRelizyConfig
   packageManager: PackageManager
   registryTarget: RegistryTarget
+  /** Faster, for a preview */
+  preferHttp?: boolean
 }): Promise<boolean | null> {
   return coreIsVersionPublished({
     pkg,
@@ -31,5 +34,6 @@ export function isVersionPublished({
     timeoutMs: config.publish.safetyCheckTimeout,
     logLevel: config.logLevel,
     logger,
+    ...(preferHttp && { preferHttp }),
   })
 }

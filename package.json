@@ -1,7 +1,7 @@
 {
   "name": "relizy-monorepo",
   "type": "module",
-  "version": "2.4.0",
+  "version": "2.5.0-beta.18",
   "private": true,
   "packageManager": "pnpm@12.18.0",
   "description": "Monorepo of relizy and @relizy/core",
@@ -30,18 +30,19 @@
     "pre-commit": "lint-staged"
   },
   "devDependencies": {
-    "@maz-ui/eslint-config": "5.6.0",
-    "@types/node": "^26.6.6",
-    "@vitest/coverage-v8": "^5.1.0",
+    "@maz-ui/eslint-config": "5.6.1-beta.1",
+    "@maz-ui/mcp": "5.9.0-beta.7",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
     "cross-env": "10.1.0",
-    "eslint": "^10.14.0",
+    "eslint": "^10.16.0",
     "husky": "9.1.7",
     "jiti": "2.7.0",
-    "lint-staged": "^17.6.0",
-    "nx": "^24.0.5",
+    "lint-staged": "^17.6.3",
+    "nx": "^24.1.1",
     "tsx": "^4.23.15",
     "typescript": "^6.0.3",
-    "vitest": "^5.1.0"
+    "vitest": "^5.1.2"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,mts,cjs,md,yml,json}": [

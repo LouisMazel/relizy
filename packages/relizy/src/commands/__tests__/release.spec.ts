@@ -1,13 +1,16 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import process from 'node:process'
-import { assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, checkGitStatusIfDirty, fetchGitTags, prepareCiRepository } from '@relizy/core'
+import { logger } from '@maz-ui/node'
+import { approveStagedVersions, assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, checkGitStatusIfDirty, fetchGitTags, prepareCiRepository, RejectedPushMergeError } from '@relizy/core'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { anyHookContext, createMockConfig, setInteractiveTerminal } from '../../../tests/mocks'
 import { createCommitAndTags, executeHook, loadRelizyConfig, pushCommitAndTags, RelizyCancelError, rollbackModifiedFiles } from '../../core'
 import { ensurePushAccess } from '../../core/ci'
 import { recordAIRewrite } from '../../core/progress'
 
+import { assertVersionsAvailable } from '../../core/published-versions'
+import { recordStagedVersion } from '../../core/staging'
 import { bump } from '../bump'
 import { changelog } from '../changelog'
 import { prComment } from '../pr-comment'
@@ -20,12 +23,16 @@ import { social, socialSafetyCheck } from '../social'
 const ROOT_PACKAGE_NAME = (JSON.parse(readFileSync(join(process.cwd(), 'package.json'), 'utf8')) as { name: string }).name
 
 // The git functions of @relizy/core called by the command
+vi.mock('../../core/published-versions', () => ({
+  assertVersionsAvailable: vi.fn().mockResolvedValue(undefined),
+}))
 vi.mock('@relizy/core', async importActual => ({
   ...await importActual<typeof import('@relizy/core')>(),
   checkGitStatusIfDirty: vi.fn(),
   fetchGitTags: vi.fn(),
   assertBranchUpToDateWithRemote: vi.fn(),
   assertReleaseTagsAvailable: vi.fn(),
+  approveStagedVersions: vi.fn(),
 }))
 vi.mock('../../core', async () => {
   const actual = await vi.importActual('../../core')
@@ -62,31 +69,43 @@ vi.mock('../provider-release', async importActual => ({
 vi.mock('../social', async importActual => ({
   describeSocialResult: (await importActual<typeof import('../social')>()).describeSocialResult,
   isAnySocialPlatformEnabled: (await importActual<typeof import('../social')>()).isAnySocialPlatformEnabled,
+  getSocialStepSkip: (await importActual<typeof import('../social')>()).getSocialStepSkip,
   social: vi.fn(),
   socialSafetyCheck: vi.fn(),
 }))
-vi.mock('../pr-comment', () => {
+vi.mock('../pr-comment', async (importActual) => {
   const prComment = vi.fn()
   // Test double mirroring the real gate + delegation so the assertions below can
   // keep targeting `prComment`. The real `tryPostPrComment` logic is unit-tested
   // in pr-comment.spec.ts.
   const tryPostPrComment = vi.fn(async ({ config, releaseContext, prNumber, dryRun }: any) => {
     if (!config.release.prComment) {
-      return false
+      return { posted: false }
     }
     try {
-      return await prComment({
+      const result = await prComment({
         prNumber,
         dryRun,
         config,
         releaseContext,
       })
+      return typeof result === 'object'
+        ? result
+        : {
+            posted: Boolean(result),
+          }
     }
     catch {
-      return false
+      return { posted: false }
     }
   })
-  return { prComment, tryPostPrComment }
+  const { describePrCommentOutcome, PR_COMMENT_STEP } = await importActual<typeof import('../pr-comment')>()
+  return {
+    prComment,
+    tryPostPrComment,
+    describePrCommentOutcome,
+    PR_COMMENT_STEP,
+  }
 })
 
 // The commands run as in a terminal, where the bump is confirmed (`confirmBump` is mocked)
@@ -1212,6 +1231,147 @@ describe('Given the report of release', () => {
     ])
   })
 
+  describe('When the release stages its versions', () => {
+    const pkg = {
+      name: 'pkg',
+      version: '0.9.0',
+      newVersion: '1.0.0',
+      path: '/p',
+      private: false,
+      dependencies: [],
+      commits: [],
+    } as any
+
+    beforeEach(async () => {
+      const config = await loadRelizyConfig()
+      config.publish.staged = true
+      config.publish.approve = 'prompt'
+      config.publish.registry = 'https://registry.npmjs.org/'
+      vi.mocked(loadRelizyConfig).mockResolvedValue(config)
+      vi.mocked(bump).mockResolvedValue({
+        newVersion: '1.0.0',
+        oldVersion: '0.9.0',
+        bumpedPackages: [pkg],
+        bumped: true,
+      })
+      vi.mocked(publish).mockImplementation(() => {
+        recordStagedVersion({
+          name: 'pkg',
+          version: '1.0.0',
+          tag: 'latest',
+          registry: 'https://registry.npmjs.org/',
+          stageId: 'a1',
+        })
+        return Promise.resolve({
+          publishedPackages: [pkg],
+        })
+      })
+      vi.mocked(approveStagedVersions).mockImplementation(({ versions }) => Promise.resolve(versions.map(version => ({ ...version, status: 'approved' as const }))))
+      for (const key of [
+        'CI',
+        'GITHUB_ACTIONS',
+        'GITHUB_WORKFLOW',
+        'CONTINUOUS_INTEGRATION',
+        'BUILD_ID',
+        'GITLAB_CI',
+        'NPM_ID_TOKEN',
+        'ACTIONS_ID_TOKEN_REQUEST_URL',
+      ]) {
+        vi.stubEnv(key, '')
+      }
+    })
+
+    afterEach(() => {
+      vi.unstubAllEnvs()
+    })
+
+    it('Then approves them after the provider release, before the posts, with one 2FA, and the report tells it', async () => {
+      const onPrompt = vi.fn().mockResolvedValue(true)
+
+      const report = await release({
+        onPrompt,
+        onOtp: () => '123456',
+        onConfirm: () => true,
+      })
+
+      expect(onPrompt).toHaveBeenCalledWith(expect.objectContaining({ kind: 'approve-staged' }))
+      expect(report.steps.map(step => step.name)).toEqual([
+        'changelog',
+        'publish',
+        'commit',
+        'push',
+        'providerRelease',
+        'approve',
+        'social',
+        'prComment',
+      ])
+      expect(report.steps.find(step => step.name === 'approve')).toEqual({ name: 'approve', status: 'done', detail: 'Approved 1 staged version' })
+      expect(report.publish).toMatchObject({
+        staged: [
+          { name: 'pkg', approved: true },
+        ],
+        install: expect.stringContaining('pkg@1.0.0'),
+      })
+      expect(social).toHaveBeenCalled()
+    })
+
+    it('Then approves a canary right after its publish, then rolls its files back', async () => {
+      const config = await loadRelizyConfig()
+      config.release.canary = true
+      vi.mocked(loadRelizyConfig).mockResolvedValue(config)
+
+      const report = await release({
+        canary: true,
+        onPrompt: () => true,
+        onOtp: () => '1',
+        onConfirm: () => true,
+      })
+
+      expect(report.steps.find(step => step.name === 'approve')).toMatchObject({ status: 'done' })
+      expect(vi.mocked(approveStagedVersions).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(rollbackModifiedFiles).mock.invocationCallOrder.at(-1)!)
+    })
+
+    it('Then keeps the versions staged before a failed publish, and tells how to approve or reject them', async () => {
+      vi.mocked(publish).mockImplementation(() => {
+        recordStagedVersion({
+          name: 'pkg',
+          version: '1.0.0',
+          tag: 'latest',
+          registry: 'https://registry.npmjs.org/',
+          stageId: 'a1',
+        })
+        return Promise.reject(new Error('E403'))
+      })
+
+      await expect(release({
+        onConfirm: () => true,
+      })).rejects.toThrow('E403')
+      expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('Staged before the failure, still awaiting approval: pkg@1.0.0. Approve them with "relizy stage approve", or reject them with "relizy stage reject pkg"'))
+    })
+
+    it('Then never fails the release when nothing is approved: the posts wait, the report lists what awaits', async () => {
+      const report = await release({
+        onPrompt: () => false,
+        onConfirm: () => true,
+      })
+
+      expect(report.status).toBe('released')
+      expect(report.steps.find(step => step.name === 'approve')).toMatchObject({ status: 'skipped' })
+      expect(report.publish).not.toHaveProperty('install')
+      expect(report.publish!.staged).toEqual([
+        {
+          name: 'pkg',
+          version: '1.0.0',
+          tag: 'latest',
+          registry: 'https://registry.npmjs.org/',
+          stageId: 'a1',
+        },
+      ])
+      expect(social).not.toHaveBeenCalled()
+      expect(approveStagedVersions).not.toHaveBeenCalled()
+    })
+  })
+
   it('Then is not released in dry-run', async () => {
     vi.mocked(bump).mockResolvedValue({ newVersion: '1.0.0', bumpedPackages: [], bumped: true })
 
@@ -1227,6 +1387,50 @@ describe('Given the report of release', () => {
 
     expect(report).toEqual(expect.objectContaining({ status: 'nothing', released: false, steps: [] }))
     expect(changelog).not.toHaveBeenCalled()
+  })
+
+  it('Then a push failing after the publish tells how to resume, from the same commit only', async () => {
+    vi.mocked(bump).mockResolvedValue({
+      newVersion: '1.0.0',
+      oldVersion: '0.9.0',
+      bumpedPackages: [],
+      bumped: true,
+    })
+    vi.mocked(pushCommitAndTags).mockRejectedValueOnce(new Error('push refused'))
+    const warn = vi.spyOn(logger, 'warn')
+
+    await expect(release({})).rejects.toThrow('push refused')
+
+    // In CI the same commit is re-run, on a laptop the local commit is pushed: describeResumeHint tells both
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/^2 versions are already published.* See https:\/\/relizy\.dev\/guide\/resume-a-release$/))
+    warn.mockRestore()
+  })
+
+  it('Then a branch that could not be merged into the release commit gives neither a push nor a re-run', async () => {
+    vi.mocked(bump).mockResolvedValue({
+      newVersion: '1.0.0',
+      oldVersion: '0.9.0',
+      bumpedPackages: [],
+      bumped: true,
+    })
+    vi.mocked(pushCommitAndTags).mockRejectedValueOnce(new RejectedPushMergeError('origin/main', ['v1.0.0']))
+    const warn = vi.spyOn(logger, 'warn')
+
+    await expect(release({})).rejects.toThrow('git fetch --tags && git merge v1.0.0 && git push')
+
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('Merge the release commit as the error tells'))
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('--skip-existing-versions'))
+    warn.mockRestore()
+  })
+
+  it('Then a failure before any publish gives no hint to resume', async () => {
+    vi.mocked(bump).mockRejectedValueOnce(new Error('Bump failed'))
+    const warn = vi.spyOn(logger, 'warn')
+
+    await expect(release({})).rejects.toThrow('Bump failed')
+
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('--skip-existing-versions'))
+    warn.mockRestore()
   })
 })
 
@@ -1355,6 +1559,33 @@ describe('Given the output of release in CI', () => {
     ]))
   })
 
+  it('Then checks the versions on the registries before writing the changelogs', async () => {
+    const bumpedPackages = [
+      {
+        name: 'pkg-a',
+        path: '/pkg-a',
+        version: '0.9.0',
+        oldVersion: '0.9.0',
+        newVersion: '1.0.0',
+        commits: [],
+        reason: 'commits',
+      },
+    ] as any
+    vi.mocked(bump).mockResolvedValue({
+      newVersion: '1.0.0',
+      oldVersion: '0.9.0',
+      bumped: true,
+      bumpedPackages,
+    })
+    vi.mocked(assertVersionsAvailable).mockRejectedValueOnce(new Error('These versions are already published'))
+
+    await expect(release({})).rejects.toThrow('These versions are already published')
+
+    expect(assertVersionsAvailable).toHaveBeenCalledWith(expect.objectContaining({ packages: bumpedPackages }))
+    expect(changelog).not.toHaveBeenCalled()
+    expect(publish).not.toHaveBeenCalled()
+  })
+
   it('Then marks the social posts skipped when no platform posted, with why', async () => {
     vi.mocked(bump).mockResolvedValue({
       newVersion: '1.0.0-beta.0',
@@ -1376,6 +1607,27 @@ describe('Given the output of release in CI', () => {
       expect.stringMatching(/^✔ twitter skipped \(prerelease\) {2}\d+ms$/),
       expect.stringMatching(/^ {2}○ Social media +skipped \(twitter: prerelease\)$/),
     ]))
+  })
+
+  it('Then skips the social posts without platform enabled, with why', async () => {
+    vi.mocked(loadRelizyConfig).mockResolvedValue(createMockConfig({
+      release: { social: true, prComment: false },
+      social: {
+        twitter: { enabled: false },
+        slack: { enabled: false },
+      },
+    }))
+    vi.mocked(bump).mockResolvedValue({
+      newVersion: '1.0.0',
+      oldVersion: '0.9.0',
+      bumped: true,
+      bumpedPackages: [],
+    })
+
+    await release({ safetyCheck: false })
+
+    expect(social).not.toHaveBeenCalled()
+    expect(output.join('').split('\n')).toContain('○ Social posts skipped (no platform enabled)')
   })
 
   it('Then marks the steps that failed without stopping the release', async () => {
@@ -1535,6 +1787,39 @@ describe('Given the output of release in CI', () => {
       report: expect.objectContaining({ status: 'nothing' }),
     }))
     expect(output.join('')).toMatch(/✔ No pull request to comment {2}\d+ms\n/)
+  })
+
+  it('Then tells why the pull request of a failed release is not commented', async () => {
+    vi.mocked(loadRelizyConfig).mockResolvedValue(createMockConfig({
+      bump: { type: 'patch' },
+      release: { prComment: true },
+    }))
+    vi.mocked(bump).mockRejectedValue(new Error('bump failed'))
+    vi.mocked(prComment).mockResolvedValue({ posted: false, reason: 'no GitLab token' } as any)
+    const warn = vi.spyOn(logger, 'warn')
+
+    await expect(release({ safetyCheck: false })).rejects.toThrow('bump failed')
+
+    expect(warn).toHaveBeenCalledWith('Pull request not commented: no GitLab token')
+  })
+
+  it('Then tells why the pull request is not commented', async () => {
+    vi.mocked(loadRelizyConfig).mockResolvedValue(createMockConfig({
+      bump: { type: 'patch' },
+      release: { prComment: true },
+    }))
+    vi.mocked(bump).mockResolvedValue({
+      bumped: true,
+      oldVersion: '0.9.0',
+      newVersion: '1.0.0',
+      bumpedPackages: [],
+    })
+    vi.mocked(prComment).mockResolvedValue({ posted: false, reason: 'no GitLab token' } as any)
+
+    const report = await release({ safetyCheck: false })
+
+    expect(output.join('')).toMatch(/▲ Pull request not commented: no GitLab token {2}\d+ms\n/)
+    expect(report.steps).toContainEqual({ name: 'prComment', status: 'failed', detail: 'no GitLab token' })
   })
 
   it('Then tells when there is nothing to release', async () => {

@@ -3,7 +3,7 @@ import type { AIUsage } from '../../progress'
 import type { AIGenerateRequest, AIGenerateResult, AIProvider } from '../provider'
 import { spawnSync } from 'node:child_process'
 import { logger } from '@maz-ui/node'
-import { wrapChangelogPrompt } from '../prompts'
+import { buildUserPrompt } from '../prompts'
 
 function toTokenCount(value: unknown): number {
   return typeof value === 'number'
@@ -50,6 +50,9 @@ function resolveAuth(config: ResolvedRelizyConfig) {
 export const claudeCodeProvider: AIProvider = {
   name: 'claude-code',
 
+  // The prompt is an argument of the CLI: 128 KiB at most on Linux, what is around the changelog included
+  maxPromptSize: 120_000,
+
   async safetyCheck(config: ResolvedRelizyConfig): Promise<void> {
     const { apiKey, oauthToken } = resolveAuth(config)
 
@@ -91,12 +94,14 @@ export const claudeCodeProvider: AIProvider = {
     const result = await claudeRun(
       {
         systemPrompt: request.systemPrompt,
-        prompt: wrapChangelogPrompt(request.prompt, request.context),
+        prompt: buildUserPrompt(request),
         maxTurns: 1,
         effort: 'low',
         disableSlashCommands: true,
         noSessionPersistence: true,
         allowedTools: [],
+        // The prompt holds text of contributors: no tool at all
+        tools: [],
         settingSources: ['project'],
         ...(model && { model }),
       },

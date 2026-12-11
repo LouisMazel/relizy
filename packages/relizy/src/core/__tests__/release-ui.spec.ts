@@ -301,7 +301,6 @@ describe('Given the CI output', () => {
       '  › Writing the notes of v2.0.0',
       '  ✨ Rewriting the notes of v2.0.0 with AI (claude-code)',
       '  No from tag found for pkg:',
-      '  details',
       '::endgroup::',
       expect.stringMatching(/^✔ 1 GitHub release created {2}\d+ms {2}dry run$/),
       '  v2.0.0',
@@ -311,7 +310,7 @@ describe('Given the CI output', () => {
       '  ### Features',
       '  - A feature',
       '::endgroup::',
-      '::warning title=relizy::No from tag found for pkg',
+      '::warning title=relizy::No from tag found for pkg%0Adetails',
     ])
   })
 
@@ -338,6 +337,79 @@ describe('Given the CI output', () => {
     expect(text).toMatch(new RegExp(`${ESC}\\[0Ksection_start:\\d+:relizy_computing_the_versions\\[collapsed=true\\]\r${ESC}\\[0KComputing the versions\n`))
     expect(text).toMatch(new RegExp(`${ESC}\\[0Ksection_end:\\d+:relizy_computing_the_versions\r${ESC}\\[0K\n`))
     expect(lines()).toContain('▲ Uncommitted changes')
+  })
+
+  it('Then writes a warning of several lines as one, escaped for GitHub', async () => {
+    const warning = `Warning of the step, at 100% of a line too long to be the title of a box
+second
+
+last`
+    const run = async (env: Record<string, string>) => {
+      output.length = 0
+      const { ui } = await load({ ...env, NO_COLOR: '1' }, { cli: true })
+      await ui.createCommandUi({
+        command: 'bump',
+        title: 'relizy bump',
+        dryRun: false,
+        cwd,
+      }).step({
+        running: 'Working',
+        done: () => 'done',
+        run: () => {
+          log('warn', warning)
+          log('warn', 'Alone')
+          return Promise.resolve()
+        },
+      })
+      return output.join('')
+    }
+
+    const github = await run({ GITHUB_ACTIONS: 'true' })
+    expect(github.match(/::warning.*/g)).toEqual([
+      '::warning title=relizy::Alone',
+      '::warning title=relizy::Warning%0AWarning of the step, at 100%25 of a line too long to be the title of a box%0Asecond%0A%0Alast',
+    ])
+    expect(await run({ GITLAB_CI: 'true' })).toContain('▲ Warning\n  Warning of the step, at 100% of a line too long to be the title of a box\n  second\n\n  last\n')
+  })
+
+  it('Then keeps the end of a long error, which tells how to go on', async () => {
+    const { ui } = await load({ GITHUB_ACTIONS: 'true', NO_COLOR: '1' }, { cli: true })
+    ui.createCommandUi({
+      command: 'bump',
+      title: 'relizy bump',
+      dryRun: false,
+      cwd,
+    }).fail(new Error([
+      ...Array.from({ length: 30 }, (_, index) => `line ${index}`),
+      'How to go on',
+    ].join('\n')))
+
+    expect(output.join('')).toMatch(/%0A… and 20 more lines%0AHow to go on%0AFull log/)
+  })
+
+  it('Then shows plain lines in another CI, without groups nor sections', async () => {
+    const { ui } = await load({ CI: 'true', NO_COLOR: '1' }, { cli: true })
+    const commandUi = ui.createCommandUi({
+      command: 'bump',
+      title: 'relizy bump',
+      dryRun: false,
+      cwd,
+    })
+
+    await commandUi.step({
+      running: 'Computing the versions',
+      done: () => 'relizy 1.0.0 → 2.0.0',
+      run: () => Promise.resolve(),
+    })
+
+    const text = output.join('')
+    expect(text).not.toContain('::group::')
+    expect(text).not.toContain('section_start')
+    expect(lines()).toEqual([
+      'relizy bump · ci',
+      '▸ Computing the versions',
+      expect.stringMatching(/^✔ relizy 1\.0\.0 → 2\.0\.0 {2}\d+ms$/),
+    ])
   })
 
   it('Then tells a skipped step, a failed step and the error once, marked as reported', async () => {
@@ -779,18 +851,85 @@ describe('Given the terminal output', () => {
     expect(output[0]).toBe('\n')
     expect(spin.start).toHaveBeenCalledWith('Creating the releases')
     expect(spin.stop).toHaveBeenCalledWith(expect.stringMatching(/^1 GitHub release created {2}\d+ms {2}dry run$/))
-    expect(clack.log.message).toHaveBeenCalledWith('v2.0.0')
     expect(clack.log.message).toHaveBeenCalledWith('The notes of v2.0.0 rewritten by AI', { symbol: '✨' })
     expect(clack.log.message).toHaveBeenCalledWith('2 contributors found', { symbol: '·' })
     // Cut to 30 lines, the rest in the log file
-    const [content, title] = vi.mocked(clack.note).mock.calls[0]!
-    expect(title).toBe('Preview GitHub release v2.0.0')
+    expect(vi.mocked(clack.note).mock.calls.map(call => call[1])).toEqual(['Details', 'Preview GitHub release v2.0.0', 'Rate limited'])
+    expect(clack.note).toHaveBeenCalledWith('v2.0.0', 'Details')
+    const [content] = vi.mocked(clack.note).mock.calls[1]!
     expect(content).toContain('line 30')
     expect(content).not.toContain('line 31')
     expect(content).toContain('… 10 more lines (--log-level verbose, or node_modules/.cache/relizy/release.log)')
-    expect(clack.log.warn).toHaveBeenCalledWith('Rate limited')
+    expect(clack.note).toHaveBeenCalledWith('retrying', 'Rate limited')
+    expect(clack.log.warn).not.toHaveBeenCalled()
     // The logs of relizy only with --log-level verbose
     expect(clack.log.message).not.toHaveBeenCalledWith(expect.stringContaining('Using Git provider'))
+  })
+
+  it('Then groups the warnings in boxes: the ones of a line together, the others with their title', async () => {
+    const { ui, clack } = await load({ RELIZY_REPORTER: 'pretty' })
+    const long = `The tag "@scope/a-package@1.0.0" points to a commit that is no longer in the history`
+
+    await ui.createCommandUi({
+      command: 'changelog',
+      title: 'relizy changelog',
+      dryRun: false,
+      cwd,
+    }).step({
+      running: 'Writing the changelogs',
+      done: () => 'done',
+      run: () => {
+        log('warn', 'First')
+        log('warn', 'First')
+        log('warn', 'The changelogs were not formatted, eslint failed\n  87:35  error\n\nFix it')
+        log('warn', 'Second')
+        log('warn', `⚠️  ${long}\nMore`)
+        log('warn', [
+          'Many',
+          ...Array.from({ length: 30 }, (_, index) => `line ${index}`),
+        ].join('\n'))
+        return Promise.resolve()
+      },
+    })
+
+    expect(vi.mocked(clack.note).mock.calls.slice(0, 3)).toEqual([
+      ['First\nSecond', 'Warnings'],
+      ['  87:35  error\n\nFix it', 'The changelogs were not formatted, eslint failed'],
+      [`${long}\nMore`, 'Warning'],
+    ])
+    expect(vi.mocked(clack.note).mock.calls[3]![0]).toMatch(/line 19\n… and 10 more lines in the log file$/)
+  })
+
+  it('Then shows the previews of the AI in full, and a text only once', async () => {
+    const { ui, progress, clack } = await load({ RELIZY_REPORTER: 'pretty' })
+    const text = Array.from({ length: 40 }, (_, index) => `line ${index + 1}`).join('\n')
+    progress.setDryRunOptions({ ai: true })
+    try {
+      const commandUi = ui.createCommandUi({
+        command: 'release',
+        title: 'relizy release',
+        dryRun: true,
+        cwd,
+      })
+      await commandUi.step({
+        running: 'Creating the releases',
+        done: () => 'done',
+        run: () => {
+          progress.showPreview({ title: 'Root changelog', content: `## v2.0.0\n\n${text}` })
+          progress.showPreview({ title: 'GitHub release v2.0.0', content: text })
+          progress.showPreview({ title: 'Twitter post', content: '@\u200Bacme/ui' })
+          return Promise.resolve()
+        },
+      })
+    }
+    finally {
+      progress.setDryRunOptions({ ai: false })
+    }
+
+    const [first, second, third] = vi.mocked(clack.note).mock.calls.map(([content]) => content)
+    expect(first).toContain('line 40')
+    expect(second).toBe('Same text as "Root changelog"')
+    expect(third).toBe('@acme/ui')
   })
 
   it('Then styles the markdown of a preview, and tells a skipped step', async () => {
@@ -839,7 +978,7 @@ describe('Given the terminal output', () => {
       },
     })
 
-    expect(clack.log.message).toHaveBeenCalledWith('Using Git provider: github')
+    expect(clack.note).toHaveBeenCalledWith('Using Git provider: github', 'Logs')
     expect(vi.mocked(clack.note).mock.calls[0]![0]).toContain('line 40')
   })
 
@@ -888,6 +1027,7 @@ describe('Given the terminal output', () => {
 
     expect(spin.clear).toHaveBeenCalled()
     expect(clack.log.error).not.toHaveBeenCalled()
+    expect(clack.note).not.toHaveBeenCalled()
     expect(clack.outro).toHaveBeenCalledWith('Bump cancelled')
   })
 
@@ -909,9 +1049,30 @@ describe('Given the terminal output', () => {
     commandUi.fail(error, 'Push', { ...releaseReport, status: 'failed', dryRun: false })
 
     expect(spin.error).toHaveBeenCalledWith(expect.stringMatching(/^Pushing {2}\d+ms$/))
-    expect(clack.log.error).toHaveBeenCalledWith('push rejected\nFull log: node_modules/.cache/relizy/release.log')
-    expect(vi.mocked(clack.note).mock.calls[0]![1]).toBe('Summary')
+    expect(clack.note).toHaveBeenCalledWith('push rejected\nFull log: node_modules/.cache/relizy/release.log', expect.stringContaining('Error'))
+    expect(vi.mocked(clack.note).mock.calls[1]![1]).toBe('Summary')
     expect(clack.outro).toHaveBeenCalledWith('Release failed')
+
+    const stageUi = ui.createCommandUi({
+      command: 'stage approve',
+      title: 'relizy stage approve',
+      dryRun: false,
+      cwd,
+    })
+    stageUi.fail(new Error('npm login needed'))
+    expect(clack.outro).toHaveBeenLastCalledWith('relizy stage approve failed')
+
+    const trustUi = ui.createCommandUi({
+      command: 'trust',
+      title: 'relizy trust',
+      dryRun: false,
+      cwd,
+    })
+    trustUi.complete({
+      message: 'Trusted publishing set up for 1 package',
+      warnings: ['Run "relizy trust" again before the next release'],
+    })
+    expect(clack.note).toHaveBeenLastCalledWith('Run "relizy trust" again before the next release', expect.stringContaining('Warning'))
   })
 
   it('Then ends a dry run with the summary, the command to release for real and the end', async () => {
@@ -1002,8 +1163,8 @@ describe('Given the terminal output', () => {
       ],
     })
 
-    expect(clack.log.message).toHaveBeenCalledWith('1 post')
-    expect(clack.log.message).toHaveBeenCalledWith('https://x.com/i/web/status/1')
+    expect(clack.note).toHaveBeenCalledWith('1 post', 'Details')
+    expect(clack.note).toHaveBeenCalledWith('https://x.com/i/web/status/1', 'Link')
     expect(clack.outro).toHaveBeenCalledWith(expect.stringMatching(/^✔ Posted on twitter/))
   })
 })
@@ -1048,10 +1209,9 @@ describe('Given the confirmation of a bump', () => {
     })
 
     expect(spin.clear).toHaveBeenCalled()
-    expect(clack.log.warn).toHaveBeenCalledTimes(1)
-    expect(vi.mocked(clack.log.warn).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(clack.note).mock.invocationCallOrder[0]!)
-    expect(vi.mocked(clack.note).mock.calls[0]![1]).toBe('Bump plan · DRY RUN')
-    expect(vi.mocked(clack.note).mock.calls[0]![0]).toContain('stable release of the beta')
+    expect(vi.mocked(clack.note).mock.calls[0]).toEqual(['Uncommitted changes in files the release commits: package.json (modified)', 'Warning'])
+    expect(vi.mocked(clack.note).mock.calls[1]![1]).toBe('Bump plan · DRY RUN')
+    expect(vi.mocked(clack.note).mock.calls[1]![0]).toContain('stable release of the beta')
     expect(clack.confirm).toHaveBeenCalledWith(expect.objectContaining({
       message: expect.stringMatching(/^Bump this version\? {3}DRY RUN /),
       active: 'Bump',

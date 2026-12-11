@@ -1,4 +1,4 @@
-import type { ChangelogInclude } from '@relizy/core'
+import type { ChangelogInclude, GitCommit } from '@relizy/core'
 import type { PackageBase, ReadPackage } from '../types'
 import type { ResolvedRelizyConfig } from './config'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -7,16 +7,21 @@ import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
 import { renderChangelog, resolveChangelogRange } from '@relizy/core'
 import { reportProgress } from './progress'
+import { groupChangelogCommits } from './pull-requests'
 import { recordReleaseFile } from './release-files'
 import { getPackageCommits } from './repo'
 import { executeHook } from './utils'
 
-function isFullChangelogOutput(include: ChangelogInclude | undefined, minify?: boolean): boolean {
+/** The entry of the changelog file: title, compare link and body, unminified (the contributors may be left out, as in the previews) */
+function isChangelogEntryOutput(include: ChangelogInclude | undefined, minify?: boolean): boolean {
   return !minify
     && (include?.title ?? true)
     && (include?.compareLink ?? true)
     && (include?.body ?? true)
-    && (include?.contributors ?? true)
+}
+
+function isFullChangelogOutput(include: ChangelogInclude | undefined, minify?: boolean): boolean {
+  return isChangelogEntryOutput(include, minify) && (include?.contributors ?? true)
 }
 
 /**
@@ -28,6 +33,8 @@ function isFullChangelogOutput(include: ChangelogInclude | undefined, minify?: b
  *   provide `pkg.path` - `pkg.commits` is no longer consumed. The root of a
  *   monorepo also lists the commits changing no package of the workspace
  *   (CI, scripts, the lockfile).
+ * - With `changelog.groupByPr`, the commits of a merged pull request are one
+ *   line; the hook still gets them all.
  * - `include` toggles which sections appear in the output. `compareLink`
  *   and `contributors` are also skipped when `minify` is true.
  * - `transformBody` is invoked between body rendering and final assembly,
@@ -54,7 +61,7 @@ export async function generateChangelog(
     newVersion: string
     minify?: boolean
     include?: ChangelogInclude
-    transformBody?: (body: string) => Promise<string> | string
+    transformBody?: (body: string, lines: GitCommit[]) => Promise<string> | string
   },
 ) {
   const { gitFromRef, gitToRef, displayFromTag, displayToTag, compareFromRef, isFirstCommit }
@@ -89,7 +96,13 @@ export async function generateChangelog(
     const displayConfig = { ...config, from: displayFromTag, to: displayToTag }
 
     let changelog = await renderChangelog({
-      commits,
+      commits: await groupChangelogCommits({
+        commits,
+        config,
+        packagePath: pkg.path,
+        from: gitFromRef,
+        to: gitToRef,
+      }),
       from: displayFromTag,
       to: displayToTag,
       compareFrom: compareFromRef,
@@ -110,13 +123,13 @@ export async function generateChangelog(
 
     const isFullOutput = isFullChangelogOutput(include, minify)
 
-    // The "no relevant changes" placeholder only belongs in the canonical
-    // changelog file. Partial outputs (provider release notes, social
-    // posts, body-only probes) must stay literally empty when there are no
-    // commits, otherwise:
+    // The "no relevant changes" placeholder only belongs in the entry of the
+    // changelog file, and in its previews (without the contributors).
+    // Partial outputs (provider release notes, social posts, body-only
+    // probes) must stay literally empty when there are no commits, otherwise:
     //   - GitLab would skip its empty-release guard and publish empty releases
     //   - Social posts would see `hasContent=true` and post the placeholder
-    if (commits.length === 0 && (include?.body ?? true) && isFullOutput) {
+    if (commits.length === 0 && isChangelogEntryOutput(include, minify)) {
       changelog = `${changelog}\n\n${displayConfig.templates.emptyChangelogContent}`
     }
 

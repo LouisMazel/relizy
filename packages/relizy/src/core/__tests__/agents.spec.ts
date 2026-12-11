@@ -128,6 +128,20 @@ describe('Given setupRelizyAgents', () => {
     })
   })
 
+  describe('When the project uses Codex', () => {
+    it('Then the MCP server is registered in its config, with AGENTS.md for its rules', () => {
+      const result = setupRelizyAgents({
+        cwd,
+        targets: ['codex'],
+        docsDir: getBundleDir(),
+      })
+
+      expect(result.targets).toEqual(['agents-md', 'codex'])
+      expect(read('.codex/config.toml')).toContain(`[mcp_servers.relizy]\ncommand = "npx"\nargs = ["-y", "relizy@${readOwnVersion()}", "mcp"]`)
+      expect(read('AGENTS.md')).toContain('<!-- BEGIN:relizy -->')
+    })
+  })
+
   describe('When the project has no agent', () => {
     it('Then Claude Code and AGENTS.md are configured', () => {
       expect(getDefaultAgentTargets(cwd)).toEqual(['claude', 'agents-md'])

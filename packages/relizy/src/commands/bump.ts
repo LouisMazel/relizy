@@ -1291,6 +1291,7 @@ function runBump(options: Partial<BumpOptions> = {}): Promise<BumpResult> {
         running: 'Computing the versions',
         done: describeBumpResult,
         data: getBumpStepData,
+        detailsTitle: 'Versions',
         details: result => getBumpResultDetails(result, config.bump.yes || Boolean(getAppHandlers().onConfirm)),
         run: async () => {
           logger.start('Start bumping versions')
