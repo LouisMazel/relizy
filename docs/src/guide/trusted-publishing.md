@@ -86,7 +86,7 @@ npm cannot create a package with trusted publishing: the package must exist befo
 relizy trust
 ```
 
-[`relizy trust`](./../cli/trust.md) creates the trusted publisher of every public package with your npm login and **one 2FA**: the web page of npm opens in the browser (security key, passkey or code). It reads the workflow file, the repository and the environment of the job itself: nothing to repeat in the config, nothing to fill in on npmjs.com. `--dry-run` tells what it would do, and running it again is harmless (an existing configuration is kept).
+[`relizy trust`](./../cli/trust.md) creates the trusted publisher of every public package with your npm login and **one 2FA**: the web page of npm opens in the browser (security key, passkey or code). It reads the workflow file, the repository and the environment of the job itself: nothing to repeat in the config, nothing to fill in on npmjs.com. `--dry-run` tells what it would do, and warns about a release job that lacks its ID token (`id-token: write`, `NPM_ID_TOKEN`). Running it again is harmless (an existing configuration is kept).
 
 It needs npm 11.15.0 or later, and it is never run by [`relizy init`](./../cli/init.md) (it needs your login and a 2FA). On a CircleCI pipeline written by hand, give its identifiers as flags (`--circleci-org-id`, `--circleci-project-id`...), see [CircleCI](#circleci).
 

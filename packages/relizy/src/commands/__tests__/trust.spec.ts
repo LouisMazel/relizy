@@ -415,6 +415,29 @@ describe('Given relizy trust', () => {
     }))).toEqual(planned)
   })
 
+  it('Then warns, in a dry run and a run, about the releasing jobs that cannot get the ID token of npm', async () => {
+    vi.mocked(readReleaseWorkflows).mockResolvedValue([
+      { ...release, jobsWithoutIdToken: ['release'] },
+      { provider: 'gitlab', file: '.gitlab-ci.yml', path: '.gitlab-ci.yml', repository: 'g/p', generated: false, jobs: [{ name: 'publish' }], jobsWithoutIdToken: ['publish'] },
+    ])
+
+    for (const options of [{ dryRun: true }, { otp: '1' }]) {
+      const events: any[] = []
+      await run({ ...options, onProgress: event => events.push(event) })
+      const warnings = events.find(event => event.type === 'command:complete')?.warnings
+      expect(warnings).toEqual(expect.arrayContaining([
+        `${release.path}: the job "release" cannot publish with trusted publishing, give it the "id-token: write" permission`,
+        '.gitlab-ci.yml: the job "publish" cannot publish with trusted publishing, give it the NPM_ID_TOKEN id token (id_tokens: NPM_ID_TOKEN: aud: npm:registry.npmjs.org)',
+      ]))
+    }
+  })
+
+  it('Then does not warn when every releasing job can get the ID token of npm', async () => {
+    const events: any[] = []
+    await run({ dryRun: true, onProgress: event => events.push(event) })
+    expect(events.find(event => event.type === 'command:complete')?.warnings).toEqual([])
+  })
+
   it('Then needs a release workflow', async () => {
     vi.mocked(readReleaseWorkflows).mockResolvedValue([])
     await expect(run()).rejects.toThrow('No release workflow found')

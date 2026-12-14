@@ -278,6 +278,16 @@ async function trustPackage({ name, config, wanted, options, otp, onWebAuth }: {
   }
 }
 
+/**
+ * The releasing jobs that cannot get the OIDC ID token of npm: npm trusts the
+ * workflow, but these jobs cannot publish with trusted publishing
+ */
+export function getIdTokenWarnings(workflows: ReleaseWorkflow[]): string[] {
+  return workflows.flatMap(({ provider, path, jobsWithoutIdToken = [] }) => jobsWithoutIdToken.map(job => provider === 'github'
+    ? `${path}: the job "${job}" cannot publish with trusted publishing, give it the "id-token: write" permission`
+    : `${path}: the job "${job}" cannot publish with trusted publishing, give it the NPM_ID_TOKEN id token (id_tokens: NPM_ID_TOKEN: aud: npm:registry.npmjs.org)`))
+}
+
 function describeSource(source: TrustedPublisherSource): string {
   if (source.type === 'circleci') {
     return `CircleCI ${source.vcsOrigin}`
@@ -514,6 +524,7 @@ function runTrust(options: TrustOptions): Promise<TrustResponse> {
         throw new Error('No release workflow found (written by relizy init, or running relizy release): pass it with --file, or the CircleCI identifiers')
       }
       const wanted = getWantedPublishers({ workflows: selected, options })
+      const idTokenWarnings = getIdTokenWarnings(selected)
 
       if (dryRun) {
         const results = await planPackages({ names, config, wanted })
@@ -531,6 +542,7 @@ function runTrust(options: TrustOptions): Promise<TrustResponse> {
                 title: `${name}: ${TRUST_STATUS_LABELS.missing}`,
                 lines: [reason!],
               }),
+          warnings: idTokenWarnings,
         })
         return {
           results,
@@ -589,9 +601,12 @@ function runTrust(options: TrustOptions): Promise<TrustResponse> {
         message: getTrustMessage(results, created),
         failed: results.length > 0 && results.every(result => result.status === 'failed'),
         notes: getTrustNotes(results),
-        warnings: expiring.length > 0
-          ? [`A first successful publish from the CI within 2 days makes a new trusted publisher permanent, or it expires and must be deleted before it is created again. No release pending: ${expiring.join(', ')}`]
-          : [],
+        warnings: [
+          ...idTokenWarnings,
+          ...(expiring.length > 0
+            ? [`A first successful publish from the CI within 2 days makes a new trusted publisher permanent, or it expires and must be deleted before it is created again. No release pending: ${expiring.join(', ')}`]
+            : []),
+        ],
       })
 
       return {
