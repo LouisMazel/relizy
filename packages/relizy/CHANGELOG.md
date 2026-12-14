@@ -1,5 +1,19 @@
 # Changelog
 
+## v2.5.0-beta.20 (2026-12-14)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.19...v2.5.0-beta.20)
+
+### 🩹 Fixes
+
+- **relizy:** Publish with trusted publishing when the npm token is refused ([b7f4926](https://github.com/LouisMazel/relizy/commit/b7f4926))
+
+  In a job with an npm token and the OIDC ID token of npm, an expired token stopped the release at its registry check, while npm and pnpm publish with trusted publishing first. The release now goes on when npm trusts the job for every package, with a warning to remove or renew the token, and fails before the bump otherwise, saying why.
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.19 (2026-12-14)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.18...v2.5.0-beta.19)
