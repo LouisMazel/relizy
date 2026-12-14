@@ -4,6 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 import process from 'node:process'
+import { readJobsWithoutIdToken } from '../release-workflows'
 import { readReleaseWorkflows } from '../trust'
 
 const GITHUB_REPOSITORY_URL = 'https://github.com/acme/app.git'
@@ -220,6 +221,8 @@ describe('Given a workflow with several jobs', () => {
   const mixed = [
     'name: Pipeline',
     'on: workflow_dispatch',
+    'permissions:',
+    '  id-token: write',
     'jobs:',
     '  test:',
     '    runs-on: ubuntu-latest',
@@ -721,7 +724,7 @@ describe('Given a .gitlab-ci.yml that includes a local file', () => {
   ])('When the local file holds the job with %s, Then the workflow is .gitlab-ci.yml with the job of the file', async (_title, local) => {
     write({
       '.gitlab-ci.yml': `stages: [test, deploy]\n\ninclude:\n  - local: ${local}\n`,
-      '.gitlab/ci/release.yml': 'release:\n  stage: deploy\n  environment: production\n  script:\n    - pnpm exec relizy release --yes\n',
+      '.gitlab/ci/release.yml': 'release:\n  stage: deploy\n  environment: production\n  id_tokens:\n    NPM_ID_TOKEN:\n      aud: npm:registry.npmjs.org\n  script:\n    - pnpm exec relizy release --yes\n',
     })
 
     const workflows = await readReleaseWorkflows({ cwd })
@@ -1096,5 +1099,61 @@ describe('Given what GitHub, GitLab and the shell make of a file', () => {
     expect((await readReleaseWorkflows({ cwd })).map(workflow => [workflow.path, workflow.jobs])).toEqual([
       [file, []],
     ])
+  })
+})
+
+describe('Given the releasing jobs and the OIDC ID token of npm', () => {
+  const github = (code: string) => readJobsWithoutIdToken({ provider: 'github', code })
+  const gitlab = (code: string) => readJobsWithoutIdToken({ provider: 'gitlab', code })
+  const release = '    steps:\n      - run: pnpm relizy release --yes\n'
+
+  it('When a GitHub job has id-token: write, in its permissions or the ones of the workflow, Then it can publish', () => {
+    expect(github(`jobs:\n  release:\n    permissions:\n      contents: write\n      id-token: write\n${release}`)).toEqual([])
+    expect(github(`permissions:\n  id-token: write\njobs:\n  release:\n${release}`)).toEqual([])
+    expect(github(`permissions: write-all\njobs:\n  release:\n${release}`)).toEqual([])
+  })
+
+  it('When a GitHub job has no id-token: write, Then it is listed', () => {
+    expect(github(`jobs:\n  release:\n${release}`)).toEqual(['release'])
+    expect(github(`jobs:\n  release:\n    permissions:\n      contents: write\n${release}`)).toEqual(['release'])
+    expect(github(`permissions:\n  id-token: write\njobs:\n  release:\n    permissions: read-all\n${release}`)).toEqual(['release'])
+  })
+
+  it('When a GitLab job has NPM_ID_TOKEN, in its id_tokens or the default ones, Then it can publish', () => {
+    expect(gitlab('release:\n  id_tokens:\n    NPM_ID_TOKEN:\n      aud: npm:registry.npmjs.org\n  script: [relizy release]\n')).toEqual([])
+    expect(gitlab('default:\n  id_tokens:\n    NPM_ID_TOKEN:\n      aud: npm:registry.npmjs.org\nrelease:\n  script: [relizy release]\n')).toEqual([])
+    expect(gitlab('.oidc:\n  id_tokens:\n    NPM_ID_TOKEN:\n      aud: npm:registry.npmjs.org\nrelease:\n  extends: .oidc\n  script: [relizy release]\n')).toEqual([])
+  })
+
+  it('When a reusable workflow has no permissions, Then it gets the ones of its caller', () => {
+    expect(github(`on:\n  workflow_call:\njobs:\n  release:\n${release}`)).toEqual([])
+    expect(github(`on: [workflow_call]\njobs:\n  release:\n${release}`)).toEqual([])
+    expect(github(`on:\n  workflow_call:\njobs:\n  release:\n    permissions:\n      contents: write\n${release}`)).toEqual(['release'])
+  })
+
+  it('When the id_tokens of a GitLab job are a reference, or the file includes templates relizy cannot read, Then it is not listed', () => {
+    expect(gitlab('.oidc:\n  id_tokens:\n    NPM_ID_TOKEN:\n      aud: npm:registry.npmjs.org\nrelease:\n  id_tokens: !reference [.oidc, id_tokens]\n  script: [relizy release]\n')).toEqual([])
+    expect(gitlab('include:\n  - project: acme/ci-templates\n    file: npm.yml\nrelease:\n  extends: .npm-oidc\n  script: [relizy release]\n')).toEqual([])
+  })
+
+  it('When a GitLab job replaces or does not inherit the default id_tokens, Then it is listed', () => {
+    const defaults = 'default:\n  id_tokens:\n    NPM_ID_TOKEN:\n      aud: npm:registry.npmjs.org\n'
+    expect(gitlab(`${defaults}release:\n  id_tokens:\n    OTHER_TOKEN:\n      aud: other\n  script: [relizy release]\n`)).toEqual(['release'])
+    expect(gitlab(`${defaults}release:\n  inherit:\n    default: false\n  script: [relizy release]\n`)).toEqual(['release'])
+    expect(gitlab(`${defaults}release:\n  inherit:\n    default: [image]\n  script: [relizy release]\n`)).toEqual(['release'])
+    expect(gitlab(`${defaults}release:\n  inherit:\n    default: [id_tokens]\n  script: [relizy release]\n`)).toEqual([])
+  })
+
+  it('When the job is the one of the release component, Then the component gives the ID token', () => {
+    expect(gitlab('include:\n  - component: gitlab.com/relizy/relizy/release@2\n')).toEqual([])
+  })
+
+  it('When a GitLab job has no NPM_ID_TOKEN, Then it is listed', () => {
+    expect(gitlab('release:\n  id_tokens:\n    OTHER_TOKEN:\n      aud: other\n  script: [relizy release]\n')).toEqual(['release'])
+  })
+
+  it('When the file does not publish or cannot be read, Then nothing is listed', () => {
+    expect(github('jobs:\n  test:\n    steps:\n      - run: pnpm test\n')).toEqual([])
+    expect(github('jobs: [')).toEqual([])
   })
 })

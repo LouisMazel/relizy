@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { findCiFiles } from './ci-workflow'
 import { withoutNpmNotices } from './publish'
-import { readCiFileJobs } from './release-workflows'
+import { readCiFileJobs, readJobsWithoutIdToken } from './release-workflows'
 import { resolveRepoConfig } from './repo-config'
 import { TrustedPublisherError } from './stage-publish'
 import { assertInteractiveNpmAuth, runNpmCommand, withWebAuth } from './staged'
@@ -65,6 +65,12 @@ export interface ReleaseWorkflow {
   generated: boolean
   /** The jobs that release, with their environment */
   jobs: { name: string, environment?: string }[]
+  /**
+   * The releasing jobs that cannot get the OIDC ID token of npm, so cannot
+   * publish with trusted publishing (`id-token: write` on GitHub, `NPM_ID_TOKEN`
+   * in `id_tokens` on GitLab): absent when every job can
+   */
+  jobsWithoutIdToken?: string[]
 }
 
 /** The options of the `npm trust` calls */
@@ -406,7 +412,8 @@ export async function revokeTrustedPublisher(options: TrustCallOptions & { id: s
  * another command or `--dry-run`), and the files given. The local files
  * `.gitlab-ci.yml` includes are read with it. For each one: the file name npm matches (the calling workflow on
  * GitHub, `.gitlab-ci.yml` on GitLab), the repository of the git remote, and
- * the jobs that release with their environment.
+ * the jobs that release with their environment, and the ones that cannot get
+ * the OIDC ID token of npm (`jobsWithoutIdToken`).
  *
  * @param options - Project and files.
  * @param options.cwd - Root of the project.
@@ -437,6 +444,7 @@ export async function readReleaseWorkflows({ cwd, files = [], logger }: { cwd: s
         continue
       }
 
+      const jobsWithoutIdToken = readJobsWithoutIdToken({ provider, code: ciFile.code, cwd })
       workflows.push({
         provider,
         file: basename(ciFile.file),
@@ -444,6 +452,9 @@ export async function readReleaseWorkflows({ cwd, files = [], logger }: { cwd: s
         repository: repo?.repo,
         generated,
         jobs,
+        ...(jobsWithoutIdToken.length > 0
+          ? { jobsWithoutIdToken }
+          : {}),
       })
     }
   }

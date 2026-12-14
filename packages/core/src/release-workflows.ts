@@ -146,6 +146,65 @@ function toReleaseJob(name: string, job: YamlObject): ReleaseJob {
     : { name }
 }
 
+/** The `permissions` of GitHub give the ID token: `write-all`, or `id-token: write` */
+function grantsIdToken(permissions: unknown): boolean {
+  return permissions === 'write-all' || (isObject(permissions) && permissions['id-token'] === 'write')
+}
+
+/** A reusable workflow (`on: workflow_call`): without permissions of its own, it gets the ones of its caller */
+function isReusableWorkflow(root: YamlObject): boolean {
+  const on = root.on ?? root.true
+  return on === 'workflow_call'
+    || (Array.isArray(on) && on.includes('workflow_call'))
+    || (isObject(on) && 'workflow_call' in on)
+}
+
+/** The `id_tokens` of a GitLab job give `NPM_ID_TOKEN`; a `!reference` is taken as giving it */
+function givesNpmIdToken(tokens: unknown): boolean {
+  return Array.isArray(tokens) || (isObject(tokens) && 'NPM_ID_TOKEN' in tokens)
+}
+
+/** The GitLab job inherits the `id_tokens` of `default` */
+function inheritsDefaultIdTokens(job: YamlObject): boolean {
+  const inherit = isObject(job.inherit)
+    ? job.inherit.default
+    : undefined
+  return inherit === undefined || inherit === true || (Array.isArray(inherit) && inherit.includes('id_tokens'))
+}
+
+/** The GitLab file includes a file relizy does not read (`project`, `remote`, `template`, another component): its keys are unknown */
+function hasUnreadIncludes(root: YamlObject): boolean {
+  return asList(root.include).some(include => isObject(include)
+    && !('local' in include)
+    && !(typeof include.component === 'string' && RELEASE_COMPONENT.test(include.component)))
+}
+
+/**
+ * The job can get the ID token of npm, or nothing tells it cannot: on GitHub
+ * its `permissions`, else the ones of the workflow (none by default, those of
+ * the caller for a reusable workflow); on GitLab `NPM_ID_TOKEN` in its
+ * `id_tokens`, else in the `default` ones it inherits, or the job of the
+ * release component, or a file that includes keys relizy cannot read
+ */
+function hasIdToken({ provider, name, job, root, component }: { provider: 'github' | 'gitlab', name: string, job: YamlObject, root: YamlObject, component: boolean }): boolean {
+  if (provider === 'github') {
+    if ('permissions' in job) {
+      return grantsIdToken(job.permissions)
+    }
+    return 'permissions' in root
+      ? grantsIdToken(root.permissions)
+      : isReusableWorkflow(root)
+  }
+  if ((component && name === RELEASE_COMPONENT_JOB) || hasUnreadIncludes(root)) {
+    return true
+  }
+  // The `id_tokens` of the job replace the default ones
+  if ('id_tokens' in job) {
+    return givesNpmIdToken(job.id_tokens)
+  }
+  return inheritsDefaultIdTokens(job) && isObject(root.default) && givesNpmIdToken(root.default.id_tokens)
+}
+
 function githubStepPublishes(step: unknown, root: YamlObject): boolean {
   if (!isObject(step)) {
     return false
@@ -317,25 +376,56 @@ function textPublishes(code: string): boolean {
  * ```
  */
 export function readCiFileJobs({ provider, code, cwd }: { provider: 'github' | 'gitlab', code: string, cwd?: string }): CiFileJobs {
-  const root = parseCiFile(code)
-  if (!root) {
+  const read = readJobs({ provider, code, cwd })
+  if (!read) {
     return {
       publishes: textPublishes(code),
       jobs: [],
     }
   }
 
-  const jobs = provider === 'github'
-    ? getGithubJobs(root)
-    : getGitlabJobs(cwd === undefined
-        ? root
-        : readWithIncludes(root, cwd, new Set()), { hidden: cwd === undefined })
-  const publishing = jobs.filter(job => job.publishes)
-
   return {
-    publishes: publishing.length > 0,
-    jobs: (publishing.length > 0
-      ? publishing
-      : jobs).map(({ name, job }) => toReleaseJob(name, job)),
+    publishes: read.publishes,
+    jobs: read.jobs.map(({ name, job }) => toReleaseJob(name, job)),
   }
+}
+
+/** The parsed file and the jobs `readCiFileJobs` gives, `undefined` when the file cannot be parsed */
+function readJobs({ provider, code, cwd }: { provider: 'github' | 'gitlab', code: string, cwd?: string }) {
+  const root = parseCiFile(code)
+  if (!root) {
+    return undefined
+  }
+
+  const file = provider === 'github' || cwd === undefined
+    ? root
+    : readWithIncludes(root, cwd, new Set())
+  const jobs = provider === 'github'
+    ? getGithubJobs(file)
+    : getGitlabJobs(file, { hidden: cwd === undefined })
+  const publishing = jobs.filter(job => job.publishes)
+  return {
+    file,
+    publishes: publishing.length > 0,
+    jobs: publishing.length > 0
+      ? publishing
+      : jobs,
+  }
+}
+
+/**
+ * The releasing jobs of a CI file that cannot get the OIDC ID token of npm,
+ * so cannot publish with trusted publishing: no `id-token: write` permission
+ * on GitHub, no `NPM_ID_TOKEN` in their `id_tokens` on GitLab. Only for a
+ * file that publishes; never throws
+ */
+export function readJobsWithoutIdToken({ provider, code, cwd }: { provider: 'github' | 'gitlab', code: string, cwd?: string }): string[] {
+  const read = readJobs({ provider, code, cwd })
+  if (!read?.publishes) {
+    return []
+  }
+  const component = provider === 'gitlab' && includesReleaseComponent(read.file)
+  return read.jobs
+    .filter(({ name, job }) => !hasIdToken({ provider, name, job, root: read.file, component }))
+    .map(({ name }) => name)
 }
