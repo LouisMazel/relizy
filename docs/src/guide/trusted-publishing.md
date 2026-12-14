@@ -143,7 +143,7 @@ Relizy reads from the environment how each registry authenticates, and tells it 
 | `token` | A token is set for the registry (`RELIZY_NPM_TOKEN`, `NPM_TOKEN`, `NODE_AUTH_TOKEN`, a registry token)   | Stage, and publish directly until January 2027. Never approve              |
 | `npmrc` | No token and no ID token: whatever the `.npmrc` files hold (a login session, a token written by the job) | Everything locally, and the approval with your 2FA                         |
 
-With a token and an ID token at once, npm tries trusted publishing first and falls back to the token. Relizy keeps the token behavior (it checks it with `whoami`) and tells in one line that the secret can go once `relizy trust` is done. Another registry than npmjs.org is always `npmrc` or `token`: OIDC is npmjs only.
+With a token and an ID token at once, npm tries trusted publishing first and falls back to the token. Relizy keeps the token behavior (it checks it with `whoami`) and tells in one line that the secret can go once `relizy trust` is done. When the registry refuses the token (expired, revoked), the release goes on if npm trusts the job for every package, with a warning to remove or renew the token; else it fails before the bump. Another registry than npmjs.org is always `npmrc` or `token`: OIDC is npmjs only.
 
 `actions/setup-node` with a `registry-url` and without token fills `NODE_AUTH_TOKEN` with a placeholder (`XXXXX-XXXXX-XXXXX-XXXXX`): Relizy does not take it for a token. You need no `registry-url`.
 

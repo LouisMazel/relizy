@@ -136,6 +136,30 @@ async function mapWithConcurrency<T, R>(items: T[], concurrency: number, fn: (it
 }
 
 /**
+ * The exchange npm does at publish time, for the packages published to this
+ * registry target, four at a time: whether npm trusts this job for each one
+ */
+export async function checkTargetTrustedPublishers({ config, registryTarget, packages }: {
+  config: ResolvedRelizyConfig
+  registryTarget: RegistryTarget
+  packages: Pick<PackageBase, 'name'>[]
+}): Promise<{ names: string[], checks: TrustedPublisherCheck[] }> {
+  const registry = getTargetRegistry(config, registryTarget)
+  const registryKey = normalizeRegistryKey(registry)
+  const names = packages
+    .filter(pkg => resolveRegistryTargetsForPackage(pkg, config).some(target => normalizeRegistryKey(getTargetRegistry(config, target)) === registryKey))
+    .map(pkg => pkg.name)
+
+  const checks = await mapWithConcurrency(names, 4, name => checkTrustedPublisher({
+    registry,
+    packageName: name,
+    timeoutMs: config.publish.safetyCheckTimeout ?? 15000,
+    logger,
+  }))
+  return { names, checks }
+}
+
+/**
  * The trusted publishing pre-flight: for the packages the run publishes to
  * npmjs with OIDC (no token), the exchange npm does at publish time, four at
  * a time, so a missing or wrong trusted publisher is told before the publish.
@@ -149,26 +173,13 @@ export async function runTrustedPublishingPreflight({ config, packages }: {
     return
   }
 
-  const timeoutMs = config.publish.safetyCheckTimeout ?? 15000
-
   for (const registryTarget of resolveRegistryTargetsForPackages(packages, config)) {
-    const registry = getTargetRegistry(config, registryTarget)
     const auth = getTargetPublishAuth(config, registryTarget)
     if (auth.mode !== 'oidc') {
       continue
     }
 
-    const registryKey = normalizeRegistryKey(registry)
-    const names = packages
-      .filter(pkg => resolveRegistryTargetsForPackage(pkg, config).some(target => normalizeRegistryKey(getTargetRegistry(config, target)) === registryKey))
-      .map(pkg => pkg.name)
-
-    const checks = await mapWithConcurrency(names, 4, name => checkTrustedPublisher({
-      registry,
-      packageName: name,
-      timeoutMs,
-      logger,
-    }))
+    const { names, checks } = await checkTargetTrustedPublishers({ config, registryTarget, packages })
     const byStatus = (status: TrustedPublisherCheck['status']) => names.filter((_, index) => checks[index]!.status === status)
 
     const matched = byStatus('matched')

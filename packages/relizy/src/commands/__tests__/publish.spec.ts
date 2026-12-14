@@ -321,6 +321,78 @@ describe('Given publishSafetyCheck function', () => {
       expect(execPromise).toHaveBeenCalledWith(expect.stringContaining('whoami'), expect.anything())
     })
 
+    describe('When the token is refused (expired) in a job that can get the ID token of npm', () => {
+      const tokenConfig = () => createMockConfig({
+        bump: { type: 'patch' },
+        publish: {
+          safetyCheck: true,
+          args: [],
+          packageManager: 'npm',
+          registry: 'https://registry.npmjs.org/',
+        },
+        tokens: { registry: 'npm_expired' },
+        safetyCheck: true,
+        release: { publish: true },
+      })
+
+      beforeEach(() => {
+        vi.mocked(execPromise).mockRejectedValue(new Error('Command failed: npm whoami\nnpm error code E401\nnpm error 401 Unauthorized - GET https://registry.npmjs.org/-/whoami'))
+      })
+
+      it('Then goes on with trusted publishing when npm trusts the job for every package', async () => {
+        fetchSpy
+          .mockResolvedValueOnce(new Response('{"value":"id-token"}', { status: 200 }))
+          .mockResolvedValueOnce(new Response('{"token":"npm_oidc"}', { status: 201 }))
+
+        await publishSafetyCheck({ config: tokenConfig() })
+
+        expect(fetchSpy).toHaveBeenCalledWith('https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/pkg', expect.objectContaining({ method: 'POST' }))
+        expect(assertTrustedPublishingNpm).toHaveBeenCalledWith(expect.objectContaining({ provider: 'GitHub Actions' }))
+        expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining('The npm token was refused, it expired or was revoked: the packages are published with trusted publishing (OIDC) from GitHub Actions'))
+      })
+
+      it('Then fails with the error of the token when npm does not trust the job', async () => {
+        fetchSpy
+          .mockResolvedValueOnce(new Response('{"value":"id-token"}', { status: 200 }))
+          .mockResolvedValueOnce(new Response('{"message":"no trusted publisher"}', { status: 404 }))
+          .mockResolvedValueOnce(new Response('{"name":"pkg"}', { status: 200 }))
+
+        await expect(publishSafetyCheck({ config: tokenConfig() })).rejects.toThrow(/the registry refused the token \(401\).*Trusted publishing \(OIDC\) from GitHub Actions cannot replace it: npm does not trust this job for pkg, run "relizy trust"/)
+      })
+
+      it('Then tells a package not on npm yet apart from an untrusted one', async () => {
+        fetchSpy
+          .mockResolvedValueOnce(new Response('{"value":"id-token"}', { status: 200 }))
+          .mockResolvedValueOnce(new Response('{"message":"not found"}', { status: 404 }))
+          .mockResolvedValueOnce(new Response('{}', { status: 404 }))
+
+        await expect(publishSafetyCheck({ config: tokenConfig() })).rejects.toThrow('not on npm yet: pkg, publish their first version by hand')
+      })
+
+      it('Then keeps the error of a timeout, which is not a refused token', async () => {
+        vi.mocked(execPromise).mockRejectedValue(Object.assign(new Error('killed'), { killed: true }))
+
+        await expect(publishSafetyCheck({ config: tokenConfig() })).rejects.toThrow(/timed out/)
+        expect(fetchSpy).not.toHaveBeenCalled()
+      })
+
+      it('Then keeps the context of the token when the npm of the job cannot do the exchange', async () => {
+        vi.mocked(assertTrustedPublishingNpm).mockImplementationOnce(() => {
+          throw new Error('needs npm 11.5.1')
+        })
+
+        await expect(publishSafetyCheck({ config: tokenConfig() })).rejects.toThrow(/the registry refused the token \(401\).*cannot replace it: needs npm 11\.5\.1/)
+        expect(fetchSpy).not.toHaveBeenCalled()
+      })
+
+      it('Then fails as before when the job cannot get the ID token', async () => {
+        vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', '')
+
+        await expect(publishSafetyCheck({ config: tokenConfig() })).rejects.toThrow('the registry refused the token (401), it expired or was revoked')
+        expect(fetchSpy).not.toHaveBeenCalled()
+      })
+    })
+
     it('Then tells how to publish without token when the job has no OIDC permission', async () => {
       vi.stubEnv('ACTIONS_ID_TOKEN_REQUEST_URL', '')
       vi.mocked(execPromise).mockRejectedValue(new Error('ENEEDAUTH'))

@@ -1,4 +1,4 @@
-import type { TrustedPublishingProvider } from '@relizy/core'
+import type { TrustedPublisherCheck, TrustedPublishingProvider } from '@relizy/core'
 import type { ResolvedRelizyConfig } from '../core'
 import type { PublishStepPackage, StepItem } from '../core/events'
 import type { PublishTargetStatus } from '../core/npm'
@@ -11,7 +11,7 @@ import { assertVersionGroupsOption, checkWorkspaceDependencies, executeBuildCmd,
 import { runApprovalStep } from '../core/approve'
 import { getEventContext, runWithEvents } from '../core/events'
 import { reportProgress } from '../core/progress'
-import { getTargetPublishAuth, getTargetRegistry, reportPublishAuth, runTrustedPublishingPreflight } from '../core/publish-checks'
+import { checkTargetTrustedPublishers, getTargetPublishAuth, getTargetRegistry, reportPublishAuth, runTrustedPublishingPreflight } from '../core/publish-checks'
 import { getNpmLinks } from '../core/release-facts'
 import { clearStagedVersions, describePublishOutcome, getAlreadyStagedVersions, getPublishStepLabel, getStagedVersions, getStagingShare, isStagedPackage, isStagingConfigured, markStagedExplicit } from '../core/staging'
 import { clearPublishedPackages, emitStepItem, recordPublishedPackage, takePublishStepData } from '../core/step-data'
@@ -139,6 +139,55 @@ function checkTrustedPublishing({
 }) {
   logger.info(`Trusted publishing (OIDC) from ${provider}${registryLabel}: no npm token needed`)
   assertTrustedPublishingNpm({ packageManager: config.publish.packageManager, cwd: config.cwd, provider })
+}
+
+/**
+ * A token refused by the registry (401), in a job that can get the ID token
+ * of npm: npm and pnpm try trusted publishing (OIDC) first, the token is only
+ * their fallback. The run goes on, with a warning, when npm trusts this job
+ * for every package of the registry; else the error of the token is thrown,
+ * with why trusted publishing cannot replace it. Another failure (timeout,
+ * network) is thrown as is
+ */
+async function checkTrustedPublishingFallback({ config, registryTarget, registryLabel, packages, error }: {
+  config: ResolvedRelizyConfig
+  registryTarget: RegistryTarget
+  registryLabel: string
+  packages: Pick<PackageBase, 'name'>[]
+  error: unknown
+}) {
+  const auth = getTargetPublishAuth(config, registryTarget)
+  const cause = error instanceof Error
+    ? error.cause
+    : undefined
+  if (!auth.tokenFallback || !auth.provider || !/\bE401\b|401 Unauthorized/.test(getErrorMessage(cause ?? ''))) {
+    throw error
+  }
+
+  const fail = (reason: string) => new Error(`${getErrorMessage(error)}. Trusted publishing (OIDC) from ${auth.provider} cannot replace it: ${reason}`, { cause: error })
+
+  // npm must do the exchange itself
+  try {
+    assertTrustedPublishingNpm({ packageManager: config.publish.packageManager, cwd: config.cwd, provider: auth.provider })
+  }
+  catch (npmError) {
+    throw fail(getErrorMessage(npmError))
+  }
+
+  const { names, checks } = await checkTargetTrustedPublishers({ config, registryTarget, packages })
+  const byStatus = (status: TrustedPublisherCheck['status']) => names.filter((_, index) => checks[index]!.status === status)
+  const reasons = [
+    byStatus('no-match').length > 0 && `npm does not trust this job for ${byStatus('no-match').join(', ')}, run "relizy trust"`,
+    byStatus('missing-package').length > 0 && `not on npm yet: ${byStatus('missing-package').join(', ')}, publish their first version by hand`,
+    byStatus('unknown').length > 0 && `the exchange with npm failed for ${byStatus('unknown').join(', ')} (${checks.find(check => check.status === 'unknown')?.message ?? 'unknown error'})`,
+  ].filter(Boolean)
+  if (reasons.length > 0) {
+    throw fail(reasons.join('; '))
+  }
+
+  logger.warn(`The npm token${registryLabel} was refused, it expired or was revoked: the packages are published with trusted publishing (OIDC) from ${auth.provider}, which npm trusts for ${names.length} package${names.length > 1
+    ? 's'
+    : ''}. Remove the token, or renew it`)
 }
 
 /**
@@ -275,7 +324,12 @@ export async function publishSafetyCheck({ config, packages }: { config: Resolve
       continue
     }
 
-    await checkRegistryAuth({ config, registryTarget, registryLabel })
+    try {
+      await checkRegistryAuth({ config, registryTarget, registryLabel })
+    }
+    catch (error) {
+      await checkTrustedPublishingFallback({ config, registryTarget, registryLabel, packages: packagesToCheck, error })
+    }
   }
 
   // The packages the run publishes are known (relizy publish): `release`
