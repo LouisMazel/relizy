@@ -77,11 +77,37 @@ async function checkRegistryAuth({
         { cause: error },
       )
     }
-    throw new Error(`Failed to authenticate to package registry${registryLabel}${getMissingTokenHint(config, registryTarget)}`, { cause: error })
+    throw new Error(`Failed to authenticate to package registry${registryLabel}${getMissingTokenHint(config, registryTarget) || getAuthFailureReason(error, config, registryTarget)}`, { cause: error })
   }
   finally {
     clearTimeout(patienceTimer)
   }
+}
+
+/**
+ * Why the registry refused the check, from the error of the command: a
+ * refused token or login said plainly, else the first error line of npm
+ * (without its notices, warnings, command line and log path)
+ */
+function getAuthFailureReason(error: unknown, config: ResolvedRelizyConfig, registryTarget: RegistryTarget): string {
+  const text = getErrorMessage(error)
+  if (/\bE401\b|401 Unauthorized/.test(text)) {
+    if (!registryTarget.token) {
+      return ': the registry refused the login (401), it expired or was revoked. Log in again ("npm login")'
+    }
+    // Trusted publishing exists on npmjs only
+    return isNpmjsRegistry(registryTarget.registry || getNpmRegistry(config.cwd))
+      ? ': the registry refused the token (401), it expired or was revoked. Create a new one, or publish without token with trusted publishing (OIDC): https://relizy.dev/guide/trusted-publishing'
+      : ': the registry refused the token (401), it expired or was revoked'
+  }
+
+  const reason = text
+    .split('\n')
+    .map(line => line.replace(/^npm (?:error|ERR!) /, '').trim())
+    .find(line => line && !/^Command failed:|^npm (?:notice|warn|WARN)|^WARN|^code \S+$|^A complete log of this run/.test(line))
+  return reason
+    ? `: ${reason}`
+    : ''
 }
 
 /**

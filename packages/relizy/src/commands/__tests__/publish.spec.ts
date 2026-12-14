@@ -101,6 +101,57 @@ describe('Given publishSafetyCheck function', () => {
 
       await expect(() => publishSafetyCheck({ config })).rejects.toThrow()
     })
+
+    it('Then says the token was refused when npm answers 401', async () => {
+      const config = createMockConfig({
+        bump: { type: 'patch' },
+        publish: { safetyCheck: true, args: [], packageManager: 'npm' },
+        safetyCheck: true,
+        release: { publish: true },
+        tokens: { registry: 'npm_expired' },
+      })
+      vi.mocked(execPromise).mockRejectedValue(new Error('Command failed: npm whoami\nnpm notice npm tokens that bypass 2FA are being restricted\nnpm error code E401\nnpm error 401 Unauthorized - GET https://registry.npmjs.org/-/whoami\nnpm error A complete log of this run can be found in: /tmp/x.log'))
+
+      await expect(() => publishSafetyCheck({ config })).rejects.toThrow('Failed to authenticate to package registry: the registry refused the token (401), it expired or was revoked')
+    })
+
+    it('Then does not offer trusted publishing for a refused token of another registry', async () => {
+      const config = createMockConfig({
+        bump: { type: 'patch' },
+        publish: { safetyCheck: true, args: [], packageManager: 'npm', registry: 'https://npm.example.com/' },
+        safetyCheck: true,
+        release: { publish: true },
+        tokens: { registry: 'npm_expired' },
+      })
+      vi.mocked(execPromise).mockRejectedValue(new Error('Command failed: npm whoami\nnpm error code E401\nnpm error 401 Unauthorized - GET https://npm.example.com/-/whoami'))
+
+      await expect(() => publishSafetyCheck({ config })).rejects.toThrow(/the registry refused the token \(401\), it expired or was revoked$/)
+    })
+
+    // A private registry: in a CI, npmjs without token says that no token was found
+    it('Then says the login was refused when npm answers 401 without token', async () => {
+      const config = createMockConfig({
+        bump: { type: 'patch' },
+        publish: { safetyCheck: true, args: [], packageManager: 'npm', registry: 'https://npm.example.com/' },
+        safetyCheck: true,
+        release: { publish: true },
+      })
+      vi.mocked(execPromise).mockRejectedValue(new Error('Command failed: npm whoami\nnpm error code E401\nnpm error 401 Unauthorized - GET https://registry.npmjs.org/-/whoami'))
+
+      await expect(() => publishSafetyCheck({ config })).rejects.toThrow('the registry refused the login (401), it expired or was revoked. Log in again ("npm login")')
+    })
+
+    it('Then gives the error of npm for another refusal', async () => {
+      const config = createMockConfig({
+        bump: { type: 'patch' },
+        publish: { safetyCheck: true, args: [], packageManager: 'npm', registry: 'https://npm.example.com/' },
+        safetyCheck: true,
+        release: { publish: true },
+      })
+      vi.mocked(execPromise).mockRejectedValue(new Error('Command failed: npm whoami\nnpm notice npm tokens that bypass 2FA are being restricted\nnpm warn Unknown env config \"foo\"\nnpm error code ENOTFOUND\nnpm error request to https://registry.npmjs.org/-/whoami failed'))
+
+      await expect(() => publishSafetyCheck({ config })).rejects.toThrow('Failed to authenticate to package registry: request to https://registry.npmjs.org/-/whoami failed')
+    })
   })
 
   describe('When the auth check times out', () => {
