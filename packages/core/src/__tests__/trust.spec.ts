@@ -257,6 +257,32 @@ describe('Given the trusted publishers of npm', () => {
         message: expect.stringContaining('npm login'),
       })
 
+      const notice = 'npm notice npm tokens that bypass 2FA are being restricted for account changes and direct publishing. Learn how to prepare: https://gh.io/npm-gat-bypass2fa-deprecation'
+      runner.mockRejectedValueOnce(new Error(`${notice}\nnpm error code E401\nnpm error 401 Unauthorized - GET https://registry.npmjs.org/-/package/pkg/trust - {"success":false,"error":"You must be logged in to publish packages."}`))
+      await expect(listTrustedPublishers({
+        cwd: '/repo',
+        packageName: 'pkg',
+        env: LOCAL,
+        runner,
+      })).rejects.toMatchObject({
+        code: 'E_TRUST',
+        status: 401,
+        message: expect.stringContaining('npm login'),
+      })
+
+      // The notice npm prints with any error does not make it a login to redo
+      runner.mockRejectedValueOnce(new Error(`${notice}\nnpm error code E404\nnpm error 404 Not Found - GET https://registry.npmjs.org/-/package/pkg/trust`))
+      await expect(listTrustedPublishers({
+        cwd: '/repo',
+        packageName: 'pkg',
+        env: LOCAL,
+        runner,
+      })).rejects.toMatchObject({
+        code: 'E_TRUST',
+        status: 404,
+        message: 'npm trust failed for pkg: npm error code E404',
+      })
+
       runner.mockRejectedValueOnce(new Error('npm error code E409\nnpm error 409 Conflict - already exists'))
       await expect(createTrustedPublisher({
         cwd: '/repo',

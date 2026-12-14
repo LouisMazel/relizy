@@ -2,6 +2,7 @@ import process from 'node:process'
 import { execPromise } from '@maz-ui/node'
 import { getAuthCommand, getPublishCommand, getPublishTag, isOtpError, isPaymentRequiredError, publishToRegistry, publishToRegistryWithResult } from '../publish'
 import { withRegistryNpmrc } from '../registry'
+import { TrustedPublisherError } from '../stage-publish'
 
 vi.mock('@maz-ui/node', async importActual => ({
   ...await importActual<typeof import('@maz-ui/node')>(),
@@ -188,6 +189,16 @@ describe('Given the errors of a failed publish', () => {
     expect(isOtpError(new Error('ENEEDAUTH'))).toBe(false)
     expect(isOtpError('otp')).toBe(false)
     expect(isOtpError(null)).toBe(false)
+  })
+
+  it('Then ignores the notice npm prints about the tokens that bypass 2FA', () => {
+    const notice = 'npm notice npm tokens that bypass 2FA are being restricted for account changes and direct publishing. Learn how to prepare: https://gh.io/npm-gat-bypass2fa-deprecation'
+    expect(isOtpError(new Error(`${notice}\nnpm error code E401\nnpm error 401 Unauthorized - GET https://registry.npmjs.org/-/package/maz-ui/trust - {"success":false,"error":"You must be logged in to publish packages."}`))).toBe(false)
+    expect(isOtpError(new Error(`${notice}\nnpm error code EOTP\nnpm error This operation requires a one-time password.`))).toBe(true)
+  })
+
+  it('Then never takes an error of relizy for a request for a code', () => {
+    expect(isOtpError(new TrustedPublisherError('npm refused to set up trusted publishing for maz-ui: log in with "npm login" (a token, even one bypassing 2FA, cannot set it up)'))).toBe(false)
   })
 
   it('Then recognizes the refusal of a restricted publish', () => {

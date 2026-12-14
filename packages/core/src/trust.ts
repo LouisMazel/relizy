@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { findCiFiles } from './ci-workflow'
+import { withoutNpmNotices } from './publish'
 import { readCiFileJobs } from './release-workflows'
 import { resolveRepoConfig } from './repo-config'
 import { TrustedPublisherError } from './stage-publish'
@@ -93,7 +94,7 @@ function getErrorText(error: unknown): string {
     return String(error)
   }
   const record = error as Record<string, unknown>
-  return [record.message, record.stdout, record.stderr].filter(value => typeof value === 'string').join('\n')
+  return withoutNpmNotices([record.message, record.stdout, record.stderr].filter(value => typeof value === 'string').join('\n'))
 }
 
 async function runTrust(options: TrustCallOptions, args: string[]): Promise<string> {
@@ -116,7 +117,7 @@ async function runTrust(options: TrustCallOptions, args: string[]): Promise<stri
   catch (error) {
     const text = getErrorText(error)
     const status = Number(/\bE(\d{3})\b/.exec(text)?.[1]) || undefined
-    if (/bypass|two-factor authentication is required|basic auth/i.test(text) && !/EOTP/.test(text)) {
+    if (/bypass|two-factor authentication is required|basic auth|must be logged in|\bE401\b/i.test(text) && !/EOTP/.test(text)) {
       throw new TrustedPublisherError(`npm refused to set up trusted publishing for ${options.packageName}: log in with "npm login" (a token, even one bypassing 2FA, cannot set it up)`, { status, cause: error })
     }
     // The OTP and web 2FA errors are given as is: the caller asks for a code

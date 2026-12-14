@@ -6,7 +6,7 @@ import process from 'node:process'
 import { execPromise } from '@maz-ui/node'
 import { isYarnBerry } from './package-manager'
 import { withRegistryNpmrc } from './registry'
-import { StagingUnavailableError } from './stage-publish'
+import { CodedError, StagingUnavailableError } from './stage-publish'
 import { withWebAuth } from './staged'
 import { isPrerelease } from './version'
 
@@ -331,16 +331,25 @@ function getErrorText(error: unknown): string {
 }
 
 /**
+ * The output of npm without its `npm notice` lines: npm prints one about the
+ * tokens that bypass 2FA with any error, it neither asks for a code nor says why the command failed
+ */
+export function withoutNpmNotices(text: string): string {
+  return text.replace(/npm notice[^\n]*/gi, '')
+}
+
+/**
  * True when a failed publish asks for a one-time password (npm 2FA)
  *
  * @param error - The error thrown by the publish command (any value).
- * @returns `true` when the message or the string form of the error contains an OTP or 2FA phrase (case-insensitive), `false` otherwise.
+ * @returns `true` when the message or the string form of the error contains an OTP or 2FA phrase (case-insensitive, the `npm notice` lines aside), `false` otherwise and for the errors of relizy (`TrustedPublisherError`, `InteractiveAuthRequiredError`...).
  */
 export function isOtpError(error: unknown): boolean {
-  if (typeof error !== 'object' || error === null)
+  // The errors relizy classified (a login to redo, a CI...) are never a request for a code, even when their message speaks of 2FA
+  if (typeof error !== 'object' || error === null || error instanceof CodedError)
     return false
 
-  const searchText = getErrorText(error)
+  const searchText = withoutNpmNotices(getErrorText(error))
 
   const otpPatterns = [
     'otp',

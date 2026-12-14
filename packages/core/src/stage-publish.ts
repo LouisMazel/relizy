@@ -193,7 +193,7 @@ export function isVersionAlreadyStagedError(error: unknown): boolean {
  * The errors of staged publishing, approval and trusted publishing, each with
  * a stable `code` to switch on instead of parsing messages
  */
-abstract class CodedError extends Error {
+export abstract class CodedError extends Error {
   abstract readonly code: string
 }
 
