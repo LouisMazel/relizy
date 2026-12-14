@@ -1,5 +1,37 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.14 (2026-12-14)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.13...@relizy/core@2.6.0-beta.14)
+
+### 🚀 Features
+
+- **core:** Tell the release jobs that cannot get the OIDC ID token of npm ([d44b599](https://github.com/LouisMazel/relizy/commit/d44b599))
+
+  `readReleaseWorkflows` now gives `jobsWithoutIdToken`: the releasing jobs that cannot publish with trusted publishing, without the `id-token: write` permission on GitHub or the `NPM_ID_TOKEN` id token on GitLab.
+
+### 🩹 Fixes
+
+- **core:** Stop asking for a 2FA code when npm is not logged in ([9aa267e](https://github.com/LouisMazel/relizy/commit/9aa267e))
+
+  npm now prints a notice about the tokens that bypass 2FA with every error, and relizy took any failed npm command for a request for a one-time password: `relizy trust`, the publish and the staged approvals asked for a code instead of saying what failed.
+
+  The notice is ignored, the errors of relizy (`TrustedPublisherError`...) are never a request for a code, and a 401 of `npm trust` now says to log in with `npm login`.
+
+### 📦 Build
+
+- **deps:** Update 4 maz-ui packages ([#269](https://github.com/LouisMazel/relizy/pull/269))
+
+  - @maz-ui/icons 5.9.0-beta.4 -> 5.9.0-beta.7
+  - @maz-ui/node 5.8.0-beta.1 -> 5.8.0-beta.2
+  - @maz-ui/themes 5.9.0-beta.4 -> 5.9.0-beta.7
+  - @maz-ui/utils 5.9.0-beta.4 -> 5.9.0-beta.7
+  - maz-ui 5.9.0-beta.4 -> 5.9.0-beta.7
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.13 (2026-12-04)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.12...@relizy/core@2.6.0-beta.13)

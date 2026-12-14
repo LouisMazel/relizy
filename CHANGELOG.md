@@ -1,5 +1,35 @@
 # Changelog
 
+## v2.5.0-beta.19 (2026-12-14)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.18...v2.5.0-beta.19)
+
+### 🚀 Features
+
+- **relizy:** Warn in relizy trust about release jobs without the ID token of npm ([9076158](https://github.com/LouisMazel/relizy/commit/9076158))
+
+  npm can trust a workflow whose release job cannot get its OIDC ID token: the publish then fails in the CI. `relizy trust` and `relizy trust --dry-run` now warn about each of these jobs, with the permission to add.
+
+### 🩹 Fixes
+
+- **relizy:** Say why the registry refused the publish auth check ([b6e67ea](https://github.com/LouisMazel/relizy/commit/b6e67ea))
+
+  A failed registry check said only "Failed to authenticate to package registry". It now says why: a token refused by the registry (expired or revoked, with trusted publishing as the way without token on npmjs), a login to redo, or the error of npm.
+
+### 📦 Build
+
+- **deps:** Update 4 maz-ui packages ([#269](https://github.com/LouisMazel/relizy/pull/269))
+
+  - @maz-ui/icons 5.9.0-beta.4 -> 5.9.0-beta.7
+  - @maz-ui/node 5.8.0-beta.1 -> 5.8.0-beta.2
+  - @maz-ui/themes 5.9.0-beta.4 -> 5.9.0-beta.7
+  - @maz-ui/utils 5.9.0-beta.4 -> 5.9.0-beta.7
+  - maz-ui 5.9.0-beta.4 -> 5.9.0-beta.7
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.18 (2026-12-11)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.17...v2.5.0-beta.18)
