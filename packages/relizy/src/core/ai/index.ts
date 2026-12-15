@@ -468,12 +468,19 @@ async function generateEntries(options: AIReleaseBodyOptions & {
       prompt,
       lines,
       config,
+      canOmit: getExtraGuidelines(config, target).length > 0,
     })
     if (parsed.size === 0) {
       throw new Error('the model wrote none of the changes')
     }
     if (parsed.size < lines.length) {
       logger.warn(`The AI wrote no usable text for ${plural(lines.length - parsed.size, 'change')} of ${subject}: the raw text is used`)
+    }
+    const omitted = [
+      ...parsed.values(),
+    ].filter(text => text.omitted).length
+    if (omitted > 0) {
+      logger.info(`The AI wrote nothing for ${plural(omitted, 'change')} of ${subject}, as asked: left out`)
     }
     for (const [line, text] of parsed) {
       texts.set(line, text)
@@ -572,7 +579,8 @@ function getSocialKey(version: string, rawBody: string): string {
 
 /** The posts start from the text of the release: clearer and shorter than the code of the changes */
 function shareWithSocial({ context, rawBody, body }: { context?: AIReleaseContext, rawBody: string, body: string }): void {
-  if (context?.version && getEventContext()) {
+  // Every change left out: the post rewrites the raw changelog, its own guidelines decide
+  if (context?.version && getEventContext() && body.trim()) {
     getRunState(SOCIAL_BODIES, () => new Map<string, string>()).set(getSocialKey(context.version, rawBody), body)
   }
 }

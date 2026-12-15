@@ -12,7 +12,7 @@ tags: [guide, ai, changelog, release-notes, claude, ai-sdk, social]
 
 ## What It Does
 
-Relizy generates the changelog from the commits, then a model rewrites it for each target you turn on. In the changelogs and the release notes, the model writes each change again (a sentence, and points when it brings several things), from the messages of its commits first. Relizy renders the sections, the scopes, the references and the code blocks around its text: none can be lost nor invented. A change it leaves out, or a function its author never names, keeps the raw text.
+Relizy generates the changelog from the commits, then a model rewrites it for each target you turn on. In the changelogs and the release notes, the model writes each change again (a sentence, and points when it brings several things), from the messages of its commits first. Relizy renders the sections, the scopes, the references and the code blocks around its text: none can be lost nor invented. A change it leaves out by mistake, or a function its author never names, keeps the raw text; a change your `extraGuidelines` ask to leave out is not listed.
 
 | Target                               | Output                                                                                              |
 | ------------------------------------ | --------------------------------------------------------------------------------------------------- |

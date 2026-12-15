@@ -117,7 +117,13 @@ export async function generateChangelog(
       titleTemplate: config.templates?.changelogTitle,
       include,
       minify,
-      transformBody,
+      // The AI can leave out every change, as the guidelines of the project ask
+      transformBody: transformBody && (async (body, lines) => {
+        const result = await transformBody(body, lines)
+        return result.trim() || !isChangelogEntryOutput(include, minify)
+          ? result
+          : config.templates.emptyChangelogContent
+      }),
       onProgress: reportProgress,
     })
 

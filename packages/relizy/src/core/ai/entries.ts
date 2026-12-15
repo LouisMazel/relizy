@@ -35,6 +35,8 @@ interface AIEntryText {
   points: string[]
   /** Not written: the AI is not called in dry run */
   simulated?: boolean
+  /** Written empty on purpose (the guidelines of the project ask it): the change is left out */
+  omitted?: boolean
 }
 
 /** The body of a commit, as its author wrote it */
@@ -198,12 +200,20 @@ function namesUnknownFunction(text: string, source: string): boolean {
   })
 }
 
-const ENTRY_OUTPUT_REGEX = /<change\s+id="(\d+)"[^>]*>([\s\S]*?)<\/change>/g
+// `<change id="2"/>` is a change written empty
+const ENTRY_OUTPUT_REGEX = /<change\s+id="(\d+)"[^>]*?(?:\/>|>([\s\S]*?)<\/change>)/g
 const SUMMARY_REGEX = /<summary>([\s\S]*?)<\/summary>/
 const POINT_REGEX = /<point>([\s\S]*?)<\/point>/g
+const EMPTY_ELEMENT_REGEX = /<(summary|point)>\s*<\/\1>/g
 
 /** The text of a change, checked against what its author wrote; undefined to keep the raw one */
-function parseEntry(output: string, source: string): AIEntryText | undefined {
+function parseEntry(output: string, source: string, canOmit: boolean): AIEntryText | undefined {
+  if (!output.replaceAll(EMPTY_ELEMENT_REGEX, '').trim()) {
+    return canOmit
+      ? { summary: '', points: [], omitted: true }
+      : undefined
+  }
+
   const summary = cleanText(SUMMARY_REGEX.exec(output)?.[1] ?? '', source)
   if (!summary || summary.length > MAX_SUMMARY_LENGTH || namesUnknownFunction(summary, source)) {
     return undefined
@@ -219,19 +229,21 @@ function parseEntry(output: string, source: string): AIEntryText | undefined {
   return { summary, points }
 }
 
-/** The texts of the output of the model, by line; a line it left out has none */
-export function parseEntries({ output, prompt, lines, config }: {
+/** The texts of the output of the model, by line; a line it left out has none, one it wrote empty is `omitted` */
+export function parseEntries({ output, prompt, lines, config, canOmit = false }: {
   output: string
   /** What the model received: the descriptions of the pull requests are the words of their author too */
   prompt: string
   lines: GitCommit[]
   config: ResolvedRelizyConfig
+  /** The guidelines of the project can ask to write nothing for a change: an empty one is then left out, never a breaking one */
+  canOmit?: boolean
 }): Map<GitCommit, AIEntryText> {
   const outputs = new Map<number, string>()
   for (const [, id, text] of output.matchAll(ENTRY_OUTPUT_REGEX)) {
     // The first text of a change is the one asked
     if (!outputs.has(Number(id))) {
-      outputs.set(Number(id), text!)
+      outputs.set(Number(id), text ?? '')
     }
   }
   const descriptions = new Map([
@@ -251,7 +263,10 @@ export function parseEntries({ output, prompt, lines, config }: {
       ]),
       descriptions.get(index + 1) ?? '',
     ].join('\n')
-    const text = parseEntry(outputs.get(index + 1) ?? '', source)
+    const output = outputs.get(index + 1)
+    const text = output === undefined
+      ? undefined
+      : parseEntry(output, source, canOmit && !line.isBreaking)
 
     return text
       ? [
@@ -275,9 +290,9 @@ function applyText(line: GitCommit, { summary, points }: AIEntryText, body: stri
   }
 }
 
-/** The changelog of the lines with their texts. A line without text keeps its raw one. */
+/** The changelog of the lines with their texts. A line without text keeps its raw one, an omitted one is left out. */
 export function renderEntries({ lines, texts, config }: { lines: GitCommit[], texts: Map<GitCommit, AIEntryText>, config: ResolvedRelizyConfig }): string {
-  const commits = lines.map((line) => {
+  const commits = lines.filter(line => !texts.get(line)?.omitted).map((line) => {
     const text = texts.get(line)
     if (text) {
       return applyText(line, text, getBody(line, config))

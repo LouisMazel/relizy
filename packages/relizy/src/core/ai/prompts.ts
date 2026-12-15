@@ -63,6 +63,7 @@ Never write headings, links (unless the <title> or the <body> has them), referen
 Write in {{language}}. Translate the prose only: code, identifiers, option and package names stay as they are.
 
 Output one element per change, with the same id, in the same order, and nothing else.
+When the guidelines of the project ask to write nothing for a change, keep its element, empty: <change id="2"></change>. It is left out of the changelog.
 
 Example input:
 <change id="1" type="feat" scope="auth">

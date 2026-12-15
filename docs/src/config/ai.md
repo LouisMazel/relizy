@@ -134,7 +134,7 @@ export default defineConfig({
 
 - **Type:** `string | { global?: string, changelog?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
 
-Directives appended to the built-in prompts. In the changelogs and the release notes, each change is rewritten on its own: they apply to the text of a change (the tone, the length, what to mention), not to the sections. A string applies to every target. With an object, `global` applies to every target, then `changelog`, `providerRelease`, `twitter`, `slack` or `teams` to its target:
+Directives appended to the built-in prompts. In the changelogs and the release notes, each change is rewritten on its own: they apply to the text of a change (the tone, the length, what to mention), not to the sections. They can also leave changes out (`'Write nothing for a change invisible to users'`): a change the model writes nothing for is not listed, except a breaking change, and a `CHANGELOG.md` entry left without any change gets [`templates.emptyChangelogContent`](./commit-templates.md#emptychangelogcontent). Without `extraGuidelines`, a change written empty keeps its raw text. A string applies to every target. With an object, `global` applies to every target, then `changelog`, `providerRelease`, `twitter`, `slack` or `teams` to its target:
 
 ```ts
 export default defineConfig({

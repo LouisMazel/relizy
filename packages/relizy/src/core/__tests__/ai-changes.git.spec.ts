@@ -295,6 +295,52 @@ describe('Given the changes explained to the AI', () => {
       expect(warn).toHaveBeenCalledWith(expect.stringContaining('no usable text for 1 change'))
     })
 
+    it.each([
+      '<change id="2"></change>',
+      '<change id="2"/>',
+      '<change id="2">\n  <summary> </summary>\n</change>',
+    ])('Then a change it writes nothing for, as the guidelines ask, is left out: %s', async (empty) => {
+      config.ai = { ...config.ai, extraGuidelines: 'Write nothing for an internal change.' }
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      repository.commit('fix: second', { 'packages/a/second.js': '' })
+      output = `<change id="1"><summary>Rewritten.</summary></change>${empty}`
+      const text = body((await rewrite()).text)
+
+      expect(text).toContain('Rewritten')
+      expect(text).not.toMatch(/Second|OAuth/i)
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('Then a changelog it writes nothing for, as the guidelines ask, has no change', async () => {
+      config.ai = { ...config.ai, extraGuidelines: 'Write nothing for an internal change.' }
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      output = '<change id="1"/>'
+      const { text } = await rewrite()
+
+      expect(text).not.toMatch(/###|OAuth/)
+      expect(text).toContain('No relevant changes for this release')
+      expect(warn).not.toHaveBeenCalled()
+    })
+
+    it('Then a change written empty without guidelines asking it keeps its raw text', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      output = '<change id="1"></change>'
+
+      expect(body((await rewrite()).text)).toContain('Add OAuth')
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('the model wrote none of the changes'))
+    })
+
+    it('Then a breaking change written empty keeps its raw text', async () => {
+      config.ai = { ...config.ai, extraGuidelines: 'Write nothing for an internal change.' }
+      vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      repository.commit('feat!: drop node 18', { 'packages/a/node.js': '' })
+      output = '<change id="1"></change><change id="2"></change>'
+      const text = body((await rewrite()).text)
+
+      expect(text).toContain('Drop node 18')
+      expect(text).not.toContain('OAuth')
+    })
+
     it('Then an answer without any change falls back on the raw text', async () => {
       vi.spyOn(logger, 'warn').mockImplementation(() => {})
       output = 'Sorry, I cannot do that.'
