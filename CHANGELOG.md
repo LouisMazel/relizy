@@ -1,5 +1,25 @@
 # Changelog
 
+## v2.5.0-beta.21 (2026-12-15)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.20...v2.5.0-beta.21)
+
+### 🩹 Fixes
+
+- **relizy:** Leave out the changes the AI writes nothing for, as the guidelines ask ([f1915c4](https://github.com/LouisMazel/relizy/commit/f1915c4))
+
+  When `ai.extraGuidelines` ask to write nothing for some changes (the ones invisible to users), a change the model leaves empty is no longer replaced by its raw commit text: it is left out of the changelog and the release notes, and a `CHANGELOG.md` entry left without any change gets `templates.emptyChangelogContent`.
+
+  The raw text is still used when the model gives no answer, an unreadable one, forgets a change, or leaves empty a change without guidelines asking it or a breaking change.
+
+### 📦 Build
+
+- **deps:** Update oxc-parser to 0.162.0 ([#271](https://github.com/LouisMazel/relizy/pull/271))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.20 (2026-12-14)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.19...v2.5.0-beta.20)
