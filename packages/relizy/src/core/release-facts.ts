@@ -1,9 +1,12 @@
+import type { StagedVersion } from '@relizy/core'
 import type { BumpResultTruthy, GitCommit, PackageBase, PostedRelease } from '../types'
 import type { ResolvedRelizyConfig } from './config'
 import type { AIRewrite, ReleaseLink } from './progress'
 import type { ReleaseAI, ReleaseContent, ReleaseGit, ReleasePublish, ReleaseStepReport } from './release-report'
-import { collectContributorNames, getCurrentGitBranch, getGitUpstream, getPublishTag, getShortCommitSha } from '@relizy/core'
-import { detectPackageManager, resolveRegistryTargetsForPackages } from './npm-registry'
+import { collectContributorNames, getCurrentGitBranch, getGitUpstream, getPublishTag, getShortCommitSha, NEW_PACKAGE_MARKER } from '@relizy/core'
+import { buildLegacyRegistryTarget, detectPackageManager, resolveRegistryTargetsForPackages } from './npm-registry'
+import { getTargetPublishAuth } from './publish-checks'
+import { groupChangelogCommits } from './pull-requests'
 import { getReleaseUrl } from './social'
 
 /**
@@ -15,10 +18,44 @@ const NPM_REGISTRY_HOST = 'registry.npmjs.org'
 /** Above, the install command would be too long to be useful */
 const INSTALL_MAX_PACKAGES = 3
 
+/** True when every changelog of the release lists one line per pull request */
+function isGroupedByPr(config: ResolvedRelizyConfig): boolean {
+  const groups = config.monorepo?.groups
+
+  return groups?.length
+    ? groups.every(group => group.changelog?.groupByPr ?? config.changelog?.groupByPr)
+    : Boolean(config.changelog?.groupByPr)
+}
+
+/** The lines of the changelogs: the commits when they cannot be grouped, a release never fails for a count */
+async function getChangelogLines(commits: GitCommit[], config: ResolvedRelizyConfig): Promise<GitCommit[]> {
+  if (!isGroupedByPr(config)) {
+    return commits
+  }
+
+  try {
+    return await groupChangelogCommits({
+      commits,
+      config: {
+        ...config,
+        changelog: { ...config.changelog, groupByPr: true },
+      },
+      packagePath: config.cwd,
+      // The packages have their own previous release
+      from: NEW_PACKAGE_MARKER,
+      to: 'HEAD',
+    })
+  }
+  catch {
+    return commits
+  }
+}
+
 /**
- * The commits of the release (each counted once), by kind, and their contributors
+ * The changes of the release (each counted once), by kind, and their
+ * contributors: its commits, or the lines of its changelogs with `changelog.groupByPr`
  */
-export function getReleaseContent({ bumpResult, config }: { bumpResult: BumpResultTruthy, config: ResolvedRelizyConfig }): ReleaseContent {
+export async function getReleaseContent({ bumpResult, config }: { bumpResult: BumpResultTruthy, config: ResolvedRelizyConfig }): Promise<ReleaseContent> {
   const commits = new Map<string, GitCommit>()
   const sources = [
     bumpResult.rootPackage,
@@ -36,11 +73,13 @@ export function getReleaseContent({ bumpResult, config }: { bumpResult: BumpResu
     ...commits.values(),
   ]
 
+  const lines = await getChangelogLines(list, config)
+
   return {
     commits: list.length,
-    features: list.filter(commit => commit.type === 'feat').length,
-    fixes: list.filter(commit => commit.type === 'fix').length,
-    breaking: list.filter(commit => commit.isBreaking).length,
+    features: lines.filter(commit => commit.type === 'feat').length,
+    fixes: lines.filter(commit => commit.type === 'fix').length,
+    breaking: lines.filter(commit => commit.isBreaking).length,
     contributors: collectContributorNames({ commits: list, noAuthors: config.noAuthors, excludeAuthors: config.excludeAuthors }).length,
   }
 }
@@ -91,7 +130,7 @@ function getVersion(pkg: PackageBase): string {
 /**
  * The dist-tags, the registries and the install command of the published packages
  */
-export function getReleasePublish({ config, packages }: { config: ResolvedRelizyConfig, packages: PackageBase[] }): ReleasePublish | undefined {
+export function getReleasePublish({ config, packages, staged = [] }: { config: ResolvedRelizyConfig, packages: PackageBase[], staged?: StagedVersion[] }): ReleasePublish | undefined {
   if (packages.length === 0) {
     return undefined
   }
@@ -99,14 +138,16 @@ export function getReleasePublish({ config, packages }: { config: ResolvedRelizy
   const targets = resolveRegistryTargetsForPackages(packages, config)
   const tags = new Set(packages.map(pkg => getPublishTag(getVersion(pkg), config.publish.tag)))
   const registries = new Set(targets.map(target => getRegistryHost(target.registry)))
+  // A staged version is not installable until approved
+  const installable = packages.filter(pkg => !isAwaitingApproval(pkg, staged))
 
   let install: string | undefined
-  if (packages.length <= INSTALL_MAX_PACKAGES) {
+  if (installable.length > 0 && installable.length <= INSTALL_MAX_PACKAGES) {
     const packageManager = config.publish.packageManager ?? detectPackageManager(config.cwd)
     const command = packageManager === 'npm'
       ? 'npm install'
       : `${packageManager} add`
-    const versions = packages.map(pkg => `${pkg.name}@${getVersion(pkg)}`)
+    const versions = installable.map(pkg => `${pkg.name}@${getVersion(pkg)}`)
     install = `${command} ${versions.join(' ')}`
   }
 
@@ -116,7 +157,18 @@ export function getReleasePublish({ config, packages }: { config: ResolvedRelizy
     ...(install
       ? { install }
       : {}),
+    ...(staged.length > 0
+      ? {
+          staged: staged.map(version => ({ ...version })),
+          auth: getTargetPublishAuth(config, buildLegacyRegistryTarget(config)).mode,
+        }
+      : {}),
   }
+}
+
+/** The version of the package is staged and not approved yet */
+export function isAwaitingApproval(pkg: PackageBase, staged: StagedVersion[]): boolean {
+  return staged.some(version => !version.approved && version.name === pkg.name && version.version === getVersion(pkg))
 }
 
 /**

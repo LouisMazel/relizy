@@ -50,7 +50,8 @@ export interface CommitlintBuiltInRules {
    */
   'scope-required': 'always' | 'never' | 'when-bumping'
   /**
-   * The scope designates a package touched by the commit.
+   * The scope designates a package touched by the commit. When several packages
+   * share the scope (the same folder name), touching one of them is enough.
    * @default 'error'
    */
   'scope-matches-files': never
@@ -154,10 +155,17 @@ export interface CommitlintCommit {
   references: Reference[]
   /** Changed files (staged files, or the files of the commit in a range), when known */
   files?: string[]
-  /** Names of the workspace packages touched by `files` */
+  /** Names of the workspace packages touched by `files`, or by a catalog entry they change (see `catalogPackages`) */
   packages?: string[]
-  /** Names of the released workspace packages touched by `files` (see `WorkspacePackage.released`) */
+  /** Names of the released workspace packages touched by `files`, or by a catalog entry they change (see `WorkspacePackage.released`) */
   releasedPackages?: string[]
+  /**
+   * Names of the packages of `packages` reached only through a catalog entry
+   * the commit changes (`pnpm-workspace.yaml`...): their `package.json`
+   * references it with `catalog:`, the release counts the commit for them.
+   * Known with the `catalogs` option of `lintCommitMessage`
+   */
+  catalogPackages?: string[]
   /** Hash of the commit, when linting a range */
   hash?: string
 }

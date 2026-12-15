@@ -6,8 +6,11 @@ import { extractVersionFromTag, filterPrivatePackagesUnlessIncluded, formatRepoT
 import { generateAIProviderReleaseBody, isAIProviderReleaseEnabled, isAIRewritingVersion } from './ai'
 import { generateChangelog } from './changelog'
 import { loadRelizyConfig } from './config'
+import { addReleaseCredit } from './credit'
 import { reportProgress, showPreview } from './progress'
+import { getReleasedConfig, getReleasedPackages, getReleasedRoot } from './released'
 import { getPrivatePackagesMode, getRootPackage, readPackageJson } from './repo'
+import { getReleaseUrl } from './social'
 import { resolveTags } from './tags'
 import { getPackagesOrBumpedPackages } from './utils'
 
@@ -39,7 +42,7 @@ export interface ReleaseProvider {
 async function postRelease({
   provider,
   config,
-  release,
+  release: { notes, ...rest },
   dryRun,
 }: {
   provider: ReleaseProvider
@@ -47,6 +50,10 @@ async function postRelease({
   release: ProviderRelease
   dryRun: boolean
 }): Promise<void> {
+  const release = {
+    ...rest,
+    notes: addReleaseCredit(config, notes),
+  }
   logger.debug(`Creating release for ${release.tag}${release.prerelease ? ' (prerelease)' : ''}`)
 
   if (dryRun) {
@@ -64,6 +71,11 @@ async function postRelease({
   logger.debug(`Publishing release ${release.tag} to ${provider.name}...`)
   reportProgress(`Creating the ${provider.name} release ${release.tag}`)
   await provider.create({ config, release, dryRun })
+
+  const url = getReleaseUrl(config, release.tag)
+  if (url) {
+    logger.info(`${provider.name} release: ${url}`)
+  }
 }
 
 /**
@@ -143,13 +155,15 @@ async function postPackageRelease({
       contributors: true,
     },
     transformBody: usesAIForVersion(config, newVersion)
-      ? body => generateAIProviderReleaseBody({
-        config,
-        rawBody: body,
-        label: to,
-        context: { project: pkg.name, version: newVersion, previousVersion: extractVersionFromTag(from, pkg.name) || undefined },
-        dryRun,
-      })
+      ? (body, lines) => generateAIProviderReleaseBody({
+          config,
+          rawBody: body,
+          changelog: { lines, packagePath: pkg.path },
+          label: to,
+          tag: to,
+          context: { project: pkg.name, version: newVersion, previousVersion: extractVersionFromTag(from, pkg.name) || undefined },
+          dryRun,
+        })
       : undefined,
   })
 
@@ -183,7 +197,10 @@ async function postIndependentReleases({
   force: boolean
   suffix: string | undefined
 }): Promise<PostedRelease[]> {
-  const packages = filterPrivatePackagesUnlessIncluded(await getPackagesOrBumpedPackages({
+  const released = bumpResult
+    ? undefined
+    : await getReleasedPackages(config)
+  const packages = filterPrivatePackagesUnlessIncluded(released ?? await getPackagesOrBumpedPackages({
     config,
     bumpResult,
     suffix,
@@ -196,7 +213,18 @@ async function postIndependentReleases({
   const postedReleases: PostedRelease[] = []
 
   for (const pkg of packages) {
-    const posted = await postPackageRelease({ provider, pkg, config, dryRun })
+    const posted = await postPackageRelease({
+      provider,
+      pkg,
+      config: released
+        // The commits made since the release are not its own
+        ? {
+            ...config,
+            to: getIndependentTag({ name: pkg.name, version: pkg.version }),
+          }
+        : config,
+      dryRun,
+    })
     if (posted) {
       postedReleases.push(posted)
     }
@@ -242,13 +270,15 @@ async function postRootRelease({
       contributors: true,
     },
     transformBody: usesAIForVersion(config, newVersion)
-      ? body => generateAIProviderReleaseBody({
-        config,
-        rawBody: body,
-        label: to,
-        context: { project: config.projectName || rootPackage.name, version: newVersion, previousVersion: extractVersionFromTag(from) || bumpResult?.oldVersion },
-        dryRun,
-      })
+      ? (body, lines) => generateAIProviderReleaseBody({
+          config,
+          rawBody: body,
+          changelog: { lines, packagePath: rootPackage.path },
+          label: to,
+          tag: to,
+          context: { project: config.projectName || rootPackage.name, version: newVersion, previousVersion: extractVersionFromTag(from) || bumpResult?.oldVersion },
+          dryRun,
+        })
       : undefined,
   })
 
@@ -314,6 +344,39 @@ export async function postProviderReleases(provider: ReleaseProvider, options: P
 
     if (!rootPackageBase) {
       throw new Error('Failed to read root package.json')
+    }
+
+    const released = options.bumpResult
+      ? undefined
+      : await getReleasedRoot(rootPackageBase, config)
+
+    if (released === null) {
+      logger.info('The last release left the root version out: no release to create')
+      return []
+    }
+    if (released) {
+      const releasedConfig = {
+        ...getReleasedConfig(config),
+        to: released.tag,
+      }
+      const rootPackage = await getRootPackage({
+        config: releasedConfig,
+        force: false,
+        suffix: undefined,
+        changelog: true,
+        from: released.from,
+        to: released.tag,
+        dryRun,
+      })
+
+      return await postRootRelease({
+        provider,
+        config: releasedConfig,
+        dryRun,
+        // The version released, not the next one
+        rootPackage: { ...rootPackage, newVersion: rootPackageBase.version },
+        bumpResult: undefined,
+      })
     }
 
     const newVersion = options.bumpResult?.newVersion || rootPackageBase.version

@@ -76,6 +76,7 @@ function createGroupsConfig(): ResolvedRelizyConfig {
     },
     signTags: false,
   })
+  config.coAuthor = false
   config.templates = {
     ...config.templates,
     commitMessage: undefined,

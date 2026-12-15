@@ -1,7 +1,7 @@
 ---
 title: Configuration
 description: The relizy.config.ts file, its sections, the top-level options, the tokens and their environment variables, and how to keep several configs.
-keywords: relizy config, relizy.config.ts, configuration reference, defineConfig, tokens, environment variables, GITHUB_TOKEN, NPM_TOKEN, multiple configs, --config, projectName, repo, scopeMap, safetyCheck, signTags, logLevel
+keywords: relizy config, relizy.config.ts, configuration reference, defineConfig, tokens, environment variables, GITHUB_TOKEN, NPM_TOKEN, multiple configs, --config, projectName, repo, scopeMap, safetyCheck, signTags, coAuthor, co-authored-by, credit, logLevel
 category: Configuration
 tags: [config, configuration, reference, tokens]
 ---
@@ -36,22 +36,22 @@ An array of the config replaces the default one instead of being merged with it:
 
 ## Sections
 
-| Key                                                                                                                                              | Page                                    |
-| ------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------- |
-| `monorepo`                                                                                                                                       | [Monorepo](./monorepo.md)               |
-| `bump`                                                                                                                                           | [Bump](./bump.md)                       |
-| `changelog`, `types`, `includeDepsCommits`, `excludeAuthors`, `noAuthors`, `hideAuthorEmail`                                                     | [Changelog](./changelog.md)             |
-| `publish`                                                                                                                                        | [Publish](./publish.md)                 |
-| `profiles`                                                                                                                                       | [Profiles](./profiles.md)               |
-| `release`                                                                                                                                        | [Release](./release.md)                 |
-| `templates`                                                                                                                                      | [Templates](./commit-templates.md)      |
-| `ai`                                                                                                                                             | [AI](./ai.md)                           |
-| `social`                                                                                                                                         | [Social](./social.md)                   |
-| `prComment`                                                                                                                                      | [PR Comment](./pr-comment.md)           |
-| `mergePreview`                                                                                                                                   | [Merge Preview](./merge-preview.md)     |
-| `hooks`                                                                                                                                          | [Hooks](./hooks.md)                     |
-| `commitlint`                                                                                                                                     | [Commitlint](./../commitlint/config.md) |
-| `projectName`, `cwd`, `from`, `to`, `logLevel`, `safetyCheck`, `signTags`, `scopeMap`, `repo`, `tokens`, `detectRewrittenTags`, `onRewrittenTag` | This page                               |
+| Key                                                                                                                                                                    | Page                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------- |
+| `monorepo`                                                                                                                                                             | [Monorepo](./monorepo.md)               |
+| `bump`                                                                                                                                                                 | [Bump](./bump.md)                       |
+| `changelog`, `types`, `includeDepsCommits`, `excludeAuthors`, `noAuthors`, `hideAuthorEmail`                                                                           | [Changelog](./changelog.md)             |
+| `publish`                                                                                                                                                              | [Publish](./publish.md)                 |
+| `profiles`                                                                                                                                                             | [Profiles](./profiles.md)               |
+| `release`                                                                                                                                                              | [Release](./release.md)                 |
+| `templates`                                                                                                                                                            | [Templates](./commit-templates.md)      |
+| `ai`                                                                                                                                                                   | [AI](./ai.md)                           |
+| `social`                                                                                                                                                               | [Social](./social.md)                   |
+| `prComment`                                                                                                                                                            | [PR Comment](./pr-comment.md)           |
+| `mergePreview`                                                                                                                                                         | [Merge Preview](./merge-preview.md)     |
+| `hooks`                                                                                                                                                                | [Hooks](./hooks.md)                     |
+| `commitlint`                                                                                                                                                           | [Commitlint](./../commitlint/config.md) |
+| `projectName`, `cwd`, `from`, `to`, `logLevel`, `safetyCheck`, `signTags`, `coAuthor`, `credit`, `scopeMap`, `repo`, `tokens`, `detectRewrittenTags`, `onRewrittenTag` | This page                               |
 
 ## projectName
 
@@ -97,6 +97,66 @@ Global switch of the checks run before writing anything: the AI credentials, the
 - **Default:** `false`
 
 Sign the release tags with GPG (`git tag -s`).
+
+## coAuthor
+
+- **Type:** `boolean | { name: string, email: string }`
+- **Default:** `true`
+
+Co-author of the commits Relizy writes. Their author does not change.
+
+- `true`: Relizy, not listed in the contributors of the changelog
+- `{ name, email }`: another identity instead of Relizy, e.g. the application running it. A name with `[bot]` stays out of the contributors
+- `false`: nobody
+
+```text
+chore(release): bump version to 1.2.0
+
+Co-authored-by: relizy[bot] <noreply@relizy.dev>
+```
+
+It applies to the release commit, to the merge commit of a [branch sync](./sync.md) (not to a fast-forward, nor to the merge of a pull request, written by GitHub or GitLab), and to the merge made when the push of a release is rejected because the branch moved. Nothing is added when the co-author is already the author.
+
+```ts
+import { defineConfig } from 'relizy'
+
+export default defineConfig({
+  coAuthor: { name: 'my-app[bot]', email: 'bot@my-app.com' },
+})
+```
+
+## credit
+
+- **Type:** `boolean | { name: string, url: string, logo?: string }`
+- **Default:** `true`
+
+The line at the end of what Relizy publishes: the [comments](./../guide/pr-comment.md) and the [merge preview](./../guide/merge-preview.md) of the pull requests, the pull requests of a [branch sync](./sync.md), the notes of the GitHub and GitLab releases, the summary of the CI job, and the [Slack and Teams posts](./social.md). The `CHANGELOG.md` files and the tweets never have it.
+
+The notes of a release show it larger, under a line. The comments on a private instance (GitLab self-managed, GitHub Enterprise Server) have no logo of Relizy: the browser of each reader would load it from its site. A `logo` set in `credit` is always shown.
+
+On Slack and Teams it is a link without the logo. A Slack message with it has no link previews, as Slack would show the one of the site. A Slack [`template`](./social.md#slack-template) is posted as is, without it; with several Teams cards, only the last one has it. It never takes the place of the changelog: a message already full is posted without it.
+
+- `true`: Relizy, with its logo and a link
+- `{ name, url, logo }`: another tool instead of Relizy, e.g. the application running it
+- `false`: no line
+
+| Option | Description                                                |
+| ------ | ---------------------------------------------------------- |
+| `name` | Name of the tool                                           |
+| `url`  | `http(s)` URL linked by the name                           |
+| `logo` | `http(s)` URL of the logo shown before the name (optional) |
+
+```ts
+import { defineConfig } from 'relizy'
+
+export default defineConfig({
+  credit: {
+    name: 'My app',
+    url: 'https://my-app.com',
+    logo: 'https://my-app.com/logo.svg',
+  },
+})
+```
 
 ## scopeMap
 
@@ -150,7 +210,7 @@ A more specific setting wins over these keys:
 - Twitter and Slack: `social.twitter.credentials` and `social.slack.credentials`, see [Social](./social.md)
 - AI: `ai.providers['claude-code'].apiKey` and `oauthToken`, see [AI](./ai.md)
 
-On a local run without these variables, `tokens.github` is the token of the [GitHub CLI](https://cli.github.com) when it is logged in (`gh auth login`, for the host of the repository): no token to create. In a GitHub Actions job, the [relizy action](./../guide/github-actions.md#the-relizy-action) passes the `GITHUB_TOKEN` of the job: no secret to create either, unless the job must push to a protected branch or trigger other workflows.
+On a local run without these variables, `tokens.github` is the token of the [GitHub CLI](https://cli.github.com) when it is logged in (`gh auth login`, for the host of the repository), and `tokens.gitlab` the one of the [GitLab CLI](https://gitlab.com/gitlab-org/cli) (`glab auth login`, its OAuth token refreshed by glab once expired): no token to create. In a GitHub Actions job, the [relizy action](./../guide/github-actions.md#the-relizy-action) passes the `GITHUB_TOKEN` of the job: no secret to create either, unless the job must push to a protected branch or trigger other workflows.
 
 Keep the tokens out of the config file: set the environment variables in the CI (see [CI/CD](./../guide/ci-cd.md)).
 

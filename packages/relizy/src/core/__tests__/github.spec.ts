@@ -7,6 +7,12 @@ import { getPackagesOrBumpedPackages, getRootPackage, loadRelizyConfig, readPack
 import { generateAIProviderReleaseBody } from '../ai'
 import { github } from '../github'
 
+// Not tagged yet: see provider-release-changelog.git.spec.ts
+vi.mock('../released', () => ({
+  getReleasedConfig: vi.fn(config => config),
+  getReleasedPackages: vi.fn(),
+  getReleasedRoot: vi.fn(),
+}))
 vi.mock('../../../../core/src/github-api', () => {
   return {
     createGithubRelease: vi.fn(),
@@ -126,7 +132,7 @@ describe('Given github function', () => {
         {
           tag_name: 'v1.0.0',
           name: 'v1.0.0',
-          body: '- Feature',
+          body: expect.stringMatching(/^- Feature\n\n---\n\nReleased with /),
           prerelease: false,
         },
       )
@@ -750,7 +756,9 @@ describe('Given github function', () => {
 
       expect(createGithubRelease).toHaveBeenCalledWith(
         expect.anything(),
-        expect.objectContaining({ body: 'Release notes here\n- Feature A\n- Feature B' }),
+        expect.objectContaining({
+          body: expect.stringMatching(/^Release notes here\n- Feature A\n- Feature B\n\n---\n\nReleased with <a href="https:\/\/relizy\.dev">.+ <b>relizy<\/b><\/a>$/),
+        }),
       )
     })
   })
@@ -778,7 +786,14 @@ describe('Given github function', () => {
       expect(generateAIProviderReleaseBody).toHaveBeenCalledWith({
         config,
         rawBody: '### Features\n\n- Original feature',
+        changelog: {
+          lines: [
+            expect.objectContaining({ description: 'feature' }),
+          ],
+          packagePath: '/root',
+        },
         label: 'v1.0.0',
+        tag: 'v1.0.0',
         // What the model knows of the release, besides its changelog
         context: { project: 'test', version: '1.0.0', previousVersion: '0.9.0' },
         dryRun: false,

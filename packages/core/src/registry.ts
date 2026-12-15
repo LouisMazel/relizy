@@ -1,9 +1,11 @@
 import type { CoreLogger, PackageManager, RegistryTarget } from './types'
 import { execSync } from 'node:child_process'
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { isAbsolute, join, resolve } from 'node:path'
 import process from 'node:process'
 import micromatch from 'micromatch'
+import { withSignalCleanup } from './signal-cleanup'
 
 /**
  * The registries of the packages, the `.npmrc`, and the temporary `.npmrc`
@@ -182,7 +184,7 @@ function readsNpmrc(packageManager: PackageManager): boolean {
  * Extract the npm scope of a package name (`@accor/foo` -> `@accor`), or
  * `undefined` for an unscoped package.
  */
-function getPackageScope(packageName: string | undefined): string | undefined {
+export function getPackageScope(packageName: string | undefined): string | undefined {
   if (!packageName?.startsWith('@') || !packageName.includes('/')) {
     return undefined
   }
@@ -233,8 +235,6 @@ function buildNpmrcEntries({
 
   return entries
 }
-
-const NPMRC_SIGNALS = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
 
 /**
  * Run `fn` with the registry target's auth token and scope registry
@@ -345,6 +345,100 @@ async function withNpmrcLock<T>(npmrcPath: string, fn: () => Promise<T>): Promis
   }
 }
 
+/** The lines of a `.npmrc` with the entries, over the ones of the same keys */
+function mergeNpmrcEntries(original: string, entries: { key: string, line: string }[]): string[] {
+  const managedKeys = new Set(entries.map(entry => entry.key))
+
+  return [
+    ...original.split('\n').filter((line) => {
+      const key = line.split('=')[0]?.trim()
+      return line && (!key || !managedKeys.has(key))
+    }),
+    ...entries.map(entry => entry.line),
+  ]
+}
+
+const PATH_KEYS_REGEX = /^\s*(?:\S+:)?(?:cafile|certfile|keyfile)\s*$/
+
+/** A `.npmrc` read from another directory: its relative files stay found */
+function readNpmrcFor(directory: string): string {
+  const path = join(directory, '.npmrc')
+  if (!existsSync(path)) {
+    return ''
+  }
+
+  return stripRelizyNpmrcBlocks(readFileSync(path, 'utf8')).split('\n').map((line) => {
+    const index = line.indexOf('=')
+    const value = line.slice(index + 1).trim()
+    const isRelativeFile = index !== -1
+      && PATH_KEYS_REGEX.test(line.slice(0, index))
+      && value !== ''
+      && !isAbsolute(value)
+      && !/^[~$"']/.test(value)
+
+    return isRelativeFile
+      ? `${line.slice(0, index)}=${resolve(directory, value)}`
+      : line
+  }).join('\n')
+}
+
+/**
+ * Run a command that only reads a registry (`view`) with the token and the scope
+ * registry of the target, as `withRegistryNpmrc`, from a temporary directory: the
+ * `.npmrc` of the project is never written, so several ones run at the same time.
+ * Gives `directory` when nothing is to add.
+ */
+export async function withReadOnlyNpmrc<T>({ cwd, directory, registryTarget, packageName, packageManager, logger, fn }: {
+  cwd: string
+  /** Where the command runs without entry to add */
+  directory: string
+  registryTarget: RegistryTarget
+  packageName?: string
+  packageManager: PackageManager
+  logger?: CoreLogger
+  fn: (directory: string) => Promise<T>
+}): Promise<T> {
+  const entries = buildNpmrcEntries({
+    registryTarget,
+    scope: getPackageScope(packageName),
+    packageManager,
+    logger,
+  })
+
+  if (entries.length === 0) {
+    return await fn(directory)
+  }
+
+  // Private to the user (0700)
+  const temporary = mkdtempSync(join(tmpdir(), 'relizy-npmrc-'))
+
+  return await withSignalCleanup(() => rmSync(temporary, { recursive: true, force: true }), async () => {
+    const npmrc = [
+      ...new Set([cwd, directory]),
+    ].map(readNpmrcFor).filter(Boolean).join('\n')
+    writeFileSync(join(temporary, '.npmrc'), `${mergeNpmrcEntries(npmrc, entries).join('\n')}\n`, { mode: 0o600 })
+    // The root of the command, with the package manager the project pins
+    writeFileSync(join(temporary, 'package.json'), JSON.stringify({
+      private: true,
+      ...getPinnedPackageManager(cwd),
+    }))
+
+    return await fn(temporary)
+  })
+}
+
+function getPinnedPackageManager(cwd: string): { packageManager?: string } {
+  try {
+    const { packageManager } = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8'))
+    return typeof packageManager === 'string'
+      ? { packageManager }
+      : {}
+  }
+  catch {
+    return {}
+  }
+}
+
 async function withInjectedNpmrc<T>(npmrcPath: string, entries: Array<{ key: string, line: string }>, fn: () => Promise<T>): Promise<T> {
   // The original is the file without any temporary block, so the token of a
   // block left by another process is never written back
@@ -366,13 +460,7 @@ async function withInjectedNpmrc<T>(npmrcPath: string, entries: Array<{ key: str
     NPMRC_BLOCK_END,
   ].join('\n')}\n`
 
-  let restored = false
   const restore = () => {
-    if (restored) {
-      return
-    }
-    restored = true
-
     if (existed) {
       writeFileSync(npmrcPath, original)
     }
@@ -382,31 +470,10 @@ async function withInjectedNpmrc<T>(npmrcPath: string, entries: Array<{ key: str
   }
 
   // The token must not stay on disk when the process stops before the end
-  // (Ctrl+C, kill, closed terminal, process.exit): restore, then let the
-  // signal do what it would have done
-  function onSignal(signal: NodeJS.Signals) {
-    restore()
-    removeListeners()
-    process.kill(process.pid, signal)
-  }
-  function removeListeners() {
-    process.removeListener('exit', restore)
-    for (const signal of NPMRC_SIGNALS) {
-      process.removeListener(signal, onSignal)
-    }
-  }
-
-  process.once('exit', restore)
-  for (const signal of NPMRC_SIGNALS) {
-    process.once(signal, onSignal)
-  }
-
-  try {
+  // (Ctrl+C, kill, closed terminal, process.exit): restored, then the signal
+  // does what it would have done
+  return await withSignalCleanup(restore, async () => {
     writeFileSync(npmrcPath, nextContent)
     return await fn()
-  }
-  finally {
-    restore()
-    removeListeners()
-  }
+  })
 }

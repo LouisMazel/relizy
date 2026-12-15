@@ -14,10 +14,11 @@ import { logger } from '@maz-ui/node'
 import { formatDuration, isInCI } from '@relizy/core'
 import * as semver from 'semver'
 import { setBumpConfirmation } from './bump-prompt'
+import { formatCreditLineText } from './credit'
 import { isRelizyCancelError, markErrorReported, RelizyCancelError } from './errors'
 import { addGlobalEventListener, emitEvent, getEventContext } from './events'
 import { setLogReporters } from './log-capture'
-import { reportProgress, setProgressHandlers } from './progress'
+import { isAIPreviewEnabled, reportProgress, setProgressHandlers } from './progress'
 import { assertInteractivePrompt, BUMP_NOT_INTERACTIVE } from './prompts'
 import { formatReleaseReportText, getReleaseName, getReleaseSummary } from './release-report'
 
@@ -128,10 +129,14 @@ function getRealCommand(): string {
 /** Lines of a preview, unless `--log-level verbose` */
 const PREVIEW_MAX_LINES = 30
 
+/** A shorter preview is shown again, even with the text of another one */
+const REPEATED_PREVIEW_MIN_LINES = 8
+
 /**
  * The markdown of a preview, lightly styled: titles, bold, links
  */
-function styleMarkdown(line: string): string {
+function styleMarkdown(markdownLine: string): string {
+  const line = formatCreditLineText(markdownLine)
   if (/^#{1,6} /.test(line)) {
     return paint(['cyan', 'bold'], line)
   }
@@ -179,6 +184,15 @@ export function enableCliUi(): void {
   if (process.env.RELIZY_REPORTER === 'json') {
     redirectLogsToStderr()
   }
+}
+
+/**
+ * A command printing its result as JSON (`relizy stage list --json`, `relizy commitlint --format json`): its
+ * output and its logs go to stderr, stdout only carries the JSON
+ */
+export function moveCliUiToStderr(): void {
+  process.env.RELIZY_REPORTER = 'classic'
+  redirectLogsToStderr()
 }
 
 /** Stdout only carries the JSON events: the logs before the output starts go to stderr */
@@ -239,6 +253,11 @@ export interface ReleaseStep<T> {
    * Lines shown under the step when done (the packages of the bump)
    */
   details?: (result: T) => string[]
+  /**
+   * Title of the box of the details
+   * @default 'Details'
+   */
+  detailsTitle?: string
   /**
    * The step did not stop the release but failed (a provider release, a post)
    */
@@ -362,6 +381,7 @@ function setActiveUi(ui: StepUi | undefined): void {
         progress: (message, options) => ui.showProgress(message, options),
         note: (message, options) => ui.note(message, options),
         preview: preview => ui.preview(preview),
+        detail: (title, content) => ui.detail(title, content),
       }
     : undefined)
 }
@@ -374,6 +394,79 @@ interface StepNote extends ProgressOptions {
  * The output of the steps: the logs of relizy are captured (and written to
  * the log file), each renderer decides what it shows.
  */
+/** Lines of the box of the error, the rest is in the log file */
+const MAX_ERROR_LINES = 12
+/** Lines of a box of warning, the rest is in the log file */
+const MAX_WARNING_LINES = 20
+/** A longer first line is not a title */
+const MAX_WARNING_TITLE_LENGTH = 60
+
+/** A box of warning: its title and its lines */
+interface WarningBox {
+  title: string
+  /** Warnings of a line, apart from each other */
+  isList?: boolean
+  lines: string[]
+}
+
+/**
+ * The warnings as boxes: one of several lines has its own, titled by its first
+ * line when it is short, the ones of a line share one
+ */
+function toWarningBoxes(messages: string[]): WarningBox[] {
+  const warnings = [
+    ...new Set(messages.map(message => message.trim()).filter(Boolean)),
+  ].map(message => message.split('\n').map(line => line.trimEnd()))
+  const single = warnings.filter(lines => lines.length === 1).flat()
+  const boxes = warnings.filter(lines => lines.length > 1).map(([first, ...rest]): WarningBox => {
+    const title = first!.replace(/^⚠️\s*/, '').replace(/[:.]$/, '')
+
+    return title.length <= MAX_WARNING_TITLE_LENGTH
+      ? { title, lines: rest }
+      : {
+          title: 'Warning',
+          lines: [
+            first!.replace(/^⚠️\s*/, ''),
+            ...rest,
+          ],
+        }
+  })
+
+  return [
+    ...(single.length > 0
+      ? [
+          {
+            title: single.length > 1
+              ? 'Warnings'
+              : 'Warning',
+            lines: single,
+            isList: true,
+          },
+        ]
+      : []),
+    ...boxes,
+  ].map(({ lines, ...box }) => ({
+    ...box,
+    lines: lines.length > MAX_WARNING_LINES
+      ? [
+          ...lines.slice(0, MAX_WARNING_LINES),
+          `… and ${lines.length - MAX_WARNING_LINES} more lines in the log file`,
+        ]
+      : lines,
+  }))
+}
+
+/** The lines of an error: the last one tells how to go on */
+function cutError(lines: string[]): string[] {
+  return lines.length > MAX_ERROR_LINES
+    ? [
+        ...lines.slice(0, MAX_ERROR_LINES - 2),
+        `… and ${lines.length - MAX_ERROR_LINES + 1} more lines`,
+        lines.at(-1)!,
+      ]
+    : lines
+}
+
 abstract class StepUi implements ReleaseUi {
   protected logs: CapturedLog[] = []
   protected notes: StepNote[] = []
@@ -415,6 +508,9 @@ abstract class StepUi implements ReleaseUi {
     }
     catch {}
   }
+
+  /** The title of the previews shown, by text */
+  private readonly shownPreviews = new Map<string, string>()
 
   /** The command shown: `release`, `bump` */
   command = ''
@@ -460,12 +556,9 @@ abstract class StepUi implements ReleaseUi {
     setActiveUi(undefined)
   }
 
-  /** The warnings of the step, on one line each */
-  protected takeWarnings(): string[] {
-    const warnings = this.logs.filter(({ type }) => type === 'warn').map(({ message }) => message.split('\n')[0]!.replace(/:$/, ''))
-    return [
-      ...new Set(warnings),
-    ]
+  /** The warnings of the step, as boxes */
+  protected takeWarnings(): WarningBox[] {
+    return toWarningBoxes(this.logs.filter(({ type }) => type === 'warn').map(({ message }) => message))
   }
 
   async step<T>(step: ReleaseStep<T>): Promise<T> {
@@ -518,10 +611,40 @@ abstract class StepUi implements ReleaseUi {
     ].join('\n'))
   }
 
-  /** The lines of a preview: its facts, then its content, cut unless verbose */
+  /** A long text to look into the step: in the log file, and shown with `--log-level verbose` */
+  detail(title: string, content: string): void {
+    if (!this.options.verbose) {
+      this.writeLogFile(`[verbose] ${title}:\n${content}`)
+      return
+    }
+
+    logger.info(`${title}:\n${content}`)
+  }
+
+  /** The previews to show: one with the text of another one only tells so */
+  protected getPreviews(): Preview[] {
+    return this.previews.map((preview) => {
+      // The release notes are the changelog entry without its title; a zero-width space breaks the frame
+      const content = preview.content.replaceAll('\u200B', '').trim()
+      const text = content.replace(/^## .*\n+/, '')
+      const same = this.shownPreviews.get(text)
+
+      if (same && same !== preview.title && text.split('\n').length > REPEATED_PREVIEW_MIN_LINES) {
+        return { ...preview, content: `Same text as "${same}"` }
+      }
+      if (!same) {
+        this.shownPreviews.set(text, preview.title)
+      }
+
+      return { ...preview, content }
+    })
+  }
+
+  /** The lines of a preview: its facts, then its content, cut unless verbose or written by the AI */
   protected getPreviewLines(preview: Preview): { lines: string[], hidden: number } {
     const content = preview.content.trim().split('\n')
-    const shown = this.options.verbose
+    // A preview of the AI is paid to be read
+    const shown = this.options.verbose || isAIPreviewEnabled()
       ? content
       : content.slice(0, PREVIEW_MAX_LINES)
     const meta = preview.meta?.length
@@ -544,7 +667,7 @@ abstract class StepUi implements ReleaseUi {
       : String(error)
 
     return [
-      ...message.split('\n').filter(line => line.trim()).slice(0, 6).map(line => line.trim()),
+      ...cutError(message.split('\n').map(line => line.trim()).filter(Boolean)),
       dim(`Full log: ${this.logFilePath}`),
     ]
   }
@@ -617,7 +740,7 @@ class PrettyUi extends StepUi {
   }
 
   private printPreviews(): void {
-    for (const preview of this.previews) {
+    for (const preview of this.getPreviews()) {
       const { lines, hidden } = this.getPreviewLines(preview)
       const metaCount = preview.meta?.length
         ? preview.meta.length + 1
@@ -685,17 +808,21 @@ class PrettyUi extends StepUi {
     this.startSpinner()
   }
 
+  private printWarnings(): void {
+    for (const { title, lines } of this.takeWarnings()) {
+      note(lines.join('\n'), paint(['yellow', 'bold'], title))
+    }
+  }
+
   private printStepLogs(): void {
     if (this.options.verbose) {
       const lines = this.logs.filter(({ type }) => INFO_TYPES.has(type)).flatMap(({ message }) => message.split('\n'))
       if (lines.length > 0) {
-        log.message(dim(lines.join('\n')))
+        note(dim(lines.join('\n')), dim('Logs'))
       }
     }
 
-    for (const warning of this.takeWarnings()) {
-      log.warn(warning)
-    }
+    this.printWarnings()
   }
 
   protected onStepDone<T>(step: ReleaseStep<T>, result: T, duration: string): void {
@@ -716,7 +843,7 @@ class PrettyUi extends StepUi {
 
     const details = step.details?.(result) ?? []
     if (details.length > 0) {
-      log.message(details.join('\n'))
+      note(details.join('\n'), bold(step.detailsTitle ?? 'Details'))
     }
 
     this.printNotes()
@@ -753,9 +880,7 @@ class PrettyUi extends StepUi {
     this.spin?.clear()
 
     // What the user must know before answering, not after
-    for (const warning of this.takeWarnings()) {
-      log.warn(warning)
-    }
+    this.printWarnings()
     this.logs = this.logs.filter(({ type }) => type !== 'warn')
 
     try {
@@ -784,16 +909,21 @@ class PrettyUi extends StepUi {
         : bold(title))
     }
 
-    for (const warning of warnings) {
-      log.warn(warning)
+    // What the person must act on after the command: a box, as every message to act on
+    if (warnings.length > 0) {
+      note(warnings.join('\n\n'), paint(['yellow', 'bold'], warnings.length > 1
+        ? 'Warnings'
+        : 'Warning'))
     }
 
     if (details.length > 0) {
-      log.message(details.join('\n'))
+      note(details.join('\n'), bold('Details'))
     }
 
     if (links.length > 0) {
-      log.message(formatLinks(links).map(url => paint('cyan', url)).join('\n'))
+      note(formatLinks(links).map(url => paint('cyan', url)).join('\n'), bold(links.length > 1
+        ? 'Links'
+        : 'Link'))
     }
 
     const duration = dim(formatDuration(Date.now() - this.startedAt))
@@ -831,7 +961,8 @@ class PrettyUi extends StepUi {
 
   protected onFail(error: unknown, _failedStep?: string, report?: ReleaseReport): void {
     if (!(error instanceof RelizyCancelError)) {
-      log.error(this.describeError(error).join('\n'))
+      // What went wrong and how to go on: a box, as every message to act on
+      note(this.describeError(error).join('\n'), paint(['red', 'bold'], 'Error'))
     }
 
     if (report) {
@@ -839,18 +970,27 @@ class PrettyUi extends StepUi {
     }
     outro(paint('red', error instanceof RelizyCancelError
       ? error.message
-      : 'Release failed'))
+      : this.command === 'release'
+        ? 'Release failed'
+        : `relizy ${this.command} failed`))
   }
+}
+
+/** The text of a GitHub annotation, on a line */
+function escapeAnnotation(text: string): string {
+  return text.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A')
 }
 
 class CiUi extends StepUi {
   private readonly provider = getCiProvider()
   private sectionId = ''
   private lastProgress = ''
+  /** A step tells its progress, then logs it: written once */
+  private lastLog = ''
 
   progress(message: string, { ai }: ProgressOptions): void {
     // In the group of the step, with the logs
-    if (message !== this.lastProgress) {
+    if (message !== this.lastProgress && this.lastLog.replace(/^✨ /, '') !== message) {
       this.lastProgress = message
       this.write(`  ${ai
         ? AI_SYMBOL
@@ -872,7 +1012,7 @@ class CiUi extends StepUi {
 
   /** Each preview in its own collapsible group, in full */
   private writePreviews(): void {
-    for (const preview of this.previews) {
+    for (const preview of this.getPreviews()) {
       const lines = [
         ...preview.meta?.length
           ? [...preview.meta, '']
@@ -925,9 +1065,14 @@ class CiUi extends StepUi {
   }
 
   protected onLog({ type, message }: CapturedLog): void {
+    this.lastLog = message
     // The logs of the step go in its collapsible group
     if (INFO_TYPES.has(type) || type === 'warn' || ERROR_TYPES.has(type)) {
-      for (const line of message.split('\n')) {
+      // A warning is shown in full after the group
+      const lines = type === 'warn'
+        ? [message.split('\n')[0]!]
+        : message.split('\n')
+      for (const line of lines) {
         this.write(line
           ? `  ${line}`
           : '')
@@ -964,11 +1109,26 @@ class CiUi extends StepUi {
   }
 
   private writeWarnings(): void {
-    for (const warning of this.takeWarnings()) {
-      this.write(this.provider === 'github'
-        ? `::warning title=relizy::${warning}`
-        : paint('yellow', `▲ ${warning}`))
+    for (const { title, lines, isList } of this.takeWarnings()) {
+      const warnings = isList
+        ? lines.map(line => [line])
+        : [
+            [title, ...lines],
+          ]
+
+      for (const [first, ...rest] of warnings) {
+        this.writeWarning([first!, ...rest])
+      }
     }
+  }
+
+  private writeWarning([first, ...rest]: string[]): void {
+    this.write(this.provider === 'github'
+      ? `::warning title=relizy::${escapeAnnotation([first, ...rest].join('\n'))}`
+      : [
+          paint('yellow', `▲ ${first}`),
+          ...rest.map(line => line && `  ${line}`),
+        ].join('\n'))
   }
 
   protected onStepDone<T>(step: ReleaseStep<T>, result: T, duration: string): void {
@@ -1027,9 +1187,7 @@ class CiUi extends StepUi {
     }
 
     for (const warning of warnings) {
-      this.write(this.provider === 'github'
-        ? `::warning title=relizy::${warning}`
-        : paint('yellow', `▲ ${warning}`))
+      this.writeWarning(warning.split('\n'))
     }
 
     for (const line of details) {
@@ -1088,7 +1246,7 @@ class CiUi extends StepUi {
     const title = `${failedStep ?? 'Release'} failed`
 
     if (this.provider === 'github') {
-      this.write(`::error title=relizy: ${title}::${lines.join('%0A')}`)
+      this.write(`::error title=relizy: ${title}::${escapeAnnotation(lines.join('\n'))}`)
     }
     else {
       this.write(paint(['red', 'bold'], `✖ ${title}`))
@@ -1426,6 +1584,31 @@ export function getBumpResultDetails(result: BumpResult, yes: boolean | undefine
   return result.bumped && result.bumpedPackages.length > 1 && yes
     ? describeBumpedPackages(result.bumpedPackages)
     : []
+}
+
+/**
+ * Runs a question of the terminal (clack) within the step output: the spinner
+ * pauses while it is asked, then goes on
+ */
+export function promptInReleaseUi<T>(run: () => Promise<T>): Promise<T> {
+  return activeUi
+    ? activeUi.prompt(run)
+    : run()
+}
+
+/**
+ * Shows what the person must act on now (a link to open while the step
+ * waits): in a box above the spinner of the step output, in the logs otherwise
+ */
+export async function showNowInReleaseUi({ title, lines }: { title: string, lines: string[] }): Promise<void> {
+  if (activeUi instanceof PrettyUi) {
+    await activeUi.prompt(() => {
+      note(lines.join('\n'), title)
+      return Promise.resolve()
+    })
+    return
+  }
+  logger.info([title, ...lines].join('\n'))
 }
 
 /**

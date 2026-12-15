@@ -99,7 +99,7 @@ https://github.com/LouisMazel/maz-ui/releases/tag/v5.2.1
 https://maz-ui.com/changelog
 ```
 
-The post never exceeds the limits of the platform: on Twitter, the version line of every group comes first (an `independent` group is collapsed to `Tooling: 3 packages` when its packages do not fit), then the highlights; on Slack, the budget of the message is shared between the groups, each one keeping at least its title and version lines. With AI ([`ai.social`](./../config/ai.md)), each platform makes **one** call for the whole release. See [Social Media](./social-media.md) for the templates and the limits.
+The post never exceeds the limits of the platform: on Twitter, the version line of every group comes first (an `independent` group is collapsed to `Tooling: 3 packages` when its packages do not fit), then one highlight per version, then the next ones; on Slack, the budget of the message is shared between the groups, each one keeping at least its title and version lines. With AI ([`ai.social`](./../config/ai.md)), each platform makes **one** call for the whole release. See [Social Media](./social-media.md) for the templates and the limits.
 
 ### Releasing a Single Group
 

@@ -1,8 +1,9 @@
 import type { AIGenerateRequest, AIProvider } from '../ai/provider'
 import type { ResolvedRelizyConfig } from '../config'
 import { createMockConfig } from '../../../tests/mocks'
-import { aiSafetyCheck, generateAIProviderReleaseBody, generateAISocialChangelog, generateAISocialReleases } from '../ai/index'
-import { BASE_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT, wrapChangelogPrompt } from '../ai/prompts'
+import { aiSafetyCheck, generateAIChangelogBody, generateAIProviderReleaseBody, generateAISocialChangelog, generateAISocialReleases } from '../ai/index'
+import { BASE_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT, wrapChangelogPrompt } from '../ai/prompts'
+import { runWithEvents } from '../events'
 import { setDryRunOptions, setProgressHandlers, takeReleaseFacts } from '../progress'
 
 let fakeProvider: AIProvider & { lastRequest?: AIGenerateRequest, safetyCheckCalled: boolean }
@@ -102,6 +103,124 @@ describe('generateAIProviderReleaseBody', () => {
   })
 })
 
+describe('Given a changelog file and release notes with the same changes', () => {
+  const context = { project: 'relizy', version: '2.0.0' }
+
+  it('When they are written in the same command, Then the AI is called once', async () => {
+    const config = createMockConfig({})
+    const generate = vi.spyOn(fakeProvider, 'generate')
+
+    const texts = await runWithEvents(undefined, async () => [
+      await generateAIChangelogBody({
+        config,
+        rawBody: '- feat a',
+        packageName: 'relizy',
+        context: { ...context, previousVersion: '1.0.0' },
+      }),
+      await generateAIProviderReleaseBody({
+        config,
+        rawBody: '- feat a',
+        label: 'v2.0.0',
+        context,
+      }),
+    ])
+
+    expect(texts).toEqual(['AI generated output', 'AI generated output'])
+    expect(generate).toHaveBeenCalledTimes(1)
+  })
+
+  it('When the changes, the version or the guidelines differ, Then the AI is called for each', async () => {
+    const config = createMockConfig({})
+    const guided = createMockConfig({
+      ai: {
+        extraGuidelines: { providerRelease: 'Be concise.' },
+      },
+    })
+    const generate = vi.spyOn(fakeProvider, 'generate')
+
+    await runWithEvents(undefined, async () => {
+      await generateAIChangelogBody({
+        config,
+        rawBody: '- feat a',
+        packageName: 'relizy',
+        context,
+      })
+      await generateAIProviderReleaseBody({ config, rawBody: '- feat b', context })
+      await generateAIProviderReleaseBody({
+        config,
+        rawBody: '- feat a',
+        context: { ...context, version: '2.1.0' },
+      })
+      await generateAIProviderReleaseBody({ config: guided, rawBody: '- feat a', context })
+    })
+
+    expect(generate).toHaveBeenCalledTimes(4)
+  })
+
+  it('When they are written by two commands, Then nothing is shared', async () => {
+    const config = createMockConfig({})
+    const generate = vi.spyOn(fakeProvider, 'generate')
+    const run = () => runWithEvents(undefined, () => generateAIChangelogBody({
+      config,
+      rawBody: '- feat a',
+      packageName: 'relizy',
+      context,
+    }))
+
+    await run()
+    await run()
+
+    expect(generate).toHaveBeenCalledTimes(2)
+  })
+
+  it('When the AI fails for the changelog, Then the release notes try again', async () => {
+    const config = createMockConfig({})
+    const generate = vi.spyOn(fakeProvider, 'generate').mockRejectedValueOnce(new Error('quota'))
+
+    const texts = await runWithEvents(undefined, async () => [
+      await generateAIChangelogBody({
+        config,
+        rawBody: '- feat a',
+        packageName: 'relizy',
+        context,
+      }),
+      await generateAIProviderReleaseBody({ config, rawBody: '- feat a', context }),
+    ])
+
+    expect(texts).toEqual(['- feat a', 'AI generated output'])
+    expect(generate).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('Given a post of a version whose notes the AI rewrote', () => {
+  it('When the post is written, Then it starts from their text, without the code', async () => {
+    const config = createMockConfig({
+      ai: { includeDiff: true },
+    })
+    const context = { project: 'relizy', version: '2.0.0' }
+
+    await runWithEvents(undefined, async () => {
+      await generateAIProviderReleaseBody({ config, rawBody: '- feat a', context })
+      await generateAISocialReleases({
+        config,
+        platform: 'twitter',
+        releases: [
+          {
+            id: '1',
+            version: '2.0.0',
+            title: 'relizy 2.0.0',
+            body: '- feat a',
+          },
+        ],
+      })
+    })
+
+    expect(fakeProvider.lastRequest?.prompt).toContain('AI generated output')
+    expect(fakeProvider.lastRequest?.prompt).not.toContain('- feat a')
+    expect(fakeProvider.lastRequest?.changes).toBeUndefined()
+  })
+})
+
 describe('Given the changelog sent to the model', () => {
   it('When there is no context, Then only wraps it in the changelog tag', () => {
     expect(wrapChangelogPrompt('- feat a')).toMatch(/^<changelog>\n- feat a\n<\/changelog>\n\nRewrite the content/)
@@ -124,7 +243,7 @@ describe('Given the changelog sent to the model', () => {
 })
 
 describe('generateAISocialChangelog', () => {
-  it('assembles base + twitter prompt with maxLength substitution', async () => {
+  it('assembles base + twitter prompt, without the length budget: the highlights that fit are kept', async () => {
     const config = createMockConfig({})
     await generateAISocialChangelog({
       config,
@@ -133,9 +252,8 @@ describe('generateAISocialChangelog', () => {
       maxLength: 280,
     })
 
-    const expected = `${BASE_PROMPT}\n\n${TWITTER_PROMPT}\n\n${MAX_LENGTH_PROMPT}`
+    const expected = `${BASE_PROMPT}\n\n${TWITTER_PROMPT}`
       .replaceAll('{{language}}', 'en')
-      .replaceAll('{{maxLength}}', '280')
     expect(fakeProvider.lastRequest?.systemPrompt).toBe(expected)
   })
 
@@ -206,7 +324,7 @@ describe('generateAISocialChangelog', () => {
       platform: 'twitter',
       maxLength: 280,
     })
-    expect(fakeProvider.lastRequest?.systemPrompt?.endsWith(`${MAX_LENGTH_PROMPT.replace('{{maxLength}}', '280')}\n\nTwitter rule.`)).toBe(true)
+    expect(fakeProvider.lastRequest?.systemPrompt?.endsWith(`${TWITTER_PROMPT}\n\nTwitter rule.`)).toBe(true)
   })
 
   it('uses systemPromptOverrides per platform', async () => {

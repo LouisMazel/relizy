@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { findPackageByScope, getAllowedScopes, getPackageManagerWorkspaces, getPackageManagerWorkspaceSources, getPackagesOfFiles, getWorkspacePackages } from '../commitlint/workspace'
+import { findPackageByScope, findPackagesByScope, getAllowedScopes, getPackageManagerWorkspaces, getPackageManagerWorkspaceSources, getPackagesOfFiles, getWorkspacePackages } from '../commitlint/workspace'
 
 describe('Given the commitlint workspace helpers', () => {
   let cwd: string
@@ -288,6 +288,31 @@ describe('Given the commitlint workspace helpers', () => {
     it('Then finds the package designated by any of its scopes', () => {
       expect(findPackageByScope('@maz-ui/nuxt', packages)?.path).toBe('packages/nuxt')
       expect(findPackageByScope('ci', packages)).toBeUndefined()
+    })
+
+    it('Then finds every package sharing a scope, the released ones first', () => {
+      const shared = [
+        {
+          name: 'docs',
+          path: 'docs/ui',
+          scopes: ['docs', 'ui'],
+          released: false,
+        },
+        {
+          name: 'ui',
+          path: 'packages/ui',
+          scopes: ['ui'],
+        },
+        {
+          name: 'ui-kit',
+          path: 'libs/ui',
+          scopes: ['ui-kit', 'ui'],
+          released: true,
+        },
+      ]
+
+      expect(findPackagesByScope('ui', shared).map(pkg => pkg.path)).toEqual(['packages/ui', 'libs/ui', 'docs/ui'])
+      expect(findPackagesByScope('ci', shared)).toEqual([])
     })
   })
 })

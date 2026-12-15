@@ -1,14 +1,14 @@
 ---
 title: Changelog Configuration
 description: Reference of the changelog options - root changelog, commit bodies, format command, commit types, dependency updates and the contributors.
-keywords: changelog config, rootChangelog, includeCommitBody, formatCmd, commit types, types, includeDepsCommits, chore(deps), Renovate, Dependabot, excludeAuthors, noAuthors, hideAuthorEmail, contributors
+keywords: changelog config, rootChangelog, includeCommitBody, groupByPr, pull request, merge commit, formatCmd, commit types, types, includeDepsCommits, chore(deps), Renovate, Dependabot, excludeAuthors, noAuthors, hideAuthorEmail, contributors
 category: Configuration
 tags: [config, changelog, commits, types, contributors]
 ---
 
 # {{ $frontmatter.title }}
 
-{{ $frontmatter.description }} The `changelog` key holds `rootChangelog`, `includeCommitBody` and `formatCmd`; the other options are top-level keys. For what a changelog contains and how it is built, see [Changelog](./../guide/changelog.md). The title of a changelog section and the text of an empty one are [templates](./commit-templates.md#changelogtitle).
+{{ $frontmatter.description }} The `changelog` key holds `rootChangelog`, `includeCommitBody`, `groupByPr` and `formatCmd`; the other options are top-level keys. For what a changelog contains and how it is built, see [Changelog](./../guide/changelog.md). The title of a changelog section and the text of an empty one are [templates](./commit-templates.md#changelogtitle).
 
 ```ts
 import { defineConfig } from 'relizy'
@@ -39,6 +39,23 @@ Write the `CHANGELOG.md` of the root, with the changes of every package, in addi
 - **Default:** `true`
 
 Include the body of the commits in the entries, without its git trailers (`Co-authored-by:`, `Signed-off-by:`, `Closes #12`...) nor the "Generated with" line of the AI tools. A `BREAKING CHANGE:` footer is kept. A [version group](./monorepo.md#groups) can override it.
+
+## groupByPr
+
+- **Type:** `boolean`
+- **Default:** `false`
+
+One line per pull request merged with a merge commit, from its title, instead of one per commit: as a squash merge, without squashing. The versions are still computed from all the commits. A [version group](./monorepo.md#groups) can override it. See [Group by Pull Request](./../guide/changelog.md#group-by-pull-request).
+
+```ts
+import { defineConfig } from 'relizy'
+
+export default defineConfig({
+  changelog: {
+    groupByPr: true,
+  },
+})
+```
 
 ## formatCmd
 

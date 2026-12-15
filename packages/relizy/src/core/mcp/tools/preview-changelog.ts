@@ -58,7 +58,7 @@ export async function previewChangelog(context: ServerContext, args: PreviewChan
     lines.push(section)
   }
 
-  lines.push('These entries are added at the top of each file by the release. The `generate:changelog` hook does not run here.')
+  lines.push('These entries are added at the top of each file by the release. The `generate:changelog` hook and the AI rewrite (`ai.changelog`) do not run here.')
 
   const notes = formatNotes(logs)
 

@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import * as semver from 'semver'
 import { cachedGitRead } from './git-cache'
 import { tryGitSync } from './git-exec'
+import { readPackageAtRef } from './package-at-ref'
 import { NEW_PACKAGE_MARKER } from './tags'
 
 /** Dependency fields of a `package.json` */
@@ -171,9 +172,17 @@ function readPackageJsonContent(packagePath: string, ref: string | undefined): s
     `${ref}^{commit}`,
   ], { cwd: packagePath }) !== undefined
 
-  return refExists
-    ? undefined
-    : readPackageJsonContent(packagePath, undefined)
+  if (!refExists) {
+    return readPackageJsonContent(packagePath, undefined)
+  }
+
+  // Moved since: it was in another directory
+  const current = readPackageJsonContent(packagePath, undefined)
+  const name = current && (JSON.parse(current) as { name?: string }).name
+
+  return name
+    ? readPackageAtRef({ name, ref, cwd: packagePath })?.content
+    : undefined
 }
 
 /**

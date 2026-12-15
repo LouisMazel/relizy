@@ -1,3 +1,4 @@
+import type { MergedPullRequest } from '@relizy/core'
 import type { BumpResult, PackageBase } from '../../types'
 import type { ResolvedRelizyConfig } from '../config'
 import type { ReleaseOverview } from '../release-overview'
@@ -5,6 +6,7 @@ import type { PreviewChangelog } from '../release-preview'
 import type { MergePreviewContext } from './context'
 import type { MergePreviewSquash } from './squash'
 import { withSimulatedSquash } from '@relizy/core'
+import { withPendingPullRequest } from '../pull-requests'
 import { getReleaseOverview } from '../release-overview'
 
 /** A commit of a released package */
@@ -110,6 +112,22 @@ function getVersionsKey(outcome: MergePreviewOutcome): string {
   return outcome.packages.map(pkg => `${pkg.name}@${pkg.newVersion}`).join(',')
 }
 
+/** The pull request as its merge commit will record it, for `changelog.groupByPr` */
+function getPendingPullRequest(context?: MergePreviewContext): MergedPullRequest | undefined {
+  const { number, title, provider } = context?.pullRequest ?? {}
+
+  return number && title
+    ? {
+        number,
+        reference: `${provider === 'gitlab'
+          ? '!'
+          : '#'}${number}`,
+        title,
+        hashes: context!.commits,
+      }
+    : undefined
+}
+
 /**
  * Plan the release of the merge of the pull request, as `relizy release`
  * will run it after the merge, without writing anything: on the squash commit
@@ -133,12 +151,12 @@ export async function planMergePreview({ config, context, squash, planBump, plan
         planBump,
         planChangelogs,
       }))
-    : planOutcome({
+    : withPendingPullRequest(getPendingPullRequest(context), () => planOutcome({
         config,
         context,
         planBump,
         planChangelogs,
-      })
+      }))
 
   if (squash.mode === 'squash') {
     return { squash, outcome: await plan(true) }

@@ -9,7 +9,7 @@ import { gfmFromMarkdown } from 'mdast-util-gfm'
 import { gfm } from 'micromark-extension-gfm'
 import { findAIAttributions } from '../ai-attribution'
 import { findClosest } from './suggest'
-import { findPackageByScope } from './workspace'
+import { findPackagesByScope } from './workspace'
 
 /** The severity of a rule once its level is resolved */
 export type RuleSeverity = 'error' | 'warn' | 'off'
@@ -277,7 +277,7 @@ export const BUILT_IN_RULES: Record<CommitlintRuleName, RuleDefinition> = {
       if (!commit.bump || released.length === 0) {
         return []
       }
-      const scope = findPackageByScope(released[0]!, packages)?.scopes[0] ?? 'package'
+      const scope = packages.find(pkg => pkg.name === released[0])?.scopes[0] ?? 'package'
       return [
         {
           message: `The scope is missing on a ${commit.bump} commit touching ${formatPackageNames(released)}`,
@@ -292,17 +292,17 @@ export const BUILT_IN_RULES: Record<CommitlintRuleName, RuleDefinition> = {
     severity: 'error',
     conventionalOnly: true,
     check: ({ commit, packages }) => {
-      const pkg = commit.scope
-        ? findPackageByScope(commit.scope, packages)
-        : undefined
-      if (!pkg || !commit.files || commit.files.length === 0 || commit.packages?.includes(pkg.name)) {
+      const designated = commit.scope
+        ? findPackagesByScope(commit.scope, packages)
+        : []
+      if (designated.length === 0 || !commit.files || commit.files.length === 0 || designated.some(pkg => commit.packages?.includes(pkg.name))) {
         return []
       }
       const touched = commit.packages && commit.packages.length > 0
         ? { message: `it touches ${formatPackageNames(commit.packages)}`, fix: 'use the scope of the touched package, or split the commit per package' }
         : { message: 'it only touches files outside the packages', fix: 'use a scope describing these files, or no scope' }
       return [
-        { message: `The scope "${commit.scope}" designates ${pkg.path}, but ${touched.message}`, fix: touched.fix },
+        { message: `The scope "${commit.scope}" designates ${designated.map(pkg => pkg.path).join(' or ')}, but ${touched.message}`, fix: touched.fix },
       ]
     },
   },
@@ -321,6 +321,15 @@ export const BUILT_IN_RULES: Record<CommitlintRuleName, RuleDefinition> = {
       const allowed = commit.scope
         ? `add "${commit.scope}" to the exceptScopes of the rule`
         : 'give it a scope listed in the exceptScopes of the rule'
+      const throughCatalog = released.filter(name => commit.catalogPackages?.includes(name))
+      if (throughCatalog.length > 0) {
+        return [
+          {
+            message: `The ${commit.bump} commit releases ${released.length} packages: ${formatPackageNames(released)} (${formatPackageNames(throughCatalog)} through the catalog entry it changes)`,
+            fix: `commit the catalog change apart first (e.g. "chore: update <dependency>"), or for a transverse change, ${allowed}`,
+          },
+        ]
+      }
       return [
         {
           message: `The ${commit.bump} commit releases ${released.length} packages: ${formatPackageNames(released)}`,

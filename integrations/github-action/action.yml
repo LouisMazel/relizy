@@ -24,6 +24,10 @@ inputs:
     description: 'More arguments for the command, e.g. "--tag beta --preid beta" or "--config standalone" for relizy release, "--quiet" for relizy commitlint'
     required: false
     default: ''
+  report-status:
+    description: 'Set the commit status relizy/release on the released commit at each step of a release, to follow it while it runs (release command only). The job needs statuses: write. "auto" sets it when it can and says nothing otherwise, and follows release.report.status of the config; "true" warns when it cannot; "false" turns it off'
+    required: false
+    default: auto
   merge-preview:
     description: 'Deprecated: use command: merge-preview'
     required: false
@@ -33,7 +37,7 @@ inputs:
     required: false
     default: ${{ github.token }}
   npm-token:
-    description: npm token, not needed with npm trusted publishing (permission id-token write)
+    description: npm token, not needed with npm trusted publishing (permission id-token write, set up with relizy trust); only for a restricted package, another registry, or the first publish of a new package
     required: false
     default: ''
   slack-token:
@@ -118,8 +122,23 @@ outputs:
     description: The links of what the release created, comma-separated
     value: ${{ steps.release.outputs.urls }}
   install:
-    description: The install command of the released packages
+    description: The install command of the released packages, the installable ones only (never a version still staged)
     value: ${{ steps.release.outputs.install }}
+  staged:
+    description: true when the release staged versions on npm (publish.staged), empty otherwise
+    value: ${{ steps.release.outputs.staged }}
+  stage_ids:
+    description: The ids of the staged versions, comma-separated
+    value: ${{ steps.release.outputs.stage_ids }}
+  awaiting_approval:
+    description: The staged versions still awaiting approval, comma-separated name@version
+    value: ${{ steps.release.outputs.awaiting_approval }}
+  publish_auth:
+    description: How the staged publish authenticated, oidc, token or npmrc
+    value: ${{ steps.release.outputs.publish_auth }}
+  synced_branches:
+    description: The branches of the sync that have the release or its pull request, comma-separated
+    value: ${{ steps.release.outputs.synced_branches }}
   failed_steps:
     description: The steps that failed without stopping the release, comma-separated
     value: ${{ steps.release.outputs.failed_steps }}
@@ -212,9 +231,9 @@ runs:
       env:
         CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.claude-code-oauth-token }}
       run: |
-        # npm trusted publishing (OIDC) needs npm 11.5.1 or later, when the job can request an id token
-        if [ -n "$ACTIONS_ID_TOKEN_REQUEST_URL" ] && ! node -e "const [a, b, c] = process.argv[1].split('.').map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)" "$(npm --version)"; then
-          npm install -g npm@latest
+        # npm trusted publishing (OIDC) needs npm 11.5.1 or later, staged publishing 11.15.0: npm 11 runs on the Node of every project
+        if ! node -e "const [a, b] = process.argv[1].split('.').map(Number); process.exit(a > 11 || (a === 11 && b >= 15) ? 0 : 1)" "$(npm --version)"; then
+          npm install -g npm@11 || echo "Could not update npm to 11: staged publishing needs npm 11.15.0 or later"
         fi
         # The claude-code provider of the AI rewrites runs the claude CLI
         if [ -n "$CLAUDE_CODE_OAUTH_TOKEN" ] && ! command -v claude > /dev/null; then
@@ -229,6 +248,7 @@ runs:
         RELEASE_TYPE: ${{ inputs.release-type }}
         RELIZY_PROFILE: ${{ inputs.profile }}
         RELIZY_ARGS: ${{ inputs.args }}
+        RELIZY_REPORT_STATUS: ${{ inputs.report-status }}
         MERGE_PREVIEW: ${{ inputs.merge-preview }}
         PACKAGE_MANAGER: ${{ steps.detect.outputs.package-manager }}
         RELIZY_VERSION: ${{ inputs.relizy-version }}
@@ -291,5 +311,52 @@ runs:
         else
           relizy="npx --yes relizy@latest"
         fi
+        # The commit status relizy/release, when the relizy run knows the flag (an older one would fail on it)
+        if [ "$command" = release ] && [ "$RELIZY_REPORT_STATUS" != "false" ]; then
+          help=$($relizy release --help 2> /dev/null || true)
+          # No pipe: grep -q ending a pipe early would fail it with pipefail
+          case "$help" in
+            *"--report-status [mode]"*)
+              if [ "$RELIZY_REPORT_STATUS" = "true" ]; then flag="$flag --report-status"; else flag="$flag --report-status auto"; fi ;;
+            *) if [ "$RELIZY_REPORT_STATUS" = "true" ]; then echo "::notice::report-status skipped: this relizy does not know --report-status, upgrade it to follow the release with the commit status relizy/release"; fi ;;
+          esac
+        fi
+        # The commit of the commit status, for a cancelled job (HEAD moves to the release commit)
+        git rev-parse HEAD > "$RUNNER_TEMP/relizy-release-sha" 2> /dev/null || true
         # shellcheck disable=SC2086
         $relizy "$command" $flag $RELIZY_ARGS
+
+    # GitHub only signals the entry process of a step: through pnpm exec or npx, relizy never knows that the job is cancelled
+    - if: cancelled() && inputs.command == 'release' && inputs.report-status != 'false'
+      shell: bash
+      env:
+        REPORT_STATUS: ${{ inputs.report-status }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        node --input-type=module -e '
+          import { readFileSync } from "node:fs"
+          const { GITHUB_API_URL, GITHUB_REPOSITORY, GITHUB_RUN_ID, GITHUB_TOKEN, RUNNER_TEMP } = process.env
+          try {
+            const sha = readFileSync(`${RUNNER_TEMP}/relizy-release-sha`, "utf8").trim()
+            const request = async (path, body) => {
+              const response = await fetch(`${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/${path}`, {
+                method: body ? "POST" : "GET",
+                headers: { authorization: `Bearer ${GITHUB_TOKEN}`, accept: "application/vnd.github+json" },
+                body: body && JSON.stringify(body),
+                signal: AbortSignal.timeout(5000),
+              })
+              if (!response.ok) throw new Error(`${path}: ${response.status}`)
+              return response.json()
+            }
+            const statuses = await request(`commits/${sha}/statuses?per_page=100`)
+            const last = statuses.find(status => status.context === "relizy/release")
+            // Left running by this run only: relizy may have ended, or said it itself
+            if (last?.state === "pending" && last.target_url?.endsWith(`/actions/runs/${GITHUB_RUN_ID}`)) {
+              const step = /^running ([a-z-]+)/.exec(last.description ?? "")?.[1] ?? "release"
+              await request(`statuses/${sha}`, { state: "error", context: last.context, description: `cancelled ${step}`, target_url: last.target_url })
+            }
+          }
+          catch (error) {
+            if (process.env.REPORT_STATUS === "true") console.log(`::notice::The commit status relizy/release of the cancelled job is not updated: ${error.message}`)
+          }
+        '

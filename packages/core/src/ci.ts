@@ -2,7 +2,7 @@ import type { CoreLogger } from './types'
 import process from 'node:process'
 import { getCIName, isInCI } from './ci-env'
 import { clearGitCache, oncePerRun } from './git-cache'
-import { runGitSync, tryGitSync } from './git-exec'
+import { getGitFetchArgs, runGitSync, tryGitSync } from './git-exec'
 
 /**
  * What a release tool does for itself in a CI job, whatever the provider: the
@@ -153,12 +153,7 @@ export function ensureFullHistory(cwd: string, { logger }: { logger?: CoreLogger
   }
 
   try {
-    runGitSync([
-      'fetch',
-      '--unshallow',
-      '--tags',
-      '--quiet',
-    ], { cwd })
+    runGitSync(getGitFetchArgs(['--unshallow', '--tags', '--quiet']), { cwd })
     clearGitCache()
     logger?.info?.('Fetched the full git history of the shallow clone')
   }
@@ -199,12 +194,7 @@ export function attachCiBranch(cwd: string, { env = process.env, logger }: { env
   runGitSync(['checkout', '-B', branch], { cwd })
   clearGitCache()
 
-  const tracked = tryGitSync([
-    'fetch',
-    '--quiet',
-    'origin',
-    `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-  ], { cwd }) !== undefined
+  const tracked = tryGitSync(getGitFetchArgs(['--quiet', 'origin', `+refs/heads/${branch}:refs/remotes/origin/${branch}`]), { cwd }) !== undefined
   if (tracked) {
     runGitSync(['branch', `--set-upstream-to=origin/${branch}`], { cwd })
   }

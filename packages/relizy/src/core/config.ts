@@ -1,12 +1,12 @@
 import type { LogLevel } from '@maz-ui/node'
 import type { DeepPartial } from '@maz-ui/utils/ts-helpers/DeepPartial'
 import type { ReleaseType } from 'semver'
-import type { AIConfig, BumpConfig, ChangelogConfig, CommitlintConfig, HookConfig, MergePreviewConfig, MonorepoConfig, PrCommentConfig, PublishConfig, ReleaseConfig, RelizyConfig, SocialChangelog, SocialConfig, SyncConfig, SyncRule, TeamsCardsMode } from '../types'
+import type { AIConfig, BumpConfig, ChangelogConfig, CommitlintConfig, HookConfig, MergePreviewConfig, MonorepoConfig, PrCommentConfig, PublishConfig, ReleaseConfig, RelizyConfig, SocialChangelog, SocialConfig, StagedPublishing, SyncConfig, SyncRule, TeamsCardsMode } from '../types'
 import { extname, isAbsolute, resolve } from 'node:path'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
 import { formatJson } from '@maz-ui/utils/helpers/formatJson'
-import { getEnvNpmToken, getGhCliToken, getRepoConfig, isInCI, redactSecrets, resolveRepoConfig } from '@relizy/core'
+import { getEnvForgeToken, getEnvNpmToken, getGhCliToken, getGlabCliToken, getRepoConfig, isInCI, redactSecrets, resolveRepoConfig } from '@relizy/core'
 
 import { loadConfig, setupDotenv } from 'c12'
 import { createDefu } from 'defu'
@@ -63,7 +63,8 @@ export function getDefaultConfig(cwd = process.cwd()) {
     changelog: {
       rootChangelog: true,
       includeCommitBody: true,
-    } as Required<ChangelogConfig>,
+      groupByPr: false,
+    } as Required<Omit<ChangelogConfig, 'groupByPr'>> & Pick<ChangelogConfig, 'groupByPr'>,
     monorepo: {
       privatePackages: 'ignore',
     } as MonorepoConfig,
@@ -78,19 +79,14 @@ export function getDefaultConfig(cwd = process.cwd()) {
       // config type stays assignable to true when overridden by config/CLI.
       skipExistingVersions: false as boolean,
       checkWorkspaceDependencies: true as boolean,
+      staged: false as StagedPublishing,
+      approve: 'prompt' as 'prompt' | boolean,
       packageManager: detectPackageManager(cwd),
     } satisfies PublishConfig,
     tokens: {
       registry: getEnvNpmToken(),
-      gitlab:
-        process.env.RELIZY_GITLAB_TOKEN
-        || process.env.GITLAB_TOKEN
-        || process.env.GITLAB_API_TOKEN
-        || process.env.CI_JOB_TOKEN,
-      github:
-        process.env.RELIZY_GITHUB_TOKEN
-        || process.env.GITHUB_TOKEN
-        || process.env.GH_TOKEN,
+      gitlab: getEnvForgeToken('gitlab'),
+      github: getEnvForgeToken('github'),
       twitter: {
         apiKey:
           process.env.RELIZY_TWITTER_API_KEY
@@ -120,6 +116,8 @@ export function getDefaultConfig(cwd = process.cwd()) {
       },
     },
     scopeMap: {},
+    coAuthor: true as NonNullable<RelizyConfig['coAuthor']>,
+    credit: true as NonNullable<RelizyConfig['credit']>,
     release: {
       canary: false,
       commit: true,
@@ -133,6 +131,7 @@ export function getDefaultConfig(cwd = process.cwd()) {
       social: true,
       prComment: true,
       sync: true,
+      // No `status`: an `auto` flag must tell a project that says nothing from one that says `false`
       report: { github: true },
     } as Required<Omit<ReleaseConfig, 'report'>> & Pick<ReleaseConfig, 'report'>,
     commitlint: {
@@ -190,6 +189,9 @@ export function getDefaultConfig(cwd = process.cwd()) {
           model: 'haiku',
         },
       },
+      includeDiff: false,
+      includePrDescription: false,
+      changelog: { enabled: false },
       providerRelease: { enabled: false },
       social: {
         twitter: { enabled: false },
@@ -288,6 +290,71 @@ function assertValidSyncRules(config: ResolvedConfig): void {
   })
 }
 
+/**
+ * `publish.staged` is `true`, `false` or `{ tags, packages }` with at least
+ * one list of non-empty strings: an empty object would stage everything by
+ * mistake
+ */
+function assertValidStaged(config: ResolvedConfig): void {
+  const staged: unknown = config.publish?.staged
+  const forms = 'publish.staged must be true, false or { tags: [\'latest\'], packages: [\'@scope/*\'] } (at least one of the two lists)'
+
+  if (staged === undefined || typeof staged === 'boolean') {
+    return
+  }
+
+  if (typeof staged !== 'object' || staged === null || Array.isArray(staged)) {
+    throw new ConfigOptionError('publish.staged', forms)
+  }
+
+  const { tags, packages, ...rest } = staged as Record<string, unknown>
+  const isList = (value: unknown) => Array.isArray(value) && value.length > 0 && value.every(item => typeof item === 'string' && item.length > 0)
+
+  if (Object.keys(rest).length > 0 || (tags === undefined && packages === undefined) || (tags !== undefined && !isList(tags)) || (packages !== undefined && !isList(packages))) {
+    throw new ConfigOptionError('publish.staged', forms)
+  }
+}
+
+/** `publish.approve` is `'prompt'`, `true` or `false` */
+function assertValidApprove(config: ResolvedConfig): void {
+  const approve: unknown = config.publish?.approve
+  if (approve !== undefined && approve !== 'prompt' && typeof approve !== 'boolean') {
+    throw new ConfigOptionError('publish.approve', 'publish.approve must be \'prompt\', true or false')
+  }
+}
+
+/**
+ * `coAuthor` is `true`, `false` or `{ name, email }`: both on one line
+ * and without `<>`, as they are written in a trailer of the commit
+ */
+function assertValidCoAuthor(config: Pick<ResolvedConfig, 'coAuthor'>): void {
+  const coAuthor: unknown = config.coAuthor
+  if (coAuthor === undefined || typeof coAuthor === 'boolean') {
+    return
+  }
+
+  const { name, email } = (coAuthor ?? {}) as Record<string, unknown>
+  const isName = typeof name === 'string' && name !== '' && name === name.trim() && !/[<>\r\n]/.test(name)
+  const isEmail = typeof email === 'string' && /^[^\s@<>]+@[^\s@<>]+$/.test(email)
+  if (!isName || !isEmail) {
+    throw new ConfigOptionError('coAuthor', 'coAuthor must be true, false or { name: \'my-app[bot]\', email: \'bot@my-app.com\' }')
+  }
+}
+
+/** `credit` is `true`, `false` or `{ name, url, logo }`, with http(s) URLs */
+function assertValidCredit(config: Pick<ResolvedConfig, 'credit'>): void {
+  const credit: unknown = config.credit
+  if (credit === undefined || typeof credit === 'boolean') {
+    return
+  }
+
+  const { name, url, logo } = (credit ?? {}) as Record<string, unknown>
+  const isUrl = (value: unknown) => typeof value === 'string' && /^https?:\/\/\S+$/.test(value)
+  if (typeof name !== 'string' || !name.trim() || /[\r\n]/.test(name) || !isUrl(url) || (logo !== undefined && !isUrl(logo))) {
+    throw new ConfigOptionError('credit', 'credit must be true, false or { name: \'My app\', url: \'https://my-app.com\', logo: \'https://my-app.com/logo.svg\' } (logo is optional)')
+  }
+}
+
 function setupLogger(logLevel?: LogLevel) {
   if (logLevel) {
     logger.setLevel(logLevel)
@@ -328,6 +395,14 @@ async function resolveConfig(
     }
   }
 
+  // A local run without GITLAB_TOKEN: the token of the GitLab CLI, when it is logged in
+  if (config.tokens && !config.tokens.gitlab && config.repo?.provider === 'gitlab' && !isInCI()) {
+    config.tokens.gitlab = getGlabCliToken(config.repo.domain)
+    if (config.tokens.gitlab) {
+      logger.debug('GitLab token: the one of the GitLab CLI (glab config get token)')
+    }
+  }
+
   return config
 }
 
@@ -336,16 +411,19 @@ async function resolveConfig(
  * replaces the array of the next configs instead of being concatenated with
  * it: `bump.dependencyTypes: ['peerDependencies']` is not completed with the
  * default `dependencies`, and a resolved config merged again is not duplicated.
+ * An identity (`coAuthor`, `credit`) replaces the next one as a whole too: the
+ * name of one is never given the email or the logo of another.
  */
-const replaceArrays = createDefu((object, key, value) => {
-  if (Array.isArray(value)) {
+const replaceWholeValues = createDefu((object, key, value, namespace) => {
+  const isIdentity = namespace === '' && (key === 'coAuthor' || key === 'credit')
+  if (Array.isArray(value) || (isIdentity && isPlainObject(value))) {
     (object as Record<PropertyKey, unknown>)[key] = value
     return true
   }
 })
 
 export function mergeConfig<T>(...configs: Array<T | null | undefined>): T {
-  return replaceArrays({}, ...configs.filter(config => config != null) as Record<PropertyKey, unknown>[]) as T
+  return replaceWholeValues({}, ...configs.filter(config => config != null) as Record<PropertyKey, unknown>[]) as T
 }
 
 /**
@@ -436,6 +514,9 @@ function applyOverridesToBaseConfig(baseConfig: ResolvedRelizyConfig, overrides?
     ? getProfileOptions(getProfile(baseConfig, profile))
     : undefined
   const config = mergeConfig(overrides, profileOptions, copyPlainObjects(baseConfig)) as ResolvedRelizyConfig
+  // An application gives its identity with the overrides, often over a config already resolved
+  assertValidCoAuthor(config)
+  assertValidCredit(config)
   // The hooks of the overrides come after the ones of the config, they do not replace them
   if (overrides?.hooks) {
     config.hooks = chainHooks(baseConfig.hooks, overrides.hooks as HookConfig)
@@ -617,6 +698,10 @@ export async function loadRelizyConfig(options?: LoadRelizyConfigOptions): Promi
   assertNoRemovedOptions(results.config)
   assertValidTagBody(results.config)
   assertValidSyncRules(results.config)
+  assertValidStaged(results.config)
+  assertValidApprove(results.config)
+  assertValidCoAuthor(results.config)
+  assertValidCredit(results.config)
   validateVersionGroups(results.config as ResolvedRelizyConfig)
 
   logger.verbose('User config:', formatJson(results.config.changelog))

@@ -1,6 +1,6 @@
 ---
 title: pr-comment
-description: Post the release comment on the open pull request or merge request of the current branch.
+description: Post the release comment on the pull request or merge request of the CI run, of the current branch or of the last commit.
 keywords: relizy pr-comment, pr comment cli, pull request comment, merge request comment, pr-number
 category: CLI Reference
 tags: [cli, pr-comment, pull-request, merge-request, github, gitlab]
@@ -24,7 +24,7 @@ Its option:
 
 The [global options](./commands.md) apply:
 
-- `--pr-number <number>`: the pull request or merge request to comment, when relizy cannot find it (a pull request from a fork, a GitLab merged results pipeline, see [Finding the Pull Request](./../guide/pr-comment.md#finding-the-pull-request));
+- `--pr-number <number>`: the pull request or merge request to comment, when relizy cannot find it (a pull request from a fork outside its run, see [Finding the Pull Request](./../guide/pr-comment.md#finding-the-pull-request));
 - `--dry-run`: find the pull request (the API of the provider is called) and show the comment, without posting it;
 - `--config`, `--log-level`.
 

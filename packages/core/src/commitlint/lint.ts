@@ -3,7 +3,9 @@ import type { IgnoredCommitOptions } from './message'
 import type { RuleContext, RuleProblem, RuleSeverity } from './rules'
 import type { ChangelogChecks, CommitlintCommit, CommitlintCustomRule, CommitlintCustomRuleOutcome, CommitlintRulesConfig } from './types'
 import type { WorkspacePackage } from './workspace'
+import { getCatalogChangesBetween, getCommitCatalogChanges, referencesCatalogEntries } from '../catalogs'
 import { parseCommits } from '../commits'
+import { tryGitSync } from '../git-exec'
 import { isIgnoredCommitMessage, splitCommitMessage } from './message'
 import { BUILT_IN_RULES, normalizeRuleConfig, STRICT_HEADER_PATTERN } from './rules'
 import { suggestHeader } from './suggest'
@@ -101,6 +103,20 @@ export interface LintCommitMessageOptions<Config = unknown> extends IgnoredCommi
   files?: string[]
   /** Hash of the commit, when linting a range */
   hash?: string
+  /**
+   * Count the packages whose catalog entry the commit changes
+   * (`pnpm-workspace.yaml`, `.yarnrc.yml`, bun's root `package.json`), as the
+   * release does: `cwd` is the root of the repository, the catalogs are
+   * compared between `from` (its merge base with `to`) and `to`. By default `<hash>^` and `<hash>` with a
+   * `hash`, else `HEAD` and the index (the staged files). Needs `files`
+   */
+  catalogs?: {
+    cwd: string
+    /** Revision before the changes, e.g. the base of a pull request for its squash commit */
+    from?: string
+    /** Revision after the changes, e.g. the head of a pull request for its squash commit */
+    to?: string
+  }
   /**
    * Suggest a fixed header
    * @default true
@@ -226,14 +242,67 @@ function resolveRules<Config>(options: LintCommitMessageOptions<Config>, context
   return rules
 }
 
-function buildCommit({ parts, gitCommit, bump, files, hash, packages }: {
+/**
+ * The packages not touched by `files` whose `package.json` references a
+ * catalog entry the changes modify, read at the revision after the changes
+ */
+function getCatalogPackages({ files, hash, packages, catalogs }: {
+  files: string[]
+  hash?: string
+  packages: WorkspacePackage[]
+  catalogs: NonNullable<LintCommitMessageOptions['catalogs']>
+}): string[] {
+  const { cwd } = catalogs
+  // The index (an empty revision) when the commit does not exist yet
+  const to = catalogs.to ?? hash ?? ''
+  // From where the branches split: the changes of the target branch since then are not the ones of the commit
+  const from = catalogs.from === undefined
+    ? (hash
+        ? `${hash}^`
+        : 'HEAD')
+    : tryGitSync(['merge-base', catalogs.from, to || 'HEAD'], { cwd }) ?? catalogs.from
+  const entries = hash && catalogs.from === undefined && catalogs.to === undefined
+    ? getCommitCatalogChanges({ hash, files, cwd })
+    : getCatalogChangesBetween({ files, from, to, cwd })
+  if (entries.size === 0) {
+    return []
+  }
+
+  const touched = new Set(getPackagesOfFiles(files, packages))
+
+  return packages
+    .filter(pkg => !touched.has(pkg.name) && referencesCatalogEntries({
+      hash: to,
+      packageRelativePath: pkg.path,
+      entries,
+      cwd,
+    }))
+    .map(pkg => pkg.name)
+}
+
+/** The packages touched by `files`, then the ones reached through a catalog, in the order of `packages` */
+function getTouchedPackages(files: string[], packages: WorkspacePackage[], catalogPackages: string[]): string[] {
+  const touched = new Set([
+    ...getPackagesOfFiles(files, packages),
+    ...catalogPackages,
+  ])
+
+  return packages.filter(pkg => touched.has(pkg.name)).map(pkg => pkg.name)
+}
+
+function buildCommit({ parts, gitCommit, bump, files, hash, packages, catalogs }: {
   parts: ReturnType<typeof splitCommitMessage>
   gitCommit?: GitCommit
   bump?: SemverBumpType
   files?: string[]
   hash?: string
   packages: WorkspacePackage[]
+  catalogs?: LintCommitMessageOptions['catalogs']
 }): CommitlintCommit {
+  const catalogPackages = files && catalogs
+    ? getCatalogPackages({ files, hash, packages, catalogs })
+    : []
+
   return {
     raw: parts.raw,
     header: parts.header,
@@ -247,11 +316,14 @@ function buildCommit({ parts, gitCommit, bump, files, hash, packages }: {
     references: gitCommit?.references ?? [],
     files,
     packages: files
-      ? getPackagesOfFiles(files, packages)
+      ? getTouchedPackages(files, packages, catalogPackages)
       : undefined,
     releasedPackages: files
-      ? getPackagesOfFiles(files, packages.filter(pkg => pkg.released !== false))
+      ? getTouchedPackages(files, packages.filter(pkg => pkg.released !== false), catalogPackages)
       : undefined,
+    ...(catalogPackages.length > 0
+      ? { catalogPackages }
+      : {}),
     hash,
   }
 }
@@ -286,6 +358,7 @@ export async function lintCommitMessage<Config = unknown>(message: string, optio
     files,
     hash,
     packages,
+    catalogs: options.catalogs,
   })
 
   const changelogTitle = gitCommit

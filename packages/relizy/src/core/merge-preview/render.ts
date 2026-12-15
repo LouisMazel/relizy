@@ -1,3 +1,4 @@
+import type { ResolvedRelizyConfig } from '../config'
 import type { ReleaseOverviewGroup } from '../release-overview'
 import type { CommandNote, CommandOutcome } from '../release-ui'
 import type { MergePreviewContext } from './context'
@@ -5,6 +6,7 @@ import type { MergePreviewCommit, MergePreviewOutcome, MergePreviewPackage, Merg
 import type { MergePreviewChecks, MergePreviewProblem } from './problems'
 import type { MergePreviewSquashMode } from './squash'
 import { plural } from '@relizy/core'
+import { formatCommentCredit } from '../credit'
 import { MERGE_PREVIEW_MARKER } from '../pr-comment'
 import { describeCommitCounts, formatPackageRows } from '../release-ui'
 
@@ -19,10 +21,17 @@ export interface MergePreviewResult {
   publish: { enabled: boolean, distTag: string }
   /** Branch the release runs on: the target branch, the current one outside a pull request */
   branch: string
+  /** The merge does not release (`--next-release`): the preview is the next release, with the pull request */
+  nextRelease?: boolean
+}
+
+/** Whether the preview is the release of the merge, not the next release */
+export function isMergeRelease(result: Pick<MergePreviewResult, 'context' | 'nextRelease'>): boolean {
+  return Boolean(result.context) && !result.nextRelease
 }
 
 function getTitle(result: MergePreviewResult): string {
-  return result.context
+  return result.context && !result.nextRelease
     ? `If you merge this ${result.context.pullRequest.kind}`
     : 'The next release'
 }
@@ -79,10 +88,17 @@ function describeReason({ pkg, group, result }: { pkg: MergePreviewPackage, grou
   })
 }
 
+/** The change of a version: the new one alone for a first stable release, which compares with nothing */
+function formatVersionChange(oldVersion: string, newVersion: string): string {
+  return oldVersion === newVersion
+    ? `${code(newVersion)} (first stable)`
+    : `${code(oldVersion)} → ${code(newVersion)}`
+}
+
 function formatGroupTable(group: ReleaseOverviewGroup, outcome: MergePreviewOutcome, result: MergePreviewResult): string[] {
   const rows = group.packages.map((overviewPackage) => {
     const pkg = outcome.packages.find(candidate => candidate.name === overviewPackage.name)
-    const version = `${code(overviewPackage.oldVersion)} → ${code(overviewPackage.newVersion)}`
+    const version = formatVersionChange(overviewPackage.oldVersion, overviewPackage.newVersion)
     const why = pkg
       ? describeReason({ pkg, group, result })
       : ''
@@ -106,15 +122,19 @@ function formatOutcome(outcome: MergePreviewOutcome, result: MergePreviewResult)
   const publish = result.publish.enabled
     ? `, published with the dist-tag ${code(result.publish.distTag)}`
     : ', not published'
+  // The branch of the next release is not the target of the pull request
+  const from = result.context && result.nextRelease
+    ? ''
+    : ` from ${code(result.branch)}`
   const lines = [`relizy releases **${count} package${count === 1
     ? ''
-    : 's'}** from ${code(result.branch)}${publish}:`]
+    : 's'}**${from}${publish}:`]
 
   for (const group of overview.groups) {
     lines.push('')
     if (overview.groups.length > 1 || group.version) {
       const version = group.version
-        ? `${code(group.oldVersion ?? '')} → ${code(group.version)}`
+        ? formatVersionChange(group.oldVersion ?? '', group.version)
         : ''
       const tag = group.tag
         ? `(tag ${code(group.tag)})`
@@ -133,10 +153,11 @@ const SQUASH_LABELS: Record<MergePreviewSquashMode, string> = {
   both: 'merge method unknown',
 }
 
-function formatFooter(result: MergePreviewResult): string {
+/** Where the preview was computed, in markdown */
+function formatComputedOn(result: MergePreviewResult): string {
   const { context, plan } = result
   if (!context) {
-    return `<sub>Computed on ${code(result.branch)} by relizy</sub>`
+    return `Computed on ${code(result.branch)}`
   }
 
   const target = code(`${context.pullRequest.targetBranch}@${context.targetSha.slice(0, 7)}`)
@@ -145,9 +166,16 @@ function formatFooter(result: MergePreviewResult): string {
   if (plan) {
     parts.push(`${SQUASH_LABELS[plan.squash.mode]}: ${plan.squash.reason}`)
   }
-  parts.push('by relizy')
 
-  return `<sub>${parts.join(' · ')}</sub>`
+  return parts.join(' · ')
+}
+
+function formatFooter(result: MergePreviewResult, config: Pick<ResolvedRelizyConfig, 'credit'> & Partial<Pick<ResolvedRelizyConfig, 'repo'>>): string {
+  const credit = formatCommentCredit(config)
+
+  return `<sub>${formatComputedOn(result)}${credit
+    ? ` · by ${credit}`
+    : ''}</sub>`
 }
 
 const COMMITLINT_TITLE = 'Commits not following the commit convention'
@@ -173,7 +201,7 @@ function groupCommitlint(problems: MergePreviewProblem[]): { landing: MergePrevi
  * The merge preview in markdown: the comment of the pull request, the summary
  * of the CI job
  */
-export function formatMergePreviewMarkdown(result: MergePreviewResult): string {
+export function formatMergePreviewMarkdown(result: MergePreviewResult, config: Pick<ResolvedRelizyConfig, 'credit'> & Partial<Pick<ResolvedRelizyConfig, 'repo'>>): string {
   const { plan, checks } = result
   const lines = [MERGE_PREVIEW_MARKER, `### 🔮 ${getTitle(result)}`, '']
 
@@ -191,7 +219,7 @@ export function formatMergePreviewMarkdown(result: MergePreviewResult): string {
   }
 
   if (checks.problems.length > 0) {
-    const failing = result.context
+    const failing = isMergeRelease(result)
       ? 'The release of the merge would fail'
       : 'The next release would fail'
     lines.push('', `#### ❌ ${failing}`, '', ...checks.problems.map(problem => `- ${problem.message}`))
@@ -212,7 +240,7 @@ export function formatMergePreviewMarkdown(result: MergePreviewResult): string {
     lines.push('', ...checks.warnings.map(warning => `> ⚠️ ${warning}`))
   }
 
-  lines.push('', formatFooter(result))
+  lines.push('', formatFooter(result, config))
 
   return lines.join('\n')
 }
@@ -245,7 +273,9 @@ function getGroupLines({ group, outcome, result }: { group: ReleaseOverviewGroup
       name: overviewPackage.private
         ? `${overviewPackage.name} (private)`
         : overviewPackage.name,
-      oldVersion: overviewPackage.oldVersion,
+      oldVersion: overviewPackage.oldVersion === overviewPackage.newVersion
+        ? 'first stable'
+        : overviewPackage.oldVersion,
       newVersion: overviewPackage.newVersion,
       reason: pkg
         ? describeTerminalReason({ pkg, group, result })
@@ -300,10 +330,7 @@ function hasPublishedPackages(group: ReleaseOverviewGroup): boolean {
 
 /** Where the preview was computed, in plain text */
 function getTerminalFooter(result: MergePreviewResult): string {
-  return formatFooter(result)
-    .replace(/<\/?sub>/g, '')
-    .replaceAll('`', '')
-    .replace(/ (?:· )?by relizy$/, '')
+  return formatComputedOn(result).replaceAll('`', '')
 }
 
 /**
@@ -344,7 +371,7 @@ export function getMergePreviewTerminalOutput(result: MergePreviewResult): Requi
 
   if (checks.problems.length > 0) {
     notes.push({
-      title: result.context
+      title: isMergeRelease(result)
         ? 'The release of the merge would fail'
         : 'The next release would fail',
       lines: checks.problems.map(problem => `✖ ${problem.message}`),
@@ -401,9 +428,13 @@ export function getMergePreviewStatusDescription(result: MergePreviewResult): st
 
   const packages = plan?.outcome.packages ?? []
   if (packages.length === 0) {
-    return 'The merge releases nothing'
+    return result.nextRelease
+      ? 'The next release releases nothing'
+      : 'The merge releases nothing'
   }
 
   const versions = packages.map(pkg => `${pkg.name}@${pkg.newVersion}`).join(', ')
-  return truncate(`Releases ${versions}${plan?.squashOutcome ? ' (other versions with a squash merge)' : ''}`, 140)
+  return truncate(`${result.nextRelease
+    ? 'Next release: '
+    : 'Releases '}${versions}${plan?.squashOutcome ? ' (other versions with a squash merge)' : ''}`, 140)
 }

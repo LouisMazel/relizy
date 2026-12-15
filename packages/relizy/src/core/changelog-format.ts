@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { execPromise, logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
 import { clearGitCache, getPosixRelativePath } from '@relizy/core'
+import { limitOutputLines } from './command-output'
 import { getExecCommand } from './npm-registry'
 import { reportProgress, reportStepNote } from './progress'
 
@@ -112,6 +113,11 @@ export function resolveFormatCommand({ config, files }: { config: ResolvedRelizy
   }
 }
 
+/** What the formatter says, without the command (it lists every changelog) */
+function getFormatterOutput(error: unknown): string {
+  return limitOutputLines(getErrorMessage(error).split('\n').filter(line => !line.startsWith('Command failed:'))).join('\n')
+}
+
 /**
  * Format the changelogs written (see `resolveFormatCommand()`). The failure of
  * a detected formatter is only a warning: the changelogs are written.
@@ -147,8 +153,13 @@ export async function executeFormatCmd({
   logger.debug(`Running format command: ${format.command}`)
 
   try {
-    await execPromise(format.command, {
+    // The errors of a formatter are on its standard output: on the error one, they are in the error thrown
+    await execPromise(format.formatter
+      ? `${format.command} 1>&2`
+      : format.command, {
       noStderr: true,
+      // Told below, without the command nor the stack
+      noError: true,
       noStdout: true,
       logLevel: config.logLevel,
       cwd: config.cwd,
@@ -164,7 +175,7 @@ export async function executeFormatCmd({
       throw new Error(`Format command failed: ${getErrorMessage(error)}`, { cause: error })
     }
 
-    logger.warn(`The changelogs were not formatted, ${format.formatter} failed: set changelog.formatCmd to choose the command, or false to skip the formatting\n${getErrorMessage(error)}`)
+    logger.warn(`The changelogs may not be formatted, ${format.formatter} failed\n${getFormatterOutput(error)}\n\nFix it, set changelog.formatCmd to choose the command, or false to skip the formatting`)
   }
   finally {
     clearGitCache()

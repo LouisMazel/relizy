@@ -163,6 +163,22 @@ describe('Given the relizy CLI', () => {
       expect(result.stdout).toContain('✖ Added stuff')
     }, 30_000)
 
+    it('Then prints only the JSON on stdout, the logs on stderr', () => {
+      const result = run('--log-level', 'debug', 'commitlint', '--format', 'json', '--message', 'feat: add the commitlint command')
+
+      expect(result.status).toBe(0)
+      expect(JSON.parse(result.stdout)).toMatchObject({ valid: true, errorCount: 0 })
+      expect(result.stderr).not.toBe('')
+    }, 30_000)
+
+    it('Then prints the whole JSON of an invalid message, even a long one', () => {
+      const message = `Added ${'stuff '.repeat(15_000)}`
+      const result = run('commitlint', '--format', 'json', '--message', message)
+
+      expect(result.status).toBe(1)
+      expect(JSON.parse(result.stdout)).toMatchObject({ valid: false })
+    }, 30_000)
+
     it('Then prints an expected error without stack trace', () => {
       // The config of the repository is silent
       const result = run('--log-level', 'default', 'commitlint', '--from', 'origin/unknown-ref')

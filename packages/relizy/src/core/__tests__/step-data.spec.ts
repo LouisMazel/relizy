@@ -2,7 +2,7 @@ import type { RelizyEvent } from '../events'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { createMockConfig, createMockPackageInfo } from '../../../tests/mocks'
 import { runWithEvents } from '../events'
-import { emitStepItem, getBumpStepData, getProviderReleaseStepData, getSocialStepData, recordChangelogFile, recordPrComment, recordPublishedPackage, recordReleaseCommit, takeChangelogFiles, takeCommitAndTagStepData, takePrCommentStepData, takePublishStepData } from '../step-data'
+import { emitStepItem, getBumpStepData, getPrCommentStepData, getProviderReleaseStepData, getSocialStepData, recordChangelogFile, recordPublishedPackage, recordReleaseCommit, takeChangelogFiles, takeCommitAndTagStepData, takePublishStepData } from '../step-data'
 
 describe('Given the data of the steps', () => {
   describe('When a bump bumps nothing', () => {
@@ -102,15 +102,12 @@ describe('Given the data of the steps', () => {
   })
 
   describe('When a pull request is commented', () => {
-    it('Then gives it once, then nothing', () => {
-      recordPrComment({ number: 12, url: 'https://github.com/acme/app/pull/12' })
+    it('Then gives it, with why it is not commented', () => {
+      const pr = { number: 12, url: 'https://github.com/acme/app/pull/12' }
 
-      expect(takePrCommentStepData(true)).toEqual({ posted: true, number: 12, url: 'https://github.com/acme/app/pull/12' })
-      expect(takePrCommentStepData(false)).toEqual({ posted: false })
-
-      recordPrComment({ number: 13, url: 'https://github.com/acme/app/pull/13' })
-      recordPrComment(null)
-      expect(takePrCommentStepData(false)).toEqual({ posted: false })
+      expect(getPrCommentStepData({ posted: true, pr })).toEqual({ posted: true, ...pr })
+      expect(getPrCommentStepData({ posted: false, pr, reason: 'no token' })).toEqual({ posted: false, ...pr, reason: 'no token' })
+      expect(getPrCommentStepData({ posted: false })).toEqual({ posted: false })
     })
   })
 
@@ -177,14 +174,12 @@ describe('Given the data of the steps', () => {
         await sleep(delay)
         recordPublishedPackage({ name, version: '1.0.0', status: 'published' })
         recordReleaseCommit({ hash: name, message: `chore(release): ${name}` })
-        recordPrComment({ number: delay, url: `https://github.com/acme/${name}/pull/${delay}` })
         await sleep(delay)
 
         return {
           changelogs: takeChangelogFiles().files.map(file => file.packageName),
           published: takePublishStepData(config, { dryRun: false }).packages.map(pkg => pkg.name),
           commit: takeCommitAndTagStepData([]).commit?.hash,
-          pr: takePrCommentStepData(true).number,
         }
       })
 
@@ -197,13 +192,11 @@ describe('Given the data of the steps', () => {
         changelogs: ['app-a'],
         published: ['app-a'],
         commit: 'app-a',
-        pr: 20,
       })
       expect(second).toEqual({
         changelogs: ['app-b'],
         published: ['app-b'],
         commit: 'app-b',
-        pr: 5,
       })
     })
 

@@ -1,7 +1,7 @@
 import type { CoreLogger } from './types'
 import { isPushRejectedAsBehind } from './ci'
 import { clearGitCache } from './git-cache'
-import { formatGitCommand, runGit } from './git-exec'
+import { formatGitCommand, getGitFetchArgs, runGit } from './git-exec'
 import { isAncestor } from './git-refs'
 
 /**
@@ -67,12 +67,7 @@ async function fetchBranch({ cwd, remote, branch }: { cwd: string, remote: strin
   const trackingRef = `refs/remotes/${remote}/${branch}`
 
   try {
-    await runGit([
-      'fetch',
-      '--quiet',
-      remote,
-      `+refs/heads/${branch}:${trackingRef}`,
-    ], { cwd })
+    await runGit(getGitFetchArgs(['--quiet', remote, `+refs/heads/${branch}:${trackingRef}`]), { cwd })
   }
   catch (error) {
     const { stderr } = error as { stderr?: unknown }

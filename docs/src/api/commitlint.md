@@ -50,7 +50,7 @@ if (errorCount > 0) {
 function lintCommitMessage(message: string, options: LintCommitMessageOptions): Promise<CommitlintResult>
 ```
 
-Lints a single message with the [rules](./../commitlint/rules.md) of the config, without output. `options.config` is required (from [`loadRelizyConfig()`](./load-relizy-config.md)); `files` (the changed files, relative to the root) decides the packages of the commit and its allowed scopes, `suggest: false` skips the suggested header.
+Lints a single message with the [rules](./../commitlint/rules.md) of the config, without output. `options.config` is required (from [`loadRelizyConfig()`](./load-relizy-config.md)); `files` (the changed files, relative to the root) decides the packages of the commit and its allowed scopes, with the packages using a [catalog](./../guide/dependency-management.md#catalogs) entry they change, read at `hash` or, without it, in the staged files (`catalogs: false` skips them); `suggest: false` skips the suggested header.
 
 The result has:
 
