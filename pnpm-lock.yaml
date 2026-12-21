@@ -249,10 +249,10 @@ importers:
         specifier: ^1.15.0
         version: 1.15.0(supports-color@7.2.0)
       vue-router:
-        specifier: ^5.7.2
+        specifier: ^5.7.5
         version: 5.7.5(@vue/compiler-sfc@3.5.47)(esbuild@0.28.2)(rolldown@1.5.1)(rollup@4.67.4)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1))(vue@3.5.47(typescript@6.0.3))
       vue-tsc:
-        specifier: ^3.4.2
+        specifier: ^3.4.3
         version: 3.4.3(typescript@6.0.3)
 
   packages/core:
@@ -359,11 +359,11 @@ importers:
         version: 7.8.6
     devDependencies:
       '@modelcontextprotocol/sdk':
-        specifier: ^1.32.2
-        version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
+        specifier: ^1.32.3
+        version: 1.32.3(supports-color@7.2.0)(zod@4.6.7)
       '@slack/web-api':
-        specifier: 8.9.0
-        version: 8.9.0
+        specifier: 8.10.0
+        version: 8.10.0
       '@types/mdast':
         specifier: ^4.0.4
         version: 4.0.4
@@ -380,7 +380,7 @@ importers:
         specifier: 0.2.0-beta.9
         version: 0.2.0-beta.9(libphonenumber-js@1.13.18)
       ai:
-        specifier: ^7.1.8
+        specifier: ^7.1.14
         version: 7.1.14(zod@4.6.7)
       memfs:
         specifier: ^4.80.1
@@ -1303,8 +1303,8 @@ packages:
       vite: '>=6.0.0 <9.0.0'
       vue: '>=3.5.0 <4.0.0'
 
-  '@modelcontextprotocol/sdk@1.32.2':
-    resolution: {integrity: sha512-SWsVtH/0vULSQStoZ6xxH2K09Li8fXYTMC64ZeogCdpZ3XSi1eCPOByV1OpuJxuI3OcmHhosDWYyii07tpPsLw==}
+  '@modelcontextprotocol/sdk@1.32.3':
+    resolution: {integrity: sha512-S6tReHTa9RR8WYYnofFPnLG4nqKWAQV6Oso4565HRMaPf0UwwMnfjM1SM+7wwVWhnleXTxuf0C1C6CAqUjE90w==}
     engines: {node: '>=18'}
     peerDependencies:
       '@cfworker/json-schema': ^4.1.1
@@ -2007,8 +2007,8 @@ packages:
     resolution: {integrity: sha512-6It3maxpJFEwTyAJV8JN1ndz8egTo/p94+GnMvUB6v1g3oA872TUUDzyHg9u277F2819szodSpmXpNHeOYmwsA==}
     engines: {node: '>= 20', npm: '>=9.6.4'}
 
-  '@slack/web-api@8.9.0':
-    resolution: {integrity: sha512-fBShGna1x1U1leMmMyI/OzBTvioqibimavOxiwZeW34UiMKHSVgxduI5XR96Y+kBIlLAf+gfLPfy5X9/W8p6IQ==}
+  '@slack/web-api@8.10.0':
+    resolution: {integrity: sha512-MuLiYxql02pbyaT60/DQVAklY/TMh9vifprFzTeWkv2gDqoECEzkf1FvWRIDqcPFUU8TyHeQgZyglnxrpBp6QA==}
     engines: {node: '>= 20', npm: '>=9.6.4'}
 
   '@sonarsource/analyzer-commons-configurations@2.31.0-5284':
@@ -6219,7 +6219,7 @@ snapshots:
       vite: 8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.16)(yaml@2.9.1)
       vue: 3.5.47(typescript@6.0.3)
 
-  '@modelcontextprotocol/sdk@1.32.2(supports-color@7.2.0)(zod@4.6.7)':
+  '@modelcontextprotocol/sdk@1.32.3(supports-color@7.2.0)(zod@4.6.7)':
     dependencies:
       '@hono/node-server': 2.1.6(hono@4.13.16)
       ajv: 8.20.0
@@ -6662,7 +6662,7 @@ snapshots:
 
   '@slack/types@3.6.0': {}
 
-  '@slack/web-api@8.9.0':
+  '@slack/web-api@8.10.0':
     dependencies:
       '@slack/logger': 5.0.0
       '@slack/types': 3.6.0
