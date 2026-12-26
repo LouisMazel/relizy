@@ -1,5 +1,34 @@
 # Changelog
 
+## @relizy/core@2.6.0-beta.15 (2026-12-26)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.14...@relizy/core@2.6.0-beta.15)
+
+### 🚀 Features
+
+- **core:** List the commits of long-lived branches and keep the order of the version groups in the changelogs ([#279](https://github.com/LouisMazel/relizy/pull/279))
+
+  `isLongLivedBranch()` tells whether a branch stays after its merge (`develop`, `main`, `release/*`...), and `getMergedPullRequests()` gives the `branch` and the `owner` of each pull request when its merge commit names them.
+
+- **core:** Write release notes for the users of a product, and choose the changelogs the AI rewrites ([#281](https://github.com/LouisMazel/relizy/pull/281))
+
+  `formatChangelogEntry()` writes the line of a change on its own, with or without its scope, its references and its body, for a document that has its own sections:
+
+  ```ts
+  import type { GitCommit } from '@relizy/core'
+  import { formatChangelogEntry } from '@relizy/core'
+
+  export function toLines(commits: GitCommit[]): string[] {
+    return commits.map(commit => formatChangelogEntry({ commit, scope: false, references: false }))
+  }
+  ```
+
+  `readChangedCode()` also takes a list of directories in `path`, and `redactSecrets()` keeps the regular expressions instead of emptying them.
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## @relizy/core@2.6.0-beta.14 (2026-12-14)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/@relizy/core@2.6.0-beta.13...@relizy/core@2.6.0-beta.14)

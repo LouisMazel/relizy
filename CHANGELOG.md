@@ -1,5 +1,26 @@
 # Changelog
 
+## v2.5.0-beta.22 (2026-12-26)
+
+[compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.21...v2.5.0-beta.22)
+
+### 🚀 Features
+
+- **relizy:** Write release notes for the users of a product, and choose the changelogs the AI rewrites ([#281](https://github.com/LouisMazel/relizy/pull/281))
+
+### 🩹 Fixes
+
+- **deps:** Fix GHSA-p4f5-76q4-ffq7 in vite ([#273](https://github.com/LouisMazel/relizy/pull/273))
+- **relizy:** List the commits of long-lived branches and keep the order of the version groups in the changelogs ([#279](https://github.com/LouisMazel/relizy/pull/279))
+
+### 📦 Build
+
+- **deps:** Update oxc-parser to 0.163.0 ([#276](https://github.com/LouisMazel/relizy/pull/276))
+
+### ❤️ Contributors
+
+- LouisMazel ([@LouisMazel](https://github.com/LouisMazel))
+
 ## v2.5.0-beta.21 (2026-12-15)
 
 [compare changes](https://github.com/LouisMazel/relizy/compare/v2.5.0-beta.20...v2.5.0-beta.21)
