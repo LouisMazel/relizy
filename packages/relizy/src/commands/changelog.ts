@@ -1,6 +1,7 @@
 import type { GitCommit } from '@relizy/core'
 import type { ResolvedRelizyConfig } from '../core'
 import type { BumpResultTruthy, ChangelogConfig, ChangelogOptions, PackageBase } from '../types'
+import { join } from 'node:path'
 import { logger } from '@maz-ui/node'
 import { aggregateIndependentChangelogs, extractVersionFromTag, plural, withGitCache } from '@relizy/core'
 import { assertVersionGroupsOption, executeFormatCmd, executeHook, generateChangelog, getKnownReleaseVersions, getPackagesOrBumpedPackages, getReleaseTargets, getRootPackage, loadRelizyConfig, readPackageJson, resolveTags, writeChangelogToFile } from '../core'
@@ -44,22 +45,36 @@ function getAIRewrite({ config, isRoot = false, packageName, packagePath, projec
   })
 }
 
+/** The writes of the root `CHANGELOG.md`, one per version group, run once every group has generated its changelogs */
+type RootWrites = (() => void)[]
+
 /**
  * Write the changelog entry of a package (only shown in dry-run), recorded for
- * the data of the step: its path
+ * the data of the step: its path. With `rootWrites`, it is written later.
  */
-function writeChangelog({ config, pkg, changelog, dryRun }: {
+function writeChangelog({ config, pkg, changelog, dryRun, rootWrites }: {
   config: ResolvedRelizyConfig
   pkg: Parameters<typeof writeChangelogToFile>[0]['pkg']
   changelog: string
   dryRun: boolean
+  rootWrites?: RootWrites
 }): string {
-  const path = writeChangelogToFile({
-    cwd: config.cwd,
-    pkg,
-    changelog,
-    dryRun,
-  })
+  const path = join(pkg.path, 'CHANGELOG.md')
+  const write = () => {
+    writeChangelogToFile({
+      cwd: config.cwd,
+      pkg,
+      changelog,
+      dryRun,
+    })
+  }
+
+  if (rootWrites) {
+    rootWrites.push(write)
+  }
+  else {
+    write()
+  }
 
   recordChangelogFile({
     file: relativePath(config.cwd, path),
@@ -74,11 +89,13 @@ async function generateIndependentRootChangelog({
   packages,
   config,
   dryRun,
+  rootWrites,
   getPackageChangelog,
 }: {
   packages: PackageBase[]
   config: ResolvedRelizyConfig
   dryRun: boolean
+  rootWrites: RootWrites
   /** The changelog of a package, generated once for its file and the root one */
   getPackageChangelog: (pkg: PackageBase) => Promise<string>
 }): Promise<string | undefined> {
@@ -115,13 +132,14 @@ async function generateIndependentRootChangelog({
     pkg: rootPackageRead,
     changelog: aggregatedChangelog,
     dryRun,
+    rootWrites,
   })
 
   if (dryRun) {
     showPreview({ title: 'Root changelog', content: aggregatedChangelog })
   }
   else {
-    logger.debug('Aggregated root changelog written')
+    logger.debug('Aggregated root changelog generated')
   }
 
   return changelogPath
@@ -133,9 +151,11 @@ async function generateSimpleRootChangelog({
   force,
   suffix,
   bumpResult,
+  rootWrites,
 }: {
   config: ResolvedRelizyConfig
   dryRun: boolean
+  rootWrites: RootWrites
   force: boolean
   suffix: string | undefined
   bumpResult: BumpResultTruthy | undefined
@@ -198,6 +218,7 @@ async function generateSimpleRootChangelog({
     changelog: rootChangelog,
     pkg: rootPackage,
     dryRun,
+    rootWrites,
   })
 
   if (dryRun) {
@@ -208,7 +229,7 @@ async function generateSimpleRootChangelog({
     })
   }
   else {
-    logger.debug('Root changelog written')
+    logger.debug('Root changelog generated')
   }
 
   return changelogPath
@@ -224,8 +245,10 @@ async function generateChangelogs({
   dryRun,
   force,
   suffix,
+  rootWrites,
 }: {
   config: ResolvedRelizyConfig
+  rootWrites: RootWrites
   bumpResult: BumpResultTruthy | undefined
   dryRun: boolean
   force: boolean
@@ -272,6 +295,7 @@ async function generateChangelogs({
           packages,
           config,
           dryRun,
+          rootWrites,
           getPackageChangelog,
         })
       : await generateSimpleRootChangelog({
@@ -280,6 +304,7 @@ async function generateChangelogs({
           bumpResult,
           suffix,
           force,
+          rootWrites,
         })
   }
   else {
@@ -411,25 +436,36 @@ async function writeChangelogs({ config, options, dryRun }: {
 
   const written: string[] = []
 
-  for (const target of getReleaseTargets({
-    config,
-    bumpResult: options.bumpResult,
-    only: options.groups,
-    nothing: 'no changelog to generate',
-  })) {
-    if (target.group) {
-      // The --ai/--no-ai option wins over the ai options of the group
-      applyAIOverride(target.config, options.ai, { changelog: true })
-      logger.debug(`Generating changelogs of version group "${target.group.name}"`)
-    }
+  const rootWrites: RootWrites = []
 
-    written.push(...await generateChangelogs({
-      config: target.config,
-      bumpResult: target.bumpResult,
-      dryRun,
-      force: options.force ?? false,
-      suffix: options.suffix ?? target.config.bump.suffix,
-    }))
+  try {
+    for (const target of getReleaseTargets({
+      config,
+      bumpResult: options.bumpResult,
+      only: options.groups,
+      nothing: 'no changelog to generate',
+    })) {
+      if (target.group) {
+        // The --ai/--no-ai option wins over the ai options of the group
+        applyAIOverride(target.config, options.ai, { changelog: true })
+        logger.debug(`Generating changelogs of version group "${target.group.name}"`)
+      }
+
+      written.push(...await generateChangelogs({
+        config: target.config,
+        bumpResult: target.bumpResult,
+        dryRun,
+        force: options.force ?? false,
+        suffix: options.suffix ?? target.config.bump.suffix,
+        rootWrites,
+      }))
+    }
+  }
+  finally {
+    // Each entry goes to the top of the file: the last one written is the first group
+    for (const write of rootWrites.toReversed()) {
+      write()
+    }
   }
 
   logger.debug(`Generated ${written.length} changelog(s)`)

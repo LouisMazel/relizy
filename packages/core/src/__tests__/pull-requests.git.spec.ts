@@ -127,6 +127,16 @@ describe('Given pull requests merged with a merge commit', () => {
       expect(getMergedPullRequests({ from: 'v1.0.0', cwd: repository.cwd, owner: 'Jane' })).toHaveLength(0)
     })
 
+    it('Then keeps the one its merge commit does not name, without branch', () => {
+      merge('develop', ['feat: a'], ['chore: release (#13)'])
+      expect(read()).toEqual([expect.not.objectContaining({ branch: expect.anything() })])
+    })
+
+    it('Then gives the branch and the owner of the others', () => {
+      merge('branch', ['feat: a'], ['Merge pull request #12 from jane/branch', 'feat: add OAuth'])
+      expect(read()).toEqual([expect.objectContaining({ branch: 'branch', owner: 'jane' })])
+    })
+
     it('Then knows the branches given', () => {
       merge('integration', ['feat: a'], ['Merge pull request #13 from owner/integration', 'chore: release'])
       expect(getMergedPullRequests({

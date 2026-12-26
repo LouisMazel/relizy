@@ -5,7 +5,7 @@ import { AsyncLocalStorage } from 'node:async_hooks'
 import { readFileSync } from 'node:fs'
 import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
-import { getMergedPullRequests, groupCommitsByPullRequest, NEW_PACKAGE_MARKER } from '@relizy/core'
+import { getMergedPullRequests, groupCommitsByPullRequest, isLongLivedBranch, mapWithConcurrency, NEW_PACKAGE_MARKER } from '@relizy/core'
 import fastGlob from 'fast-glob'
 import { getEventContext, getRunState } from './events'
 import { getProviderApi } from './merge-preview/api'
@@ -28,13 +28,30 @@ export function withPendingPullRequest<T>(pullRequest: MergedPullRequest | undef
 
 const PULL_REQUESTS = Symbol('pull requests')
 
-interface PullRequestText {
+interface PullRequestDetails {
   title?: string
   description?: string
+  branch?: string
+  /** The owner of the branch, on GitHub */
+  owner?: string
+  /** Why it could not be read */
+  error?: string
 }
 
+interface PullRequestResponse {
+  title?: string
+  /** GitHub */
+  body?: string | null
+  head?: { ref?: string, user?: { login?: string } | null }
+  /** GitLab */
+  description?: string | null
+  source_branch?: string
+}
+
+const API_CONCURRENCY = 8
+
 /** The pull request read from the API, with a token: empty without one, or when it cannot be read */
-async function fetchPullRequest(config: ResolvedRelizyConfig, number: number): Promise<PullRequestText> {
+async function fetchPullRequest(config: ResolvedRelizyConfig, number: number): Promise<PullRequestDetails> {
   const provider = config.repo?.provider
   const api = provider === 'github' || provider === 'gitlab'
     ? getProviderApi(config, provider)
@@ -44,23 +61,29 @@ async function fetchPullRequest(config: ResolvedRelizyConfig, number: number): P
   }
 
   try {
-    const { title, body, description } = await api.request<{ title?: string, body?: string | null, description?: string | null }>('GET', `${provider === 'github'
+    const { title, body, description, head, source_branch: sourceBranch } = await api.request<PullRequestResponse>('GET', `${provider === 'github'
       ? '/pulls'
       : '/merge_requests'}/${number}`)
 
-    return { title, description: (body ?? description) || undefined }
+    return {
+      title,
+      description: (body ?? description) || undefined,
+      branch: head?.ref ?? sourceBranch,
+      owner: head?.user?.login,
+    }
   }
   catch (error) {
     logger.debug(`Cannot read the pull request ${number}: ${getErrorMessage(error)}`)
-    return {}
+    // The request and its status, without the response
+    return { error: getErrorMessage(error).split(/[\n{]/)[0]!.trim() }
   }
 }
 
 /** Read once per run, for every changelog */
-function readPullRequest(config: ResolvedRelizyConfig, { number }: MergedPullRequest): Promise<PullRequestText> {
+function readPullRequest(config: ResolvedRelizyConfig, { number }: MergedPullRequest): Promise<PullRequestDetails> {
   const pullRequests = getEventContext()
-    ? getRunState(PULL_REQUESTS, () => new Map<number, Promise<PullRequestText>>())
-    : new Map<number, Promise<PullRequestText>>()
+    ? getRunState(PULL_REQUESTS, () => new Map<number, Promise<PullRequestDetails>>())
+    : new Map<number, Promise<PullRequestDetails>>()
   const pullRequest = pullRequests.get(number) ?? fetchPullRequest(config, number)
   pullRequests.set(number, pullRequest)
 
@@ -133,6 +156,44 @@ export async function getPullRequestDescription(config: ResolvedRelizyConfig, pu
     : undefined
 }
 
+const BRANCH_WARNED = Symbol('unreadable branch of a pull request')
+
+/** Once per run: a refused token fails for every pull request */
+function warnUnreadableBranch({ reference }: MergedPullRequest, error: string): void {
+  const state = getEventContext()
+    ? getRunState(BRANCH_WARNED, () => ({ warned: false }))
+    : { warned: false }
+  if (!state.warned) {
+    state.warned = true
+    logger.warn(`Cannot read the branch of the pull request ${reference}, grouped into one line: if it merges a long-lived branch (develop...), its commits are not listed. The token must be able to read the pull requests (${error})`)
+  }
+}
+
+/**
+ * A merged pull request with what its merge commit does not say, its title or
+ * its branch, from the API with a token
+ */
+async function completePullRequest(config: ResolvedRelizyConfig, pullRequest: MergedPullRequest): Promise<MergedPullRequest> {
+  // On GitLab, the `#12` ending a title is an issue
+  const isBranchReadable = config.repo?.provider !== 'gitlab' || pullRequest.reference.startsWith('!')
+  if (pullRequest.title && (pullRequest.branch || !isBranchReadable)) {
+    return pullRequest
+  }
+
+  const { title, branch, owner, error } = await readPullRequest(config, pullRequest)
+  // Without title, its commits are listed
+  if (error && pullRequest.title) {
+    warnUnreadableBranch(pullRequest, error)
+  }
+
+  return {
+    ...pullRequest,
+    title: pullRequest.title ?? title,
+    // The branch of the merge commit comes with its owner
+    ...(!pullRequest.branch && { branch, owner }),
+  }
+}
+
 /** The branches of `sync.rules` stay after their merge: merging one is not a pull request of its own */
 function getLongLivedBranches(config: ResolvedRelizyConfig): string[] {
   return (config.sync?.rules ?? []).flatMap(rule => [rule.from, ...rule.to])
@@ -154,6 +215,12 @@ export async function groupChangelogCommits({ commits, config, packagePath, from
     return commits
   }
 
+  const longLivedBranches = getLongLivedBranches(config)
+  const repoOwner = config.repo?.provider === 'github'
+    ? config.repo.repo?.split('/')[0]
+    : undefined
+  const isLongLived = ({ branch, owner }: MergedPullRequest) => isLongLivedBranch({ branch, owner, repoOwner, longLivedBranches })
+
   const merged = getMergedPullRequests({
     // A new package has commits from the whole history
     from: from === NEW_PACKAGE_MARKER
@@ -161,28 +228,29 @@ export async function groupChangelogCommits({ commits, config, packagePath, from
       : from,
     to,
     cwd: config.cwd,
-    longLivedBranches: getLongLivedBranches(config),
-    owner: config.repo?.provider === 'github'
-      ? config.repo.repo?.split('/')[0]
-      : undefined,
+    longLivedBranches,
+    owner: repoOwner,
   })
 
   const hashes = new Set(commits.map(({ hash }) => hash))
-  const pullRequests = await Promise.all(merged
-    .filter(pullRequest => pullRequest.hashes.some(hash => hashes.has(hash)))
-    .map(async (pullRequest) => {
-      const title = pullRequest.title ?? (await readPullRequest(config, pullRequest)).title
-      return title
-        ? { ...pullRequest, title }
-        : pullRequest
-    }))
+  const read = await mapWithConcurrency(
+    merged.filter(({ hashes: own, mergeHash }) => hashes.has(mergeHash) || own.some(hash => hashes.has(hash))),
+    API_CONCURRENCY,
+    pullRequest => completePullRequest(config, pullRequest),
+  )
+  const pullRequests = read.filter(pullRequest => !isLongLived(pullRequest))
+  // Named after the title of its pull request, the merge of a long-lived branch is not a change
+  const longLivedMerges = new Set(read.filter(isLongLived).map(({ mergeHash }) => mergeHash))
 
   // The pull requests already merged into the branch of the pending one keep their commits
-  const pending = pendingPullRequest.getStore()
+  const store = pendingPullRequest.getStore()
+  const pending = store && !isLongLived(store)
+    ? store
+    : undefined
   const owned = new Set(pullRequests.flatMap(pullRequest => pullRequest.hashes))
 
   return groupCommitsByPullRequest({
-    commits,
+    commits: commits.filter(({ hash }) => !hash || !longLivedMerges.has(hash)),
     pullRequests: pending
       ? [
           ...pullRequests,

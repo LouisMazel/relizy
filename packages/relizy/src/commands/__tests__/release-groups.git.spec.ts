@@ -120,6 +120,24 @@ describe('Given a release with version groups on a real git repository', () => {
       expect(existsSync(join(releaseRepo.cwd, 'shared/login/CHANGELOG.md'))).toBe(false)
     })
 
+    it('Then the root changelog has the groups in their declaration order, above the previous releases', async () => {
+      writeFileSync(join(releaseRepo.cwd, 'CHANGELOG.md'), '# Changelog\n\n## v6.19.1\n')
+      writeConfig({ headerOptions: ', changelog: { rootChangelog: true }' })
+      git('add', '-A')
+      git('commit', '--no-verify', '-m', 'chore: root changelog')
+
+      await release({ yes: true })
+
+      const titles = readFileSync(join(releaseRepo.cwd, 'CHANGELOG.md'), 'utf8').match(/^(?:## |\*\*Multiple).*/gm)
+      expect(titles).toEqual([
+        '## v6.19.1...v6.20.0',
+        expect.stringContaining('**Multiple Packages Updated**'),
+        '## @scope/nav@1.2.0...@scope/nav@2.0.0',
+        '## v6.19.1',
+      ])
+      expect(git('status', '--porcelain')).toBe('')
+    })
+
     it('Then only releases the group with new commits on the next release', async () => {
       await release({ yes: true })
       commitFile('shared/login/form.js', 'fix(login): fix the form')

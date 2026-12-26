@@ -114,7 +114,7 @@ function getVersionsKey(outcome: MergePreviewOutcome): string {
 
 /** The pull request as its merge commit will record it, for `changelog.groupByPr` */
 function getPendingPullRequest(context?: MergePreviewContext): MergedPullRequest | undefined {
-  const { number, title, provider } = context?.pullRequest ?? {}
+  const { number, title, provider, sourceBranch, sourceOwner } = context?.pullRequest ?? {}
 
   return number && title
     ? {
@@ -123,6 +123,8 @@ function getPendingPullRequest(context?: MergePreviewContext): MergedPullRequest
           ? '!'
           : '#'}${number}`,
         title,
+        branch: sourceBranch,
+        owner: sourceOwner,
         hashes: context!.commits,
       }
     : undefined

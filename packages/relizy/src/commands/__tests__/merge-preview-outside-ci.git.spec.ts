@@ -170,6 +170,31 @@ describe('Given the merge preview of a pull request run outside its pipeline, wi
       useConfig(`, repo: { provider: 'github', domain: 'github.com', repo: 'test/repo' }`)
     })
 
+    it.each([
+      ['develop', '- The api', '- The release'],
+      ['feature', '- The release', '- The api'],
+    ])('Then with groupByPr, the changelog of the pull request of %s has the line of its release', async (ref, line, otherLine) => {
+      vi.stubEnv('RELIZY_GITHUB_TOKEN', 'gh-token')
+      useConfig(`, changelog: { groupByPr: true }, repo: { provider: 'github', domain: 'github.com', repo: 'test/repo' }`)
+      mockApi((url, method) => url.endsWith('/pulls/7')
+        ? {
+            json: {
+              number: 7,
+              state: 'open',
+              title: 'feat: the release',
+              base: { ref: 'main' },
+              head: { sha: headSha, ref, user: { login: 'test' } },
+            },
+          }
+        : github(url, method))
+
+      const report = await mergePreview({ prNumber: 7, comment: false, check: false, changelog: true })
+
+      const content = report.mergePreview?.changelogs?.[0]?.content
+      expect(content).toContain(line)
+      expect(content).not.toContain(otherLine)
+    })
+
     it('Then without prNumber, nothing is read nor posted, as before', async () => {
       vi.stubEnv('RELIZY_GITHUB_TOKEN', 'gh-token')
       const fetch = mockApi(github)

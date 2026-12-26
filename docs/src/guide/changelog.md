@@ -89,7 +89,7 @@ With [`changelog.groupByPr`](./../config/changelog.md#groupbypr) (`false` by def
 - **Title**: read from the merge commit, else from the GitHub or GitLab API with a token. Without it, the commits are listed.
 - **Breaking changes**: they keep their own line, with how to migrate.
 - **Packages**: a pull request changing several packages is in the changelog of each, with the type and the scope of the title when a commit of the package has them, else the strongest type and the scope of its commits. The line keeps the title of the pull request; with the [AI](./ai-changelog.md), the model also gets the messages of the commits of the package, even of a single one when the title says something else, to write what changed in it.
-- **Long-lived branches**: merging `develop` into `main` is not a pull request of its own, the ones merged into `develop` are. Known: `main`, `master`, `trunk`, `develop`, `dev`, `next`, `staging`, `production`, `alpha`, `beta`, `canary`, `release/*`... and the branches of [`sync.rules`](./../config/sync.md#rules).
+- **Long-lived branches**: merging `develop` into `main` is not a pull request of its own, the ones merged into `develop` are. Known: `main`, `master`, `trunk`, `develop`, `dev`, `next`, `staging`, `production`, `alpha`, `beta`, `canary`, `release/*`... and the branches of [`sync.rules`](./../config/sync.md#rules). The branch is read from the merge commit, else from the GitHub or GitLab API with a token: needed when GitHub writes only the title of the pull request in the merge commit (in GitHub Actions, with the `pull-requests: read` permission). When it cannot be read, the commits are grouped into one line.
 
 It applies to the changelogs, the release notes and the social posts. The versions, and the `commits` of the [`generate:changelog`](./../config/hooks.md#generate-changelog) hook, still come from all the commits.
 
@@ -109,7 +109,7 @@ The section lists the authors of the commits and their co-authors (`Co-authored-
 | `unified` / `selective` | One per released package, its own commits | The commits of the released packages, and the ones outside every package (CI, lockfile) |
 | `independent`           | One per released package, its own commits | The sections of the released packages, under `**Multiple Packages Updated** - <date>`   |
 
-[`changelog.rootChangelog: false`](./../config/changelog.md#rootchangelog) (or `--no-root-changelog`) skips the root `CHANGELOG.md` of a monorepo. With [version groups](./version-groups.md), each group writes its changelogs, and `changelog.rootChangelog: false` on a group keeps it out of the root one.
+[`changelog.rootChangelog: false`](./../config/changelog.md#rootchangelog) (or `--no-root-changelog`) skips the root `CHANGELOG.md` of a monorepo. With [version groups](./version-groups.md), each group writes its changelogs, in the root one in their declaration order (the first group on top), and `changelog.rootChangelog: false` on a group keeps it out of the root one.
 
 The formatter of the project (Biome, Prettier, oxfmt, dprint or ESLint, from the root `package.json`) formats the changelogs written. Choose the command with [`changelog.formatCmd`](./../config/changelog.md#formatcmd) (or `--format-cmd`), <code v-pre>{{files}}</code> replaced by their paths, e.g. <code v-pre>eslint --fix {{files}}</code>, or turn it off with `false`.
 

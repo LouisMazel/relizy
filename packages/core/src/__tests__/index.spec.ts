@@ -176,6 +176,7 @@ describe('Given the public API of @relizy/core', () => {
         'isGraduatingToStableBetweenVersion',
         'isIgnoredCommitMessage',
         'isInCI',
+        'isLongLivedBranch',
         'isNpmjsRegistry',
         'isOtpError',
         'isPackageOnRegistry',

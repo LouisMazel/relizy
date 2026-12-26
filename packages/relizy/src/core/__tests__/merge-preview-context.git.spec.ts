@@ -93,7 +93,7 @@ describe('Given the environment of a CI job', () => {
         number: 42,
         title: 'feat: add it',
         body: 'The why',
-        head: { sha: 'abc123' },
+        head: { sha: 'abc123', ref: 'develop', user: { login: 'owner' } },
       },
     }))
 
@@ -104,6 +104,8 @@ describe('Given the environment of a CI job', () => {
       title: 'feat: add it',
       body: 'The why',
       targetBranch: 'main',
+      sourceBranch: 'develop',
+      sourceOwner: 'owner',
       headSha: 'abc123',
     })
   })
@@ -127,6 +129,7 @@ describe('Given the environment of a CI job', () => {
       CI_MERGE_REQUEST_IID: '7',
       CI_MERGE_REQUEST_TITLE: 'Draft: fix: the bug',
       CI_MERGE_REQUEST_DESCRIPTION: 'Closes #3',
+      CI_MERGE_REQUEST_SOURCE_BRANCH_NAME: 'develop',
       CI_COMMIT_SHA: 'def456',
     })).toEqual({
       provider: 'gitlab',
@@ -135,6 +138,7 @@ describe('Given the environment of a CI job', () => {
       title: 'fix: the bug',
       body: 'Closes #3',
       targetBranch: 'main',
+      sourceBranch: 'develop',
       headSha: 'def456',
     })
   })

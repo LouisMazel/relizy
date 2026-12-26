@@ -11,7 +11,7 @@ interface GitHubPull {
   title?: string
   body?: string | null
   base: { ref: string }
-  head: { sha: string }
+  head: { sha: string, ref?: string, user?: { login?: string } | null }
 }
 
 interface GitLabMergeRequest {
@@ -20,6 +20,7 @@ interface GitLabMergeRequest {
   title?: string
   description?: string | null
   target_branch: string
+  source_branch?: string
   sha: string
 }
 
@@ -58,6 +59,8 @@ async function readGitHubPull(config: ResolvedRelizyConfig, number: number): Pro
         title: pull.title || undefined,
         body: pull.body || undefined,
         targetBranch: pull.base.ref,
+        sourceBranch: pull.head.ref,
+        sourceOwner: pull.head.user?.login,
         headSha: pull.head.sha,
       },
     }
@@ -97,6 +100,7 @@ async function readGitLabMergeRequest(config: ResolvedRelizyConfig, number: numb
         title: mergeRequest.title?.replace(/^(?:draft:|\[draft\]|\(draft\))\s*/i, '') || undefined,
         body: mergeRequest.description || undefined,
         targetBranch: mergeRequest.target_branch,
+        sourceBranch: mergeRequest.source_branch,
         headSha: mergeRequest.sha,
       },
     }
