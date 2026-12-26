@@ -220,9 +220,7 @@ export async function explainLines({ config, changelogs, maxPromptSize, promptSi
   promptSize: number
 }): Promise<AIExplainedLine[]> {
   const { includeDiff, includePrDescription } = config.ai
-  const entries = changelogs.flatMap(({ lines, packagePath, codePaths }) => lines
-    .filter(line => isListed(line, config))
-    .map(line => ({ line, packagePath, codePaths })))
+  const entries = changelogs.flatMap(({ lines, packagePath, codePaths }) => lines.map(line => ({ line, packagePath, codePaths })))
 
   if (!includeDiff && !includePrDescription) {
     return entries.map(({ line }) => ({ line, text: '' }))
@@ -237,8 +235,23 @@ export async function explainLines({ config, changelogs, maxPromptSize, promptSi
     : maxPromptSize - promptSize)
   const explained: AIExplainedLine[] = []
 
-  for (const [index, { line, packagePath, codePaths }] of entries.entries()) {
-    const share = Math.min(MAX_CHANGE_SIZE, Math.floor(left / (entries.length - index))) - ELEMENT_SIZE
+  // Without its code, a commit has nothing to explain: it takes no share
+  const canExplain = (line: GitCommit) => Boolean(includeDiff) || isPullRequestCommit(line)
+  // Too many descriptions for all: the first ones still have a useful size
+  const minShare = includeDiff
+    ? 0
+    : MIN_CHANGE_SIZE
+  let waiting = entries.filter(({ line }) => canExplain(line)).length
+
+  for (const { line, packagePath, codePaths } of entries) {
+    if (!canExplain(line)) {
+      explained.push({ line, text: '' })
+      continue
+    }
+
+    const equalShare = Math.min(MAX_CHANGE_SIZE, Math.floor(left / waiting)) - ELEMENT_SIZE
+    const share = Math.min(Math.max(equalShare, minShare), left - ELEMENT_SIZE)
+    waiting -= 1
     const text = share >= MIN_CHANGE_SIZE
       ? await explainLine({
           line,
@@ -276,7 +289,11 @@ export function getAIChanges(explained: AIExplainedLine[], text: string): AIChan
  * with the reference and the title of its line
  */
 export async function getChangelogChanges(options: Parameters<typeof explainLines>[0]): Promise<AIChanges | undefined> {
-  const explained = await explainLines(options)
+  const { config, changelogs } = options
+  const explained = await explainLines({
+    ...options,
+    changelogs: changelogs.map(changelog => ({ ...changelog, lines: changelog.lines.filter(line => isListed(line, config)) })),
+  })
   const text = explained
     .filter(entry => entry.text)
     .map(entry => `<change ref="${escapeAttribute(getReference(entry.line))}" title="${escapeAttribute(cutTitle(entry.line.description))}">\n${entry.text}\n</change>`)
