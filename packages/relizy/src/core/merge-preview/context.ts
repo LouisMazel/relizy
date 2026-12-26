@@ -22,6 +22,10 @@ export interface MergePreviewPullRequest {
   body?: string
   /** Branch the pull request merges into */
   targetBranch: string
+  /** Branch of the pull request */
+  sourceBranch?: string
+  /** Owner of the branch of the pull request, on GitHub */
+  sourceOwner?: string
   /** Last commit of the pull request, when the CI gives it */
   headSha?: string
 }
@@ -76,6 +80,7 @@ function getGitLabPullRequest(env: Env): MergePreviewPullRequest {
     title: env.CI_MERGE_REQUEST_TITLE?.replace(/^(?:draft:|\[draft\]|\(draft\))\s*/i, '') || undefined,
     body: env.CI_MERGE_REQUEST_DESCRIPTION || undefined,
     targetBranch: env.CI_MERGE_REQUEST_TARGET_BRANCH_NAME!,
+    sourceBranch: env.CI_MERGE_REQUEST_SOURCE_BRANCH_NAME || undefined,
     // CI_COMMIT_SHA is the merge commit of a merged results pipeline
     headSha: env.CI_MERGE_REQUEST_SOURCE_BRANCH_SHA || env.CI_COMMIT_SHA || undefined,
   }
@@ -97,6 +102,8 @@ function getGitHubPullRequest(env: Env): MergePreviewPullRequest {
     title: getString(pullRequest?.title),
     body: getString(pullRequest?.body),
     targetBranch: env.GITHUB_BASE_REF!,
+    sourceBranch: getString(pullRequest?.head?.ref) ?? getString(env.GITHUB_HEAD_REF),
+    sourceOwner: getString(pullRequest?.head?.user?.login),
     // HEAD is the merge commit of refs/pull/<number>/merge by default
     headSha: getString(pullRequest?.head?.sha),
   }

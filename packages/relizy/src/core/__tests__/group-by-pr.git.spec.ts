@@ -1,5 +1,6 @@
 import type { GitRepository } from '../../../../../tests/git-repository'
 import type { ResolvedRelizyConfig } from '../config'
+import { logger } from '@maz-ui/node'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGitRepository } from '../../../../../tests/git-repository'
 import { createMockConfig } from '../../../tests/mocks'
@@ -102,6 +103,78 @@ describe('Given changelog.groupByPr', () => {
     config.repo = { provider: 'github', repo: 'owner/app', domain: 'github.com' } as any
     config.tokens = { ...config.tokens, github: 'token' }
     expect(await generate()).toContain('Wip')
+  })
+
+  describe('When the merge commit only has the title of the pull request', () => {
+    const mockPullRequest = (pullRequest: Record<string, unknown>) => {
+      const fetch = vi.fn(() => Promise.resolve({ ok: true, json: () => Promise.resolve(pullRequest) }))
+      vi.stubGlobal('fetch', fetch)
+      config.repo = { provider: 'github', repo: 'owner/app', domain: 'github.com' } as any
+      config.tokens = { ...config.tokens, github: 'token' }
+      return fetch
+    }
+
+    it('Then a long-lived branch, read from the API, keeps its commits and its merge is not a change', async () => {
+      const fetch = mockPullRequest({ title: 'feat: release 2.5', head: { ref: 'develop', user: { login: 'owner' } } })
+      merge('feat: release 2.5 (#12)')
+
+      const changelog = await generate()
+      expect(fetch).toHaveBeenCalledWith(expect.stringContaining('/repos/owner/app/pulls/12'), expect.anything())
+      expect(changelog).toContain('Add a')
+      expect(changelog).toContain('Wip')
+      expect(changelog).not.toContain('Release 2.5')
+    })
+
+    it.each([
+      ['another branch', { ref: 'feat/auth', user: { login: 'owner' } }],
+      ['the develop branch of a fork', { ref: 'develop', user: { login: 'jane' } }],
+    ])('Then %s is one line', async (_, head) => {
+      mockPullRequest({ title: 'feat: add OAuth', head })
+      merge('feat: add OAuth (#12)')
+
+      expect(await generate()).toContain('Add OAuth')
+      expect(await generate()).not.toContain('Wip')
+    })
+
+    it('Then it is one line with a warning when the API refuses the token', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {})
+      mockPullRequest({})
+      vi.stubGlobal('fetch', vi.fn(() => Promise.resolve({ ok: false, status: 403, text: () => Promise.resolve('') })))
+      merge('feat: release 2.5 (#12)')
+
+      expect(await generate()).not.toContain('Wip')
+      expect(warn).toHaveBeenCalledWith(expect.stringMatching(/branch of the pull request #12.*403/))
+    })
+
+    it('Then without token it is one line', async () => {
+      merge('feat: add OAuth (#12)')
+      expect(await generate()).not.toContain('Wip')
+    })
+
+    it('Then on GitLab, where the number is the one of an issue, nothing is read', async () => {
+      const fetch = mockPullRequest({ source_branch: 'develop' })
+      config.repo = { provider: 'gitlab', repo: 'owner/app', domain: 'gitlab.com' } as any
+      config.tokens = { ...config.tokens, gitlab: 'token' }
+      merge('feat: add OAuth (#12)')
+
+      expect(await generate()).not.toContain('Wip')
+      expect(fetch).not.toHaveBeenCalledWith(expect.stringContaining('merge_requests'), expect.anything())
+    })
+  })
+
+  it('When the pull request of a long-lived branch is not merged yet, Then its commits are listed as they will be', async () => {
+    const hashes = repository.git('rev-list', 'main..branch').split('\n')
+    repository.git('merge', '--quiet', '--no-ff', 'branch', '-m', 'Merge abc into def')
+
+    const changelog = await withPendingPullRequest({
+      number: 12,
+      reference: '#12',
+      title: 'chore: release',
+      branch: 'develop',
+      hashes,
+    }, () => generate())
+    expect(changelog).toContain('Wip')
+    expect(changelog).not.toContain('#12')
   })
 
   it('When the pull request is not merged yet, Then it is grouped as it will be', async () => {
