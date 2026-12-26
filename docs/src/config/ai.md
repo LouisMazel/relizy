@@ -223,7 +223,44 @@ One call per changelog, the root one and one per released package, without the c
 - **Type:** `boolean`
 - **Default:** [`ai.onlyStable`](#onlystable)
 
-Leave the changelogs of the prereleases without AI. A [version group](./monorepo.md#groups) can override `enabled` and `onlyStable` with its own `ai.changelog`.
+Leave the changelogs of the prereleases without AI. A [version group](./monorepo.md#groups) can have its own `ai.changelog`, which replaces the one of the project: repeat `enabled` in it. Only `root` and `packages` keep the value of the project.
+
+### root {#changelog-root}
+
+- **Type:** `boolean`
+- **Default:** `true`
+
+Rewrite the root `CHANGELOG.md` of a monorepo. A changelog left out keeps its raw text, without an AI call:
+
+```ts
+export default defineConfig({
+  ai: {
+    changelog: {
+      enabled: true,
+      root: true, // the root CHANGELOG.md
+      packages: false, // not the ones of the packages
+    },
+  },
+})
+```
+
+| `ai.changelog`                    | Version mode             | AI calls                 |
+| --------------------------------- | ------------------------ | ------------------------ |
+| `root: true, packages: false`     | `unified` or `selective` | One, for the root        |
+| `root: false, packages: ['my-a']` | Any                      | One, for `my-a`          |
+| `root: true, packages: false`     | `independent`            | One per released package |
+| `root: false, packages: false`    | Any                      | None                     |
+
+In `independent` mode, the root changelog gathers the ones of the packages: with `root: true`, each of its sections is rewritten, even the one of a package left out, whose own file stays raw. Set `root: false` to save these calls.
+
+### packages {#changelog-packages}
+
+- **Type:** `boolean | string[]`
+- **Default:** `true`
+
+Rewrite the `CHANGELOG.md` of every package (`true`), of none (`false`), or of the ones in the list, by name or glob: `['maz-ui', '@maz-ui/*']`. `'*'` is every package, the scoped ones included.
+
+`root` and `packages` have no effect on a single package: `enabled` is enough.
 
 ## providerRelease
 

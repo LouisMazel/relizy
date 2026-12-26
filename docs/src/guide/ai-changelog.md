@@ -105,6 +105,8 @@ export default defineConfig({
 })
 ```
 
+To only rewrite some changelogs, e.g. the root one, use [`ai.changelog.root` and `ai.changelog.packages`](./../config/ai.md#changelog-root).
+
 A social target also needs its platform (`social.twitter.enabled`, `social.slack.enabled`). A [version group](./../config/monorepo.md#groups) can override `ai.changelog` and `ai.providerRelease`, e.g. to skip the AI for the many releases of an `independent` group (see [`providerRelease`](./../config/ai.md#providerrelease)).
 
 `--ai` and `--no-ai` turn the targets on or off for a run (in a release, `--ai` leaves `ai.changelog` as configured):

@@ -2,7 +2,7 @@ import type { ResolvedRelizyConfig } from '../core'
 import type { BumpResultTruthy, GitProvider, PostedRelease, ProviderReleaseOptions, ProviderReleaseResult } from '../types'
 import { logger } from '@maz-ui/node'
 import { detectGitProvider, withGitCache } from '@relizy/core'
-import { assertVersionGroupsOption, executeHook, getKnownReleaseVersions, getReleaseTargets, github, gitlab, hasVersionGroups, isStepLeftOutByEveryGroup, loadRelizyConfig } from '../core'
+import { assertVersionGroupsOption, executeHook, getKnownReleaseVersions, getReleaseTargets, github, gitlab, hasVersionGroups, isStepLeftOutByEveryGroup, loadRelizyConfig, mergeGroupAI } from '../core'
 import { aiSafetyCheck, applyAIOverride, isAIProviderReleaseEnabled, isAIRunInRelease } from '../core/ai'
 import { runWithEvents } from '../core/events'
 import { reportProgress } from '../core/progress'
@@ -31,10 +31,7 @@ function usesAIProviderRelease(config: ResolvedRelizyConfig, ai?: boolean, versi
   const groups = config.monorepo!.groups!.filter(group => group.release?.providerRelease !== false)
   return groups.some(group => usesAI({
     ...config,
-    ai: {
-      ...config.ai,
-      ...group.ai,
-    },
+    ai: mergeGroupAI(config, group),
   }))
 }
 

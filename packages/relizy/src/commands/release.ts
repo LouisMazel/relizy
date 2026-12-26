@@ -357,6 +357,14 @@ async function releaseSafetyCheck({
 
   const pushSkippedBy = getPushOffReason(config, options)
   const pushes = shouldPushReleaseCommit(config)
+  // Before the checks start: an unknown --group fails here, not in the middle of them
+  const rewritesChangelogs = config.release.changelog && usesAIChangelog({
+    config,
+    ai: ai === false
+      ? false
+      : undefined,
+    groups: options.groups,
+  })
   // Every check runs to the end, so each one has its status: the first failure is thrown
   const results = await Promise.allSettled([
     runCheck(checks, {
@@ -372,13 +380,7 @@ async function releaseSafetyCheck({
       check: () => providerReleaseSafetyCheck({ config, provider, ai }),
     }),
     // Only when the AI can rewrite the changelogs (`--ai` does not turn it on in a release)
-    ...(config.release.changelog && usesAIChangelog({
-      config,
-      ai: ai === false
-        ? false
-        : undefined,
-      groups: options.groups,
-    })
+    ...(rewritesChangelogs
       ? [
           runCheck(checks, {
             name: 'changelog',

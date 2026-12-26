@@ -1851,6 +1851,23 @@ export interface AITargetConfig {
   onlyStable?: boolean
 }
 
+export interface AIChangelogConfig extends AITargetConfig {
+  /**
+   * Rewrite the root `CHANGELOG.md` of a monorepo. The one of an `independent` release gathers the
+   * changelogs of its packages: each of its sections is then rewritten, even the one of a package left
+   * out of `packages`. No effect on a single package.
+   * @default true
+   */
+  root?: boolean
+  /**
+   * Rewrite the `CHANGELOG.md` of the packages: all of them (`true`), none (`false`), or the ones whose
+   * name is in the list (names or globs, `*` for every package). No effect on a single package.
+   * @default true
+   * @example ['maz-ui', '@maz-ui/*']
+   */
+  packages?: boolean | string[]
+}
+
 export interface AIDiffOptions {
   /**
    * Globs of the files left out, relative to the root of the repository, added to the default ones
@@ -1941,9 +1958,10 @@ export interface AIConfig {
   /**
    * Enable AI rewriting for the `CHANGELOG.md` files. In a release, the notes of
    * the GitHub/GitLab releases with the same changes reuse the same text.
-   * `--ai` of `relizy release` does not turn it on.
+   * `--ai` of `relizy release` does not turn it on. `root` and `packages` choose the
+   * changelogs rewritten, all of them by default.
    */
-  changelog?: AITargetConfig
+  changelog?: AIChangelogConfig
   /**
    * Enable AI rewriting for GitHub/GitLab release notes.
    */
