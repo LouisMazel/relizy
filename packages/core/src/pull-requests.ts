@@ -18,6 +18,10 @@ export interface MergedPullRequest {
   reference: string
   /** Its title, undefined when the merge commit does not hold it */
   title?: string
+  /** The branch merged, undefined when the merge commit does not name it (GitHub with the title as its message) */
+  branch?: string
+  /** The owner of the branch on GitHub, undefined as `branch` */
+  owner?: string
   /** Full hash of its merge commit, none before the merge */
   mergeHash?: string
   /** Full hashes of its commits, without the ones of the pull requests merged into its branch */
@@ -40,6 +44,33 @@ interface LogCommit {
 }
 
 const LONG_LIVED_BRANCH_REGEX = /^(?:main|master|trunk|develop|development|dev|next|staging|preprod|production|prod|alpha|beta|canary|releases?\/.+)$/
+
+/**
+ * Whether a branch stays after its merge (`develop`, `main`, `release/*`...):
+ * merging it is not a pull request of its own, the ones merged into it are.
+ *
+ * @param options - The branch
+ * @param options.branch - Its name, a branch without name is not a long-lived one
+ * @param options.owner - Its owner on GitHub
+ * @param options.repoOwner - Owner of the repository on GitHub: the `main` branch of a fork is not a long-lived one
+ * @param options.longLivedBranches - Names of long-lived branches, added to the usual ones
+ * @returns Whether it is a long-lived branch
+ * @example
+ * ```ts
+ * isLongLivedBranch({ branch: 'develop' }) // true
+ * isLongLivedBranch({ branch: 'develop', owner: 'jane', repoOwner: 'acme' }) // false
+ * ```
+ */
+export function isLongLivedBranch({ branch, owner, repoOwner, longLivedBranches = [] }: {
+  branch?: string
+  owner?: string
+  repoOwner?: string
+  longLivedBranches?: string[]
+}): boolean {
+  return Boolean(branch)
+    && (!repoOwner || !owner || repoOwner.toLowerCase() === owner.toLowerCase())
+    && (LONG_LIVED_BRANCH_REGEX.test(branch!) || longLivedBranches.includes(branch!))
+}
 
 const COMMIT_SEPARATOR = '\x1E'
 const FIELD_SEPARATOR = '\x1F'
@@ -182,7 +213,9 @@ function getMergedHashes({ target, head, log, positions }: {
  * messages GitHub, GitLab and Bitbucket write. Without network call: a squash or
  * rebase merge leaves no trace of its commits. A commit belongs to the innermost
  * pull request that merged it. The merge of a long-lived branch (`develop` into
- * `main`) is not a pull request of its own, the ones merged into it are.
+ * `main`) is not a pull request of its own, the ones merged into it are: a merge
+ * commit that does not name its branch is kept, without `branch`, see
+ * `isLongLivedBranch()`.
  *
  * @param options - The range to read
  * @param options.from - The ref to start after (excluded); the whole history of `to` when undefined
@@ -207,9 +240,6 @@ export function getMergedPullRequests({ from, to = 'HEAD', cwd, longLivedBranche
 }): MergedPullRequest[] {
   const log = readLog({ from, to, cwd })
   const positions = new Map(log.map((commit, position) => [commit.hash, position]))
-  const isLongLived = ({ branch, owner: branchOwner }: MergeMessage) => Boolean(branch)
-    && (!owner || !branchOwner || owner.toLowerCase() === branchOwner.toLowerCase())
-    && (LONG_LIVED_BRANCH_REGEX.test(branch!) || longLivedBranches.includes(branch!))
 
   const pullRequests = log.flatMap((commit) => {
     const [target, head] = commit.parents
@@ -218,7 +248,7 @@ export function getMergedPullRequests({ from, to = 'HEAD', cwd, longLivedBranche
       ? parseMergeMessage(commit)
       : undefined
 
-    if (!message || isLongLived(message)) {
+    if (!message || isLongLivedBranch({ ...message, repoOwner: owner, longLivedBranches })) {
       return []
     }
 
@@ -227,6 +257,8 @@ export function getMergedPullRequests({ from, to = 'HEAD', cwd, longLivedBranche
         number: message.number,
         reference: message.reference,
         ...(message.title && { title: message.title }),
+        ...(message.branch && { branch: message.branch }),
+        ...(message.owner && { owner: message.owner }),
         mergeHash: commit.hash,
         hashes: getMergedHashes({
           target: target!,

@@ -69,7 +69,7 @@ export { checkTrustedPublisher, getPublishAuth, getUnsupportedRunnerReason } fro
 export type { PublishAuth, PublishAuthMode, TrustedPublisherCheck } from './publish-auth'
 export { detectRunPullRequest, getEnvForgeToken, upsertPullRequestComment } from './pull-request-comments'
 export type { PullRequestCommentMode, PullRequestCommentResult, RunPullRequest } from './pull-request-comments'
-export { getMergedPullRequests, groupCommitsByPullRequest } from './pull-requests'
+export { getMergedPullRequests, groupCommitsByPullRequest, isLongLivedBranch } from './pull-requests'
 export type { MergedPullRequest, PullRequestCommit } from './pull-requests'
 
 export { redactSecrets, redactSecretsInText } from './redact'
