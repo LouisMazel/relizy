@@ -17,6 +17,7 @@ const SECTIONS: Record<ProfileSection, true> = {
   social: true,
   prComment: true,
   sync: true,
+  releaseNotes: true,
   ai: true,
   safetyCheck: true,
 }
@@ -25,7 +26,7 @@ const SECTIONS: Record<ProfileSection, true> = {
 export const PROFILE_SECTIONS = Object.keys(SECTIONS) as ProfileSection[]
 
 /** The sections of a profile that are objects of options */
-type ProfileOptionsSection = Exclude<ProfileSection, 'safetyCheck'>
+type ProfileOptionsSection = Exclude<ProfileSection, 'safetyCheck' | 'releaseNotes'>
 
 /** The config options of a profile, as they are applied over the config file */
 export type ProfileOptions = Pick<RelizyConfig, ProfileSection>
@@ -145,6 +146,7 @@ export const PROFILE_OPTIONS: Record<ProfileOptionsSection, Record<string, Optio
     commit: 'boolean',
     push: 'boolean',
     changelog: 'boolean',
+    releaseNotes: 'boolean',
     providerRelease: 'boolean',
     publish: 'boolean',
     noVerify: 'boolean',
@@ -182,6 +184,7 @@ export const PROFILE_OPTIONS: Record<ProfileOptionsSection, Record<string, Optio
     includePrDescription: 'boolean',
     changelog: null,
     providerRelease: null,
+    releaseNotes: null,
     social: null,
   },
 }
@@ -242,6 +245,13 @@ function describeInvalidOption(key: string, value: unknown): string | undefined 
       : 'a boolean'
   }
 
+  // Its options are checked with the ones of the config
+  if (key === 'releaseNotes') {
+    return typeof value === 'boolean' || isPlainObject(value)
+      ? undefined
+      : 'a boolean or an object'
+  }
+
   return isPlainObject(value)
     ? undefined
     : 'an object'
@@ -269,7 +279,7 @@ function validateProfile(name: string, profile: unknown): void {
       throw new Error(`profiles.${name}.${key} must be ${expected}`)
     }
 
-    if (key !== 'description' && key !== 'safetyCheck' && isPlainObject(value)) {
+    if (key !== 'description' && key !== 'safetyCheck' && key !== 'releaseNotes' && isPlainObject(value)) {
       validateSectionOptions(name, key as ProfileOptionsSection, value)
     }
   }

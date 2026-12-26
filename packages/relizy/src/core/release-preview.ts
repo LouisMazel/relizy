@@ -1,6 +1,7 @@
 import type { GitCommit } from '@relizy/core'
 import type { BumpResult, BumpResultTruthy, PackageBase, ReleaseOptions, VersionMode } from '../types'
 import type { ResolvedRelizyConfig } from './config'
+import type { ReleaseNotesStepData } from './events'
 import type { MergePreviewProblem } from './merge-preview'
 import type { PackageSet } from './package-sets'
 import type { ReleaseStepId } from './steps'
@@ -16,6 +17,7 @@ import { getReleaseTags } from './git'
 import { keepLogLevel, withLogCapture } from './log-capture'
 import { checkMergePreview } from './merge-preview/problems'
 import { readPackageSets, relativePath } from './package-sets'
+import { assertReleaseNotePackages, describeForbiddenTerms, getReleaseNotes, writeReleaseNotes } from './release-notes'
 import { getReleaseOverview } from './release-overview'
 import { readPackageJson } from './repo'
 import { resetRewrittenTagCache } from './rewritten-tags'
@@ -184,8 +186,8 @@ interface ReleasePlan {
   sets: { set: PackageSet, result: BumpResult }[]
 }
 
-async function planRelease(options: PreviewReleaseOptions): Promise<ReleasePlan> {
-  const config = await getReleaseConfig({
+function loadPreviewConfig(options: PreviewReleaseOptions): Promise<ResolvedRelizyConfig> {
+  return getReleaseConfig({
     configName: options.configName,
     config: options.config,
     profile: options.profile,
@@ -206,6 +208,10 @@ async function planRelease(options: PreviewReleaseOptions): Promise<ReleasePlan>
       ...options.overrides,
     },
   })
+}
+
+async function planRelease(options: PreviewReleaseOptions): Promise<ReleasePlan> {
+  const config = await loadPreviewConfig(options)
   config.hooks = {}
   resetRewrittenTagCache()
 
@@ -479,6 +485,16 @@ function getSteps(config: ResolvedRelizyConfig, { syncs, socialSkip }: { syncs: 
       label: RELEASE_STEP_LABELS.changelog,
       ...state('changelog'),
     },
+    // With releaseNotes only: every other release keeps its steps
+    ...(config.releaseNotes
+      ? [
+          {
+            name: 'release-notes' as const,
+            label: RELEASE_STEP_LABELS['release-notes'],
+            ...state('releaseNotes'),
+          },
+        ]
+      : []),
     {
       name: 'publish',
       label: RELEASE_STEP_LABELS.publish,
@@ -722,6 +738,40 @@ async function generateChangelogs(plan: ReleasePlan, { package: only, contributo
  */
 export function previewChangelog(options: PreviewChangelogOptions = {}): Promise<PreviewChangelog[]> {
   return withGitCache(() => runPreviewChangelog(options))
+}
+
+/** The release notes the next release would write (`releaseNotes`), without AI, and the forbidden terms they have */
+export function previewReleaseNotes(options: PreviewReleaseOptions = {}): Promise<{ notes: ReleaseNotesStepData['notes'], forbidden: string[] }> {
+  return withGitCache(async () => {
+    // Without notes, nothing is planned a second time
+    const config = await loadPreviewConfig(options)
+    const notesOptions = getReleaseNotes(config)
+    if (!notesOptions || config.release.releaseNotes === false) {
+      return { notes: [], forbidden: [] }
+    }
+
+    const plan = await planRelease(options)
+    const bumpedPackages = plan.sets.flatMap(({ result }) => result.bumped
+      ? result.bumpedPackages
+      : [])
+    if (bumpedPackages.length === 0) {
+      return { notes: [], forbidden: [] }
+    }
+
+    assertReleaseNotePackages({ config: plan.config, options: notesOptions })
+    const notes = await writeReleaseNotes({
+      config: {
+        ...plan.config,
+        releaseNotes: { ...(typeof plan.config.releaseNotes === 'object' && plan.config.releaseNotes), forbidden: [] },
+        ai: { ...plan.config.ai, releaseNotes: { enabled: false } },
+      },
+      bumpResult: { bumped: true, bumpedPackages },
+      dryRun: true,
+      hasPreview: false,
+    })
+
+    return { notes, forbidden: describeForbiddenTerms(notes, notesOptions).map(({ message }) => message) }
+  })
 }
 
 async function runPreviewChangelog(options: PreviewChangelogOptions): Promise<PreviewChangelog[]> {

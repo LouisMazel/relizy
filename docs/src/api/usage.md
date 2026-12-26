@@ -47,6 +47,7 @@ import {
 | [`release()`](./release.md)                                     | `Promise<ReleaseReport>`                | [`relizy release`](./../cli/release.md)                         |
 | [`bump()`](./bump.md)                                           | `Promise<BumpResult>`                   | [`relizy bump`](./../cli/bump.md)                               |
 | [`changelog()`](./changelog.md)                                 | `Promise<void>`                         | [`relizy changelog`](./../cli/changelog.md)                     |
+| [`releaseNotes()`](./release-notes.md)                          | `Promise<ReleaseNotesStepData>`         | [`relizy release-notes`](./../cli/release-notes.md)             |
 | [`publish()`](./publish.md)                                     | `Promise<PublishResponse \| undefined>` | [`relizy publish`](./../cli/publish.md)                         |
 | [`providerRelease()`](./provider-release.md)                    | `Promise<ProviderReleaseResult>`        | [`relizy provider-release`](./../cli/provider-release.md)       |
 | [`social()`](./social.md)                                       | `Promise<SocialResult>`                 | [`relizy social`](./../cli/social.md)                           |

@@ -1,5 +1,5 @@
 import type { ReleaseReport, ReleaseStepReport, ResolvedRelizyConfig, SyncSource, SyncTarget } from '../core'
-import type { StepCheck } from '../core/events'
+import type { ReleaseNotesStepData, StepCheck } from '../core/events'
 import type { AIRewrite, ReleaseLink } from '../core/progress'
 import type { GitProvider, HookContext, PostedRelease, PublishResponse, ReleaseContext, ReleaseOptions, SocialResult, SyncResult } from '../types'
 import type { PrCommentOutcome } from './pr-comment'
@@ -9,6 +9,7 @@ import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
 import { assertBranchUpToDateWithRemote, assertReleaseTagsAvailable, BranchBehindRemoteError, filterOutPrivatePackages, getCIName, getGitPushTarget, getHeadCommit, getPullRequestOutdatedWarning, getPullRequestPushWarning, isInCI, isPullRequestRun, plural, prepareCiRepository, RejectedPushMergeError, withGitCache } from '@relizy/core'
 import { closeReleaseStatus, createCommandUi, createCommitAndTags, describeBumpResult, describeSyncResult, executeHook, getBumpResultDetails, getHookContext, getReleaseTagNames, getSyncSource, getSyncTargets, hasSyncFailures, isFancyUi, isRelizyCancelError, loadRelizyConfig, mergeConfig, pushCommitAndTags, rollbackModifiedFiles, startReleaseStatus, syncBranches, syncSafetyCheck, writeReleaseReport } from '../core'
 import { aiSafetyCheck, applyAIOverride, usesAIChangelog } from '../core/ai'
+import { usesAIReleaseNotes } from '../core/ai/release-notes'
 import { describeApproval, runApprovalStep } from '../core/approve'
 import { assertBumpConfirmable } from '../core/bump-prompt'
 import { ensurePushAccess } from '../core/ci'
@@ -17,6 +18,7 @@ import { takeReleaseFacts } from '../core/progress'
 import { runTrustedPublishingPreflight } from '../core/publish-checks'
 import { assertVersionsAvailable } from '../core/published-versions'
 import { attachStepLinks, getNpmLinks, getProviderReleaseLinks, getReleaseAI, getReleaseContent, getReleaseGit, getReleasePublish, isAwaitingApproval } from '../core/release-facts'
+import { assertReleaseNotePackages, getReleaseNotes } from '../core/release-notes'
 import { describeTags } from '../core/release-report'
 import { describeResumeHint } from '../core/resume-hint'
 import { describePublishOutcome, getPublishStepLabel, getStagedVersions, getStagingShare, isStagingConfigured, markStagedExplicit } from '../core/staging'
@@ -26,12 +28,14 @@ import { changelog } from './changelog'
 import { describePrCommentOutcome, PR_COMMENT_STEP, tryPostPrComment } from './pr-comment'
 import { describeProviderReleaseResult, providerRelease, providerReleaseSafetyCheck } from './provider-release'
 import { publish, publishSafetyCheck } from './publish'
+import { releaseNotes } from './release-notes'
 
 import { describeSocialResult, getSocialStepSkip, social, socialSafetyCheck } from './social'
 
 /** The options of `release` that canary mode turns off */
 export const CANARY_OFF_OPTIONS: ReadonlySet<string> = new Set([
   'changelog',
+  'releaseNotes',
   'commit',
   'push',
   'providerRelease',
@@ -40,7 +44,7 @@ export const CANARY_OFF_OPTIONS: ReadonlySet<string> = new Set([
   'gitTag',
 ])
 
-type ReleaseStepOption = 'changelog' | 'publish' | 'commit' | 'push' | 'providerRelease' | 'social' | 'sync' | 'prComment'
+type ReleaseStepOption = 'changelog' | 'releaseNotes' | 'publish' | 'commit' | 'push' | 'providerRelease' | 'social' | 'sync' | 'prComment'
 
 /**
  * Why a step of the release is off: the flag of the run (`--no-social`), canary
@@ -93,6 +97,7 @@ export function applyCanaryMode(config: ResolvedRelizyConfig, options: Pick<Rele
   config.release.commit = false
   config.release.push = false
   config.release.changelog = false
+  config.release.releaseNotes = false
   config.release.providerRelease = false
   config.release.social = false
   // A canary is not pushed: no branch gets it
@@ -169,6 +174,7 @@ function loadReleaseConfig(options: Partial<ReleaseOptions>) {
       release: {
         commit: options.commit,
         changelog: options.changelog,
+        releaseNotes: options.releaseNotes,
         push: options.push,
         publish: options.publish,
         noVerify: options.noVerify,
@@ -388,6 +394,14 @@ async function releaseSafetyCheck({
           }),
         ]
       : []),
+    ...(config.releaseNotes && config.release.releaseNotes && usesAIReleaseNotes({ config })
+      ? [
+          runCheck(checks, {
+            name: 'release-notes',
+            check: () => aiSafetyCheck({ config }),
+          }),
+        ]
+      : []),
     // The release only publishes with release.publish (disabled by --no-publish)
     runCheck(checks, {
       name: 'publish',
@@ -601,6 +615,14 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
     // Once the branch of the CI job is checked out: the rules of sync match the released branch
     const releaseSync = await getReleaseSync(config, options)
 
+    // Even without the safety checks: a mistake in the notes must not stop a release that has started to write
+    const notesOptions = config.release.releaseNotes
+      ? getReleaseNotes(config)
+      : undefined
+    if (notesOptions) {
+      assertReleaseNotePackages({ config, options: notesOptions })
+    }
+
     if (config.safetyCheck) {
       const checks: StepCheck[] = []
       await ui.step({
@@ -766,6 +788,57 @@ async function runRelease(options: Partial<ReleaseOptions> = {}): Promise<Releas
       })
     }
     addStep('changelog', Boolean(config.release.changelog))
+
+    // Only with releaseNotes: a release without them has no such step
+    if (notesOptions) {
+      currentStep = 'Release notes'
+      let written: ReleaseNotesStepData = { notes: [] }
+      await ui.step({
+        name: 'release-notes',
+        title: 'Write release notes',
+        running: 'Writing the release notes',
+        done: () => written.notes.length === 0
+          ? 'No release note to write'
+          : `${plural(written.notes.length, 'release note')} ready`,
+        details: () => written.notes.map(({ file, kept }) => kept
+          ? `${file} (already written, kept)`
+          : file),
+        data: () => written,
+        failedData: () => written,
+        run: () => guardBeforePublish({
+          config,
+          dryRun,
+          guard: async () => {
+            written = await releaseNotes({
+              dryRun,
+              bumpResult,
+              config,
+              safetyCheck: false,
+              ai: options.ai === false
+                ? false
+                : undefined,
+              configName: options.configName,
+              groups: options.groups,
+            })
+          },
+        }),
+      })
+      addStep('releaseNotes', written.notes.length > 0, written.notes.map(({ file }) => file).join(', '))
+    }
+    else if (config.releaseNotes) {
+      ui.skip({
+        name: 'release-notes',
+        title: 'Write release notes',
+        label: 'Release notes',
+        reason: getOffReason({
+          config,
+          options,
+          option: 'releaseNotes',
+          flag: '--no-release-notes',
+        }),
+      })
+      addStep('releaseNotes', false)
+    }
 
     currentStep = 'Publish'
     let publishResponse: PublishResponse | undefined

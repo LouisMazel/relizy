@@ -29,6 +29,7 @@ Each option is a `boolean`, and a CLI flag disables it for a run (`--no-verify` 
 | Option            | Default | CLI                     | Effect                                                                                                                                                                                                                               |
 | ----------------- | ------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `changelog`       | `true`  | `--no-changelog`        | Write the `CHANGELOG.md` files                                                                                                                                                                                                       |
+| `releaseNotes`    | `true`  | `--no-release-notes`    | Write the [release notes](./release-notes.md), when `releaseNotes` is set                                                                                                                                                            |
 | `publish`         | `true`  | `--no-publish`          | Publish the packages to the registry, see [Publish](./publish.md)                                                                                                                                                                    |
 | `commit`          | `true`  | `--no-commit`           | Commit the release files and create the tags (`templates.commitMessage`, see [Templates](./commit-templates.md)). Without it, nothing is pushed                                                                                      |
 | `gitTag`          | `true`  | `--no-git-tag`          | Create the release tags; without it, the commit is pushed without `--follow-tags`                                                                                                                                                    |
@@ -40,7 +41,7 @@ Each option is a `boolean`, and a CLI flag disables it for a run (`--no-verify` 
 | `prComment`       | `true`  | `--no-pr-comment`       | Comment the pull request with the outcome of the release, see [PR Comment](./pr-comment.md)                                                                                                                                          |
 | `clean`           | `true`  | `--no-clean`            | With [`bump.clean`](./bump.md#clean), fail on uncommitted changes; otherwise keep them, with a confirmation when they touch the files the release commits                                                                            |
 
-`--canary` (or [`canary`](#canary)) turns off `changelog`, `commit`, `gitTag`, `push`, `providerRelease`, `social` and `sync`, whatever the config: see [Canary Releases](./../guide/prereleases.md#canary-releases).
+`--canary` (or [`canary`](#canary)) turns off `changelog`, `releaseNotes`, `commit`, `gitTag`, `push`, `providerRelease`, `social` and `sync`, whatever the config: see [Canary Releases](./../guide/prereleases.md#canary-releases).
 
 ## canary
 

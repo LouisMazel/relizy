@@ -9,7 +9,7 @@ branding:
 
 inputs:
   command:
-    description: 'The relizy command to run: release, merge-preview (on a pull_request event: previews what the merge releases, writes nothing), commitlint (on a pull_request event: lints the commits of the pull request), or any other command of the CLI (bump, changelog, publish, provider-release, social, sync, pr-comment). Its options go in args'
+    description: 'The relizy command to run: release, merge-preview (on a pull_request event: previews what the merge releases, writes nothing), commitlint (on a pull_request event: lints the commits of the pull request), or any other command of the CLI (bump, changelog, release-notes, publish, provider-release, social, sync, pr-comment). Its options go in args'
     required: false
     default: release
   release-type:

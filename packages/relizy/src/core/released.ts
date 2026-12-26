@@ -27,7 +27,7 @@ export function getReleasedConfig(config: ResolvedRelizyConfig): ResolvedRelizyC
 }
 
 /** The release before the current version of a package */
-async function getPreviousReleaseTag(pkg: ReadPackage, config: ResolvedRelizyConfig): Promise<string> {
+export async function getPreviousReleaseTag(pkg: ReadPackage, config: ResolvedRelizyConfig): Promise<string> {
   return config.from || await coreResolveFromTag({
     cwd: config.cwd,
     pkg,
@@ -40,7 +40,7 @@ async function getPreviousReleaseTag(pkg: ReadPackage, config: ResolvedRelizyCon
   })
 }
 
-function getTagCommit(tag: string, cwd: string): string | undefined {
+export function getTagCommit(tag: string, cwd: string): string | undefined {
   return tryGitSync(['rev-parse', `refs/tags/${tag}^{commit}`], { cwd })
 }
 
@@ -49,16 +49,17 @@ const VERSION_GLOB = '[0-9]*.[0-9]*.[0-9]*'
 /**
  * The commit of the last release of HEAD, whatever the packages it released:
  * the closest tag of a root version (`templates.tagBody`) or of a package
- * (`name@version`), never another tag of the repository (`deploy-2024.1.0`)
+ * (`name@version`), never another tag of the repository (`deploy-2024.1.0`).
+ * With `ref`, the last release this ref has.
  */
-function getLastReleaseCommit({ cwd, templates }: ResolvedRelizyConfig): string | undefined {
+export function getLastReleaseCommit({ cwd, templates }: ResolvedRelizyConfig, ref = 'HEAD'): string | undefined {
   const last = tryGitSync([
     'describe',
     '--tags',
     '--abbrev=0',
     `--match=${formatRepoTag(templates.tagBody, VERSION_GLOB)}`,
     `--match=*@${VERSION_GLOB}`,
-    'HEAD',
+    ref,
   ], { cwd })
 
   return last
@@ -67,7 +68,7 @@ function getLastReleaseCommit({ cwd, templates }: ResolvedRelizyConfig): string 
 }
 
 /** The version of a package in a commit, none when it is not there */
-function getVersionAt(pkg: Pick<ReadPackage, 'path'>, commit: string, cwd: string): string | undefined {
+export function getVersionAt(pkg: Pick<ReadPackage, 'path'>, commit: string, cwd: string): string | undefined {
   // `./`: from `cwd`, which can be a directory of the repository
   const path = [
     '.',

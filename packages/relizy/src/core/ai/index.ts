@@ -18,7 +18,7 @@ import { isPrereleaseOnlyRelease } from '../version'
 import { isChangelogSelected, selectsAnyChangelog } from './changelog-selection'
 import { describeAIChanges, getChangelogChanges } from './changes'
 import { buildEntriesPrompt, getEntryKey, getEntryPackages, getListedLines, parseEntries, renderEntries } from './entries'
-import { BASE_PROMPT, CHANGES_PROMPT, ENTRIES_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TEAMS_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT } from './prompts'
+import { BASE_PROMPT, CHANGES_PROMPT, ENTRIES_PROMPT, MAX_LENGTH_PROMPT, PROVIDER_RELEASE_PROMPT, RELEASE_NOTES_PROMPT, RELEASES_PROMPT, SLACK_FORMAT_PROMPTS, SLACK_PROMPT, TEAMS_PROMPT, TWITTER_PROMPT, TWITTER_RELEASES_PROMPT } from './prompts'
 import { getAIProvider } from './registry'
 
 export { isChangelogSelected, warnUnknownChangelogPackages } from './changelog-selection'
@@ -29,6 +29,8 @@ const PLATFORM_PROMPTS: Record<AIPromptTarget, string> = {
   // The changelog files and the release notes share their text
   changelog: PROVIDER_RELEASE_PROMPT,
   providerRelease: PROVIDER_RELEASE_PROMPT,
+  // Written change by change, see `release-notes.ts`
+  releaseNotes: RELEASE_NOTES_PROMPT,
   twitter: TWITTER_PROMPT,
   slack: SLACK_PROMPT,
   teams: TEAMS_PROMPT,
@@ -63,7 +65,7 @@ function getExtraGuidelines(config: ResolvedRelizyConfig, target: AIPromptTarget
   return [guidelines.global, guidelines[target]].filter((guideline): guideline is string => !!guideline?.trim())
 }
 
-function assemblePrompt(
+export function assemblePrompt(
   config: ResolvedRelizyConfig,
   target: AIPromptTarget,
   maxLength?: number,
@@ -96,9 +98,10 @@ function assemblePrompt(
 
 /**
  * Apply `--ai` / `--no-ai` to the AI targets. The CHANGELOG.md files are opt-in:
- * `--ai` only turns them on for `relizy changelog` (`changelog: true`).
+ * `--ai` only turns them on for `relizy changelog` (`changelog: true`), and the
+ * release notes for `relizy release-notes` (`releaseNotes: true`).
  */
-export function applyAIOverride(config: ResolvedRelizyConfig, ai?: boolean, { changelog = false }: { changelog?: boolean } = {}): void {
+export function applyAIOverride(config: ResolvedRelizyConfig, ai?: boolean, { changelog = false, releaseNotes = false }: { changelog?: boolean, releaseNotes?: boolean } = {}): void {
   if (ai === undefined)
     return
 
@@ -109,6 +112,9 @@ export function applyAIOverride(config: ResolvedRelizyConfig, ai?: boolean, { ch
   // `--ai` and `--no-ai` switch the targets, their `onlyStable` stays
   if (changelog || !ai) {
     aiConfig.changelog = { ...aiConfig.changelog, enabled: ai }
+  }
+  if (releaseNotes || !ai) {
+    aiConfig.releaseNotes = { ...aiConfig.releaseNotes, enabled: ai }
   }
   aiConfig.providerRelease = { ...aiConfig.providerRelease, enabled: ai }
   aiConfig.social = {
@@ -136,7 +142,7 @@ export function isAIRunInRelease(config: ResolvedRelizyConfig, target: AIPromptT
 }
 
 function isAIOnlyStable(config: ResolvedRelizyConfig, target: AIPromptTarget): boolean {
-  const targetConfig = target === 'providerRelease' || target === 'changelog'
+  const targetConfig = target === 'providerRelease' || target === 'changelog' || target === 'releaseNotes'
     ? config.ai?.[target]
     : config.ai?.social?.[target]
 
@@ -198,7 +204,7 @@ export async function aiSafetyCheck({ config }: { config: ResolvedRelizyConfig }
  * The AI is not called in dry-run (each call costs): the raw text is kept
  * and the output tells that the rewrite is simulated
  */
-function simulateRewrite({ subject, provider, changes }: { subject: string, provider: string, changes?: AIChanges }): void {
+export function simulateRewrite({ subject, provider, changes }: { subject: string, provider: string, changes?: AIChanges }): void {
   const details = changes
     ? `, ${describeAIChanges(changes)}`
     : ''
@@ -210,7 +216,7 @@ function simulateRewrite({ subject, provider, changes }: { subject: string, prov
 /**
  * Call the provider, and record the rewrite with its duration, tokens and cost
  */
-async function rewrite({ subject, config, changes, request }: {
+export async function rewrite({ subject, config, changes, request }: {
   subject: string
   config: ResolvedRelizyConfig
   changes?: AIChanges
@@ -559,7 +565,7 @@ async function generateWholeBody(options: AIReleaseBodyOptions & {
 }
 
 /** What the model receives, with `--log-level verbose` and in the log file */
-function reportAIInput({ subject, systemPrompt, prompt, changes }: { subject: string, systemPrompt: string, prompt: string, changes?: AIChanges }): void {
+export function reportAIInput({ subject, systemPrompt, prompt, changes }: { subject: string, systemPrompt: string, prompt: string, changes?: AIChanges }): void {
   reportDetail(`AI system prompt of ${subject}`, systemPrompt)
   if (changes) {
     reportDetail(`AI input of ${subject}, what explains the changes`, changes.text)

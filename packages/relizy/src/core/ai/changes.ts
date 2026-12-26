@@ -17,6 +17,8 @@ export interface AIChangelogLines {
   lines: GitCommit[]
   /** Directory of the package of the changelog, the root of the repository otherwise */
   packagePath: string
+  /** Only the code of these directories, instead of the one of `packagePath`: a release note tells several packages */
+  codePaths?: string[]
 }
 
 export interface AIChanges {
@@ -106,7 +108,7 @@ function formatFiles(files: string[], maxSize: number): string {
 }
 
 /** The code of a line: the diff that fits, and the files whose diff does not */
-function formatCode({ line, config, packagePath, maxSize }: { line: GitCommit, config: ResolvedRelizyConfig, packagePath: string, maxSize: number }): string {
+function formatCode({ line, config, packagePath, codePaths, maxSize }: { line: GitCommit, config: ResolvedRelizyConfig, packagePath: string, codePaths?: string[], maxSize: number }): string {
   const pullRequest = isPullRequestCommit(line)
     ? line.pullRequest
     : undefined
@@ -118,9 +120,9 @@ function formatCode({ line, config, packagePath, maxSize }: { line: GitCommit, c
     commits,
     pullRequest,
     cwd: config.cwd,
-    path: packagePath === config.cwd
-      ? undefined
-      : getPosixRelativePath(config.cwd, packagePath),
+    path: (codePaths ?? [packagePath])
+      .filter(directory => directory !== config.cwd)
+      .map(directory => getPosixRelativePath(config.cwd, directory)),
     exclude: [
       ...(typeof includeDiff === 'object' && includeDiff.exclude) || [],
       // The packages of the other groups have their own changelogs
@@ -167,7 +169,7 @@ async function formatDescription(line: GitCommit, config: ResolvedRelizyConfig, 
 }
 
 /** What explains a line, within a size: its description first, then the code that fits */
-async function explainLine({ line, config, packagePath, maxSize }: { line: GitCommit, config: ResolvedRelizyConfig, packagePath: string, maxSize: number }): Promise<string> {
+async function explainLine({ line, config, packagePath, codePaths, maxSize }: { line: GitCommit, config: ResolvedRelizyConfig, packagePath: string, codePaths?: string[], maxSize: number }): Promise<string> {
   // Half of the size at most: the code tells more
   const description = await formatDescription(line, config, config.ai.includeDiff
     ? maxSize / 2
@@ -182,6 +184,7 @@ async function explainLine({ line, config, packagePath, maxSize }: { line: GitCo
       line,
       config,
       packagePath,
+      codePaths,
       maxSize: codeSize,
     })
     if (getSize(code) <= size) {
@@ -217,9 +220,9 @@ export async function explainLines({ config, changelogs, maxPromptSize, promptSi
   promptSize: number
 }): Promise<AIExplainedLine[]> {
   const { includeDiff, includePrDescription } = config.ai
-  const entries = changelogs.flatMap(({ lines, packagePath }) => lines
+  const entries = changelogs.flatMap(({ lines, packagePath, codePaths }) => lines
     .filter(line => isListed(line, config))
-    .map(line => ({ line, packagePath })))
+    .map(line => ({ line, packagePath, codePaths })))
 
   if (!includeDiff && !includePrDescription) {
     return entries.map(({ line }) => ({ line, text: '' }))
@@ -234,13 +237,14 @@ export async function explainLines({ config, changelogs, maxPromptSize, promptSi
     : maxPromptSize - promptSize)
   const explained: AIExplainedLine[] = []
 
-  for (const [index, { line, packagePath }] of entries.entries()) {
+  for (const [index, { line, packagePath, codePaths }] of entries.entries()) {
     const share = Math.min(MAX_CHANGE_SIZE, Math.floor(left / (entries.length - index))) - ELEMENT_SIZE
     const text = share >= MIN_CHANGE_SIZE
       ? await explainLine({
           line,
           config,
           packagePath,
+          codePaths,
           maxSize: share,
         })
       : ''

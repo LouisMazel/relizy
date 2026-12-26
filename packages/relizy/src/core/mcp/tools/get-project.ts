@@ -60,7 +60,7 @@ async function describeGit(config: ResolvedRelizyConfig): Promise<string> {
 
 function describeSteps(config: ResolvedRelizyConfig): string {
   return Object.entries(config.release)
-    .filter(([key, value]) => typeof value === 'boolean' && key !== 'noVerify' && key !== 'clean')
+    .filter(([key, value]) => typeof value === 'boolean' && key !== 'noVerify' && key !== 'clean' && (key !== 'releaseNotes' || config.releaseNotes))
     .map(([key, value]) => `${key} ${value ? 'on' : 'off'}`)
     .join(', ')
 }

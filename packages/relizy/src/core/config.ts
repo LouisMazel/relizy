@@ -16,6 +16,7 @@ import { chainHooks } from './hook-chain'
 import { detectPackageManager, getNpmRegistry } from './npm-registry'
 import { getOwnImportAliases } from './own-version'
 import { getProfile, getProfileOptions, isPlainObject, ProfileConflictError, validateProfiles } from './profiles'
+import { validateReleaseNotes } from './release-notes/options'
 
 /**
  * @param cwd - Root of the project, where the package manager is detected
@@ -123,6 +124,7 @@ export function getDefaultConfig(cwd = process.cwd()) {
       commit: true,
       publish: true,
       changelog: true,
+      releaseNotes: true,
       push: true,
       clean: true,
       providerRelease: true,
@@ -193,12 +195,14 @@ export function getDefaultConfig(cwd = process.cwd()) {
       includePrDescription: false,
       changelog: { enabled: false },
       providerRelease: { enabled: false },
+      releaseNotes: { enabled: false },
       social: {
         twitter: { enabled: false },
         slack: { enabled: false },
         teams: { enabled: false },
       },
     } as AIConfig & Required<Pick<AIConfig, 'language'>>,
+    releaseNotes: false as NonNullable<RelizyConfig['releaseNotes']>,
     logLevel: 'default' as LogLevel,
     safetyCheck: true,
     detectRewrittenTags: true,
@@ -517,6 +521,7 @@ function applyOverridesToBaseConfig(baseConfig: ResolvedRelizyConfig, overrides?
   // An application gives its identity with the overrides, often over a config already resolved
   assertValidCoAuthor(config)
   assertValidCredit(config)
+  validateReleaseNotes(config)
   // The hooks of the overrides come after the ones of the config, they do not replace them
   if (overrides?.hooks) {
     config.hooks = chainHooks(baseConfig.hooks, overrides.hooks as HookConfig)
@@ -703,6 +708,7 @@ export async function loadRelizyConfig(options?: LoadRelizyConfigOptions): Promi
   assertValidCoAuthor(results.config)
   assertValidCredit(results.config)
   validateVersionGroups(results.config as ResolvedRelizyConfig)
+  validateReleaseNotes(results.config as ResolvedRelizyConfig)
 
   logger.verbose('User config:', formatJson(results.config.changelog))
 

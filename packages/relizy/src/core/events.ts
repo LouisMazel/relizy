@@ -46,7 +46,7 @@ export interface StepStartEvent extends ProgressEventBase {
 
 /** A safety check of the release: a token, the registry, the branch... */
 export interface StepCheck {
-  /** `provider-release` (its token), `changelog` (the AI provider, only when the AI rewrites the changelogs), `publish` (the registry), `social` (the credentials), `branch` (up to date with its remote), `push` (the access to the remote), `sync` (the branches to merge into, the access to them) */
+  /** `provider-release` (its token), `changelog` (the AI provider, only when the AI rewrites the changelogs), `release-notes` (the AI provider, only when the AI writes them), `publish` (the registry), `social` (the credentials), `branch` (up to date with its remote), `push` (the access to the remote), `sync` (the branches to merge into, the access to them) */
   name: string
   status: 'passed' | 'failed' | 'skipped'
   /** Why it failed or is skipped */
@@ -77,6 +77,22 @@ export interface ChangelogStepData {
     packageName: string
     /** The entry added at the top of the file, in markdown */
     content: string
+  }>
+}
+
+/** The release notes written (previewed in dry-run), with `releaseNotes` */
+export interface ReleaseNotesStepData {
+  notes: Array<{
+    /** `name` of the note in the config */
+    name: string
+    /** None for a dated note */
+    version?: string
+    /** The file, relative to the project: `release-notes/1.2.0.md` */
+    file: string
+    /** The whole file, in markdown */
+    content: string
+    /** The file was already there: relizy left it as it is */
+    kept?: boolean
   }>
 }
 
@@ -201,6 +217,7 @@ export interface StepDataMap {
   'checks': ChecksStepData
   'bump': BumpStepData
   'changelog': ChangelogStepData
+  'release-notes': ReleaseNotesStepData
   'publish': PublishStepData
   'commit-and-tag': CommitAndTagStepData
   'push': PushStepData

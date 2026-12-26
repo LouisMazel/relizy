@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execPromise, logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
+import { upperFirst } from '@maz-ui/utils/helpers/upperFirst'
 import { clearGitCache, getPosixRelativePath } from '@relizy/core'
 import { limitOutputLines } from './command-output'
 import { getExecCommand } from './npm-registry'
@@ -126,9 +127,12 @@ export async function executeFormatCmd({
   config,
   dryRun,
   files = [],
+  subject = 'changelogs',
 }: {
   config: ResolvedRelizyConfig
   dryRun: boolean
+  /** What the files are, in the output */
+  subject?: 'changelogs' | 'release notes'
   /**
    * The changelogs written
    */
@@ -147,8 +151,8 @@ export async function executeFormatCmd({
   }
 
   reportProgress(format.formatter
-    ? `Formatting the changelogs with ${format.formatter}`
-    : 'Formatting the changelogs')
+    ? `Formatting the ${subject} with ${format.formatter}`
+    : `Formatting the ${subject}`)
   logger.info('Running format command')
   logger.debug(`Running format command: ${format.command}`)
 
@@ -167,7 +171,7 @@ export async function executeFormatCmd({
     logger.info('Format completed')
 
     if (format.formatter) {
-      reportStepNote(`Changelogs formatted with ${format.formatter}`)
+      reportStepNote(`${upperFirst(subject)} formatted with ${format.formatter}`)
     }
   }
   catch (error) {
@@ -175,7 +179,7 @@ export async function executeFormatCmd({
       throw new Error(`Format command failed: ${getErrorMessage(error)}`, { cause: error })
     }
 
-    logger.warn(`The changelogs may not be formatted, ${format.formatter} failed\n${getFormatterOutput(error)}\n\nFix it, set changelog.formatCmd to choose the command, or false to skip the formatting`)
+    logger.warn(`The ${subject} may not be formatted, ${format.formatter} failed\n${getFormatterOutput(error)}\n\nFix it, set changelog.formatCmd to choose the command, or false to skip the formatting`)
   }
   finally {
     clearGitCache()

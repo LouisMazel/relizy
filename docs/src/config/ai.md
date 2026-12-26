@@ -10,7 +10,7 @@ tags: [config, ai, claude, ai-sdk, release-notes, social]
 
 {{ $frontmatter.description }}
 
-Every AI rewrite is off by default: turn on the targets you want with [`changelog`](#changelog), [`providerRelease`](#providerrelease) and [`social`](#social). Setup of the providers, dry run and examples: [AI-Enhanced Changelogs](./../guide/ai-changelog.md).
+Every AI rewrite is off by default: turn on the targets you want with [`changelog`](#changelog), [`releaseNotes`](#releasenotes), [`providerRelease`](#providerrelease) and [`social`](#social). Setup of the providers, dry run and examples: [AI-Enhanced Changelogs](./../guide/ai-changelog.md).
 
 ```ts
 import { defineConfig } from 'relizy'
@@ -132,9 +132,9 @@ export default defineConfig({
 
 ## extraGuidelines
 
-- **Type:** `string | { global?: string, changelog?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
+- **Type:** `string | { global?: string, changelog?: string, releaseNotes?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
 
-Directives appended to the built-in prompts. In the changelogs and the release notes, each change is rewritten on its own: they apply to the text of a change (the tone, the length, what to mention), not to the sections. They can also leave changes out (`'Write nothing for a change invisible to users'`): a change the model writes nothing for is not listed, except a breaking change, and a `CHANGELOG.md` entry left without any change gets [`templates.emptyChangelogContent`](./commit-templates.md#emptychangelogcontent). Without `extraGuidelines`, a change written empty keeps its raw text. A string applies to every target. With an object, `global` applies to every target, then `changelog`, `providerRelease`, `twitter`, `slack` or `teams` to its target:
+Directives appended to the built-in prompts. In the changelogs and the release notes, each change is rewritten on its own: they apply to the text of a change (the tone, the length, what to mention), not to the sections. They can also leave changes out (`'Write nothing for a change invisible to users'`): a change the model writes nothing for is not listed, except a breaking change, and a `CHANGELOG.md` entry left without any change gets [`templates.emptyChangelogContent`](./commit-templates.md#emptychangelogcontent). Without `extraGuidelines`, a change written empty keeps its raw text. A string applies to every target. With an object, `global` applies to every target, then `changelog`, `releaseNotes`, `providerRelease`, `twitter`, `slack` or `teams` to its target:
 
 ```ts
 export default defineConfig({
@@ -150,7 +150,7 @@ export default defineConfig({
 
 ## systemPromptOverrides
 
-- **Type:** `{ changelog?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
+- **Type:** `{ changelog?: string, releaseNotes?: string, providerRelease?: string, twitter?: string, slack?: string, teams?: string }`
 
 Replaces the whole built-in prompt of a target: the base prompt, the prompt of the platform and the `extraGuidelines` are not sent for it. Prefer `extraGuidelines` to add rules.
 
@@ -159,7 +159,9 @@ Placeholders:
 - <code v-pre>{{language}}</code>: [`language`](#language);
 - <code v-pre>{{maxLength}}</code>: the length budget of the post. On Twitter, what the template leaves within `social.twitter.postMaxLength`. On Slack, `social.slack.postMaxLength`, else 2500 in `summary` format; in `full` format without `postMaxLength`, there is no budget and the placeholder is left as is.
 
-With a prompt of yours, the changelog is rewritten as a whole: the model receives it in a `<changelog>` tag, after a `<release-context>` tag (project, version, previous version and kind of release, when known) and, with [`includeDiff`](#includediff) or [`includePrDescription`](#includeprdescription), a `<changes>` tag whose instructions are always appended. When a post announces several versions, each changelog is sent in a `<release id="..." title="...">` element, and the instructions to answer one `<release id="...">` element per version are always appended, overridden prompt or not.
+With `releaseNotes`, your prompt replaces the writing guidelines only: the changes are still written one by one, and the output format and the forbidden terms are always appended.
+
+With a prompt of yours for another target, the changelog is rewritten as a whole: the model receives it in a `<changelog>` tag, after a `<release-context>` tag (project, version, previous version and kind of release, when known) and, with [`includeDiff`](#includediff) or [`includePrDescription`](#includeprdescription), a `<changes>` tag whose instructions are always appended. When a post announces several versions, each changelog is sent in a `<release id="..." title="...">` element, and the instructions to answer one `<release id="...">` element per version are always appended, overridden prompt or not.
 
 ```ts
 export default defineConfig({
@@ -262,6 +264,15 @@ Rewrite the `CHANGELOG.md` of every package (`true`), of none (`false`), or of t
 
 `root` and `packages` have no effect on a single package: `enabled` is enough.
 
+## releaseNotes
+
+- **Type:** `{ enabled?: boolean, onlyStable?: boolean }`
+- **Default:** `{ enabled: false }`
+
+Let the AI write the entries of the [release notes](./release-notes.md), in plain words for the users of the product: one call per note, whatever [`changelog`](#changelog) says. The model leaves out what the users cannot notice, never a breaking change, and an entry with a [forbidden term](./release-notes.md#forbidden) is written a second time. A file already written is never sent.
+
+It is an option of the whole project: a note can gather several version groups. When the AI fails, [`fallback: 'raw'`](#fallback) leaves the titles of the pull requests in the note: use `'fail'` when they must not get out. `--ai` of `relizy release` does not turn it on.
+
 ## providerRelease
 
 ### enabled {#providerrelease-enabled}
@@ -319,4 +330,4 @@ One call per enabled platform and per release, even when the post announces seve
 
 ## CLI
 
-`--ai` and `--no-ai` of `relizy release`, `relizy provider-release` and `relizy social` turn the release notes and the posts on or off for the run. `--no-ai` turns the changelogs off too, `--ai` only turns them on with `relizy changelog`. A dry run never calls the AI, unless `--ai-preview`: see [Dry Run](./../guide/ai-changelog.md#dry-run).
+`--ai` and `--no-ai` of `relizy release`, `relizy provider-release` and `relizy social` turn the release notes and the posts on or off for the run. `--no-ai` turns the changelogs off too, `--ai` only turns them on with `relizy changelog`. It is the same for [`releaseNotes`](#releasenotes), with `relizy release-notes`. A dry run never calls the AI, unless `--ai-preview`: see [Dry Run](./../guide/ai-changelog.md#dry-run).

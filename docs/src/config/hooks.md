@@ -36,20 +36,21 @@ export default defineConfig({
 | `success` | after the step completes                |
 | `error`   | when the step fails, before it rethrows |
 
-| Step               | What it covers                  | Run by                                      |
-| ------------------ | ------------------------------- | ------------------------------------------- |
-| `bump`             | Version bump                    | `relizy bump`, `relizy release`             |
-| `changelog`        | `CHANGELOG.md` files            | `relizy changelog`, `relizy release`        |
-| `publish`          | Publication to the registry     | `relizy publish`, `relizy release`          |
-| `commit-and-tag`   | Release commit and tags         | `relizy release`                            |
-| `push`             | Push of the commit and the tags | `relizy release`                            |
-| `provider-release` | GitHub or GitLab releases       | `relizy provider-release`, `relizy release` |
-| `social`           | Every social post               | `relizy social`, `relizy release`           |
-| `twitter`          | The tweet                       | `relizy social`, `relizy release`           |
-| `slack`            | The Slack message               | `relizy social`, `relizy release`           |
-| `teams`            | The Teams cards                 | `relizy social`, `relizy release`           |
-| `sync`             | Sync of the branches            | `relizy sync`, `relizy release`             |
-| `release`          | The whole release               | `relizy release`                            |
+| Step               | What it covers                                       | Run by                                      |
+| ------------------ | ---------------------------------------------------- | ------------------------------------------- |
+| `bump`             | Version bump                                         | `relizy bump`, `relizy release`             |
+| `changelog`        | `CHANGELOG.md` files                                 | `relizy changelog`, `relizy release`        |
+| `release-notes`    | Release notes ([`releaseNotes`](./release-notes.md)) | `relizy release-notes`, `relizy release`    |
+| `publish`          | Publication to the registry                          | `relizy publish`, `relizy release`          |
+| `commit-and-tag`   | Release commit and tags                              | `relizy release`                            |
+| `push`             | Push of the commit and the tags                      | `relizy release`                            |
+| `provider-release` | GitHub or GitLab releases                            | `relizy provider-release`, `relizy release` |
+| `social`           | Every social post                                    | `relizy social`, `relizy release`           |
+| `twitter`          | The tweet                                            | `relizy social`, `relizy release`           |
+| `slack`            | The Slack message                                    | `relizy social`, `relizy release`           |
+| `teams`            | The Teams cards                                      | `relizy social`, `relizy release`           |
+| `sync`             | Sync of the branches                                 | `relizy sync`, `relizy release`             |
+| `release`          | The whole release                                    | `relizy release`                            |
 
 The PR comment has no hooks. A step disabled by the config or a flag (`--no-publish`) runs none of its hooks.
 
@@ -99,7 +100,7 @@ export default defineConfig({
 
 ## Order
 
-`relizy bump`, `changelog`, `publish` and `provider-release` run `before:<step>`, then `success:<step>` or `error:<step>`; `relizy changelog` also runs `generate:changelog` for each changelog. `relizy publish` with nothing to publish runs neither `success:publish` nor `error:publish`.
+`relizy bump`, `changelog`, `release-notes`, `publish` and `provider-release` run `before:<step>`, then `success:<step>` or `error:<step>`; `relizy changelog` also runs `generate:changelog` for each changelog. `relizy publish` with nothing to publish runs neither `success:publish` nor `error:publish`.
 
 `relizy social` runs:
 
@@ -114,14 +115,15 @@ export default defineConfig({
 1. `before:release`
 2. Bump: `before:bump`, `success:bump` or `error:bump`
 3. Changelog: `before:changelog`, `generate:changelog`, `success:changelog` or `error:changelog`
-4. Publish: `before:publish`, `success:publish` or `error:publish`
-5. Commit and tag: `before:commit-and-tag`, `success:commit-and-tag` or `error:commit-and-tag`
-6. Push: `before:push`, `success:push` or `error:push`
-7. Branch sync: `before:sync`, `success:sync`, or `error:sync` when a branch did not get the release
-8. Provider release: `before:provider-release`, `success:provider-release` or `error:provider-release`
-9. Social posts: the hooks of `relizy social`
-10. PR comment (no hooks)
-11. `success:release`, or `error:release` when the release failed
+4. Release notes, with [`releaseNotes`](./release-notes.md): `before:release-notes`, `success:release-notes` or `error:release-notes`
+5. Publish: `before:publish`, `success:publish` or `error:publish`
+6. Commit and tag: `before:commit-and-tag`, `success:commit-and-tag` or `error:commit-and-tag`
+7. Push: `before:push`, `success:push` or `error:push`
+8. Branch sync: `before:sync`, `success:sync`, or `error:sync` when a branch did not get the release
+9. Provider release: `before:provider-release`, `success:provider-release` or `error:provider-release`
+10. Social posts: the hooks of `relizy social`
+11. PR comment (no hooks)
+12. `success:release`, or `error:release` when the release failed
 
 When nothing is released (no commit triggers a bump), `relizy release` stops after the bump: neither `success:release` nor `error:release` runs. A refused or cancelled prompt runs no `error:*` hook.
 
