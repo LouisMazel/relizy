@@ -113,7 +113,7 @@ function getFilePath(fileDiff: string): string | undefined {
  * @param options.commits - Full hashes of the commits
  * @param options.pullRequest - The pull request of the commits, see `getMergedPullRequests()`
  * @param options.cwd - Root of the repository
- * @param options.path - Only the files under this directory (relative to `cwd`), every file by default
+ * @param options.path - Only the files under this directory, or these directories (relative to `cwd`), every file by default
  * @param options.exclude - Globs of the files to leave out (relative to `cwd`), added to the default ones
  * @param options.maxSize - Maximum size of the diff, in bytes: the smallest files that fit are kept
  * @returns The files and their diff; undefined when git cannot read them or nothing is left
@@ -127,7 +127,7 @@ export function readChangedCode({ commits, pullRequest, cwd, path, exclude = [],
   commits: string[]
   pullRequest?: MergedPullRequest
   cwd: string
-  path?: string
+  path?: string | string[]
   exclude?: string[]
   maxSize: number
 }): ChangedCode | undefined {
@@ -136,15 +136,16 @@ export function readChangedCode({ commits, pullRequest, cwd, path, exclude = [],
     return undefined
   }
 
+  const paths = [path ?? []].flat()
   const output = tryGitSync([
     '--no-pager',
     '-c',
     'core.quotePath=false',
     ...command,
     '--',
-    path
-      ? `:(literal)${path}`
-      : '.',
+    ...(paths.length > 0
+      ? paths.map(directory => `:(literal)${directory}`)
+      : ['.']),
     ...[
       ...EXCLUDED_FILES,
       ...exclude,

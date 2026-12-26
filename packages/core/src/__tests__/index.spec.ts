@@ -75,6 +75,7 @@ describe('Given the public API of @relizy/core', () => {
         'findReachableCommitBySubject',
         'findStalePeerDependents',
         'findVersionCommit',
+        'formatChangelogEntry',
         'formatCompareChanges',
         'formatDuration',
         'formatGitCommand',

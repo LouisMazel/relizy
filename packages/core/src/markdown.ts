@@ -398,11 +398,12 @@ function getCommitBody(commit: GitCommit) {
   return `\n\n${indentedBody}\n`
 }
 
-function formatCommit({ commit, repo, includeCommitBody, minify }: {
+function formatCommit({ commit, repo, includeCommitBody, minify, title = upperFirst(commit.description) }: {
   commit: GitCommit
   repo?: RepoConfig
   includeCommitBody?: boolean
   minify?: boolean
+  title?: string
 }) {
   const body = includeCommitBody && !minify
     ? getCommitBody(commit)
@@ -414,11 +415,56 @@ function formatCommit({ commit, repo, includeCommitBody, minify }: {
         ? `**${commit.scope.trim()}:** `
         : ''
     }${commit.isBreaking ? '⚠️  ' : ''
-    }${upperFirst(commit.description)
+    }${title
     }${minify
       ? ''
       : formatReferences(commit.references, repo)}${body}`
   )
+}
+
+/**
+ * The line of a change as the changelogs write it, without its section: for a
+ * document with its own sections. Gitmoji codes are converted to emojis. The
+ * first letter is a capital, except in a name with its own case (`macOS`).
+ *
+ * @param options - The change and what to show of it
+ * @param options.commit - The conventional commit, see `parseCommits()`, or a line of `groupCommitsByPullRequest()`
+ * @param options.repo - Repository the references link to
+ * @param options.includeCommitBody - Add the body of the commit under its line, indented
+ * @param options.scope - Show the scope (`true` by default)
+ * @param options.references - Show the pull requests, the issues or the hash (`true` by default)
+ * @param options.breakingMark - Mark a breaking change with ⚠️ (`true` by default)
+ * @returns The markdown, without trailing line break
+ * @example
+ * ```ts
+ * formatChangelogEntry({ commit, scope: false, references: false }) // '- Add a command'
+ * ```
+ */
+export function formatChangelogEntry({ commit, repo, includeCommitBody, scope = true, references = true, breakingMark = true }: {
+  commit: GitCommit
+  repo?: RepoConfig
+  includeCommitBody?: boolean
+  scope?: boolean
+  references?: boolean
+  breakingMark?: boolean
+}): string {
+  return convert(formatCommit({
+    commit: {
+      ...commit,
+      scope: scope
+        ? commit.scope
+        : '',
+      references: references
+        ? commit.references
+        : [],
+      isBreaking: breakingMark && commit.isBreaking,
+    },
+    repo,
+    includeCommitBody,
+    title: /^[a-z]+[A-Z]/.test(commit.description)
+      ? commit.description
+      : upperFirst(commit.description),
+  }), true).trimEnd()
 }
 
 function formatReferences(
