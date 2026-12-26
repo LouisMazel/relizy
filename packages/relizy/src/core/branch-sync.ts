@@ -5,6 +5,8 @@ import { logger } from '@maz-ui/node'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
 import { createGithubPullRequest, createGitlabMergeRequest, ensurePushAccess, findGithubPullRequest, findGitlabMergeRequest, getGitPushTarget, isGitlabJobToken, plural, remoteBranchExists, runGit, syncGitBranch } from '@relizy/core'
 import micromatch from 'micromatch'
+import { addCoAuthorToMessage } from './co-author'
+import { addCreditLine } from './credit'
 import { recordLink } from './progress'
 
 /**
@@ -151,19 +153,19 @@ export async function syncSafetyCheck({ config, source, targets }: { config: Res
 
 const asCode = (value: string) => `\`${value}\``
 
-function getPullRequestBody({ source, target, tags, conflicts }: { source: string, target: string, tags: string[], conflicts?: string[] }): string {
+function getPullRequestBody({ config, source, target, tags, conflicts }: { config: ResolvedRelizyConfig, source: string, target: string, tags: string[], conflicts?: string[] }): string {
   const release = tags.length > 0
     ? ` after the release of ${tags.map(asCode).join(', ')}`
     : ''
 
-  return [
+  const body = [
     `Merges \`${source}\` into \`${target}\`${release}, so that \`${target}\` gets the release commit and its tags.`,
     ...(conflicts?.length
       ? ['', `The merge is in conflict on ${conflicts.map(asCode).join(', ')}: resolve it in this pull request.`]
       : []),
-    '',
-    '<sub>Opened by [relizy](https://relizy.dev)</sub>',
   ].join('\n')
+
+  return addCreditLine(config, body, 'Opened by')
 }
 
 /** The open pull request from the released branch into `target`, else a new one */
@@ -262,7 +264,10 @@ async function syncBranch({ config, source, sourceRef, target: { branch: target,
     source: sourceRef,
     sourceName: source.branch,
     remote: source.remote,
-    message,
+    // The pull request mode: `message` is its title, the provider writes the merge commit
+    message: pullRequestMode
+      ? message
+      : addCoAuthorToMessage(config, message),
     noVerify: config.release.noVerify,
     // The pull request mode only computes the merge: the provider does it
     dryRun: dryRun || pullRequestMode,
@@ -308,6 +313,7 @@ async function syncBranch({ config, source, sourceRef, target: { branch: target,
     target,
     title: message,
     body: getPullRequestBody({
+      config,
       source: source.branch,
       target,
       tags,

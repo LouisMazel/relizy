@@ -29,6 +29,8 @@ export default {
           en,
         },
       },
+      density: 'compact',
+      motion: 'full',
       // The props shared by the components of the custom pages, set once
       defaults: {
         global: { roundedSize: 'lg' },

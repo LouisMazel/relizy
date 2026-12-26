@@ -190,7 +190,8 @@ export async function getPackages({
         continue
       }
 
-      const packageBase = readPackageJson(matchPath)
+      // Without logger: readPackages() already reported a missing package.json
+      const packageBase = coreReadPackageJson(matchPath)
 
       if (!packageBase) {
         logger.debug(`Failed to read package.json at ${matchPath} - ignored`)

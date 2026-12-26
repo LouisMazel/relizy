@@ -82,6 +82,7 @@ describe('Given a release from main with develop to sync', () => {
       const releaseCommit = repository.git('rev-parse', 'HEAD')
       expect(hasCommit('develop', releaseCommit)).toBe(true)
       expect(remoteGit('log', '-1', '--format=%s', 'develop')).toBe('chore(release): sync develop with main')
+      expect(remoteGit('log', '-1', '--format=%(trailers)', 'develop')).toBe('Co-authored-by: relizy[bot] <noreply@relizy.dev>')
       expect(remoteGit('show', 'develop:develop.js')).toBe('develop')
       expect(repository.git('rev-parse', '--abbrev-ref', 'HEAD')).toBe('main')
       expect(report.sync).toMatchObject({
@@ -333,6 +334,7 @@ describe('Given a release from main with develop to sync', () => {
       const [url, init] = fetchMock.mock.calls[1]!
       expect(url).toBe('https://api.github.com/repos/acme/app/pulls')
       expect(JSON.parse(init.body)).toMatchObject({
+        // Without the trailer of the co-author: the provider writes the merge commit
         title: 'chore(release): sync develop with main',
         head: 'main',
         base: 'develop',
@@ -421,6 +423,23 @@ describe('Given a release from main with develop to sync', () => {
 
       expect(result.source).toBe('main')
       expect(hasCommit('develop', remoteGit('rev-parse', 'main'))).toBe(true)
+    })
+
+    it('Then credits the identity of the overrides in the merge commit, or nobody', async () => {
+      await sync({
+        overrides: {
+          coAuthor: { name: 'app[bot]', email: 'bot@app.dev' },
+        },
+      })
+      expect(remoteGit('log', '-1', '--format=%(trailers)', 'develop')).toBe('Co-authored-by: app[bot] <bot@app.dev>')
+
+      commitOnDevelop({ 'other.js': 'develop' })
+      repository.commit('feat: another thing', { 'another.js': 'feat' })
+      repository.git('push', '--quiet')
+      await sync({
+        overrides: { coAuthor: false },
+      })
+      expect(remoteGit('log', '-1', '--format=%(trailers)', 'develop')).toBe('')
     })
 
     it('Then throws a SyncError with the result on a conflict', async () => {

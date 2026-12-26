@@ -3,7 +3,7 @@ import type { RelizyConfigOverrides } from '../core/config'
 import type { RelizyEventListener } from '../core/events'
 import type { RelizyLogLevel, SyncMode, SyncResult } from '../types'
 import { getErrorMessage } from '@maz-ui/utils/helpers/getErrorMessage'
-import { runGit, withGitCache } from '@relizy/core'
+import { getGitFetchArgs, runGit, withGitCache } from '@relizy/core'
 import { describeSyncBranch, describeSyncResult, executeHook, getSyncSource, getSyncTargets, hasSyncFailures, loadRelizyConfig, mergeConfig, syncBranches, syncSafetyCheck } from '../core'
 import { runWithEvents } from '../core/events'
 import { runCommand } from './run-command'
@@ -59,12 +59,7 @@ async function resolveSource(config: ResolvedRelizyConfig, from?: string): Promi
   }
 
   const ref = `refs/remotes/${current.remote}/${from}`
-  await runGit([
-    'fetch',
-    '--quiet',
-    current.remote,
-    `+refs/heads/${from}:${ref}`,
-  ], { cwd: config.cwd })
+  await runGit(getGitFetchArgs(['--quiet', current.remote, `+refs/heads/${from}:${ref}`]), { cwd: config.cwd })
 
   return { remote: current.remote, branch: from, ref }
 }

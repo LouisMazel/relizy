@@ -29,6 +29,8 @@ Two independent safeguards keep your code where it is:
 
 The GitHub or GitLab releases are created in your own repository, with its visibility: a private repository gets private releases. They contain the changelog, built from commits that anyone with access to the repository can already read.
 
+To tell the users of the product what is new without showing the repository, write [release notes](./release-notes.md): no link, number nor hash, and a list of forbidden terms.
+
 ## Set Up With relizy init
 
 [`relizy init`](./../cli/init.md) asks what a release should do: choose **Version only**. It is suggested for a single package marked `private`, or for a monorepo none of whose versioned workspace packages can be published. Relizy then writes `release.publish: false` and, in a monorepo of private packages, `monorepo.privatePackages: 'release'`. The generated CI workflow does not ask for an npm token.

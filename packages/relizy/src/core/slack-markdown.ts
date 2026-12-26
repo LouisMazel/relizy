@@ -1,7 +1,5 @@
 import type { BlockContent, DefinitionContent, Heading, Image, ImageReference, List, ListItem, Nodes, PhrasingContent, Root, RootContent, Table } from 'mdast'
-import { fromMarkdown } from 'mdast-util-from-markdown'
-import { gfmFromMarkdown } from 'mdast-util-gfm'
-import { gfm } from 'micromark-extension-gfm'
+import { parseMarkdown } from './parse-markdown'
 
 /** Maximum number of blocks in a Slack message. */
 export const SLACK_MAX_BLOCKS = 50
@@ -91,17 +89,6 @@ interface RenderedUnit<T> {
   unit: ChangelogUnit
   output: T
   length: number
-}
-
-function parseMarkdown(markdown: string): Root {
-  return fromMarkdown(markdown, {
-    extensions: [
-      gfm(),
-    ],
-    mdastExtensions: [
-      gfmFromMarkdown(),
-    ],
-  })
 }
 
 function splitIntoUnits(root: Root): ChangelogUnit[] {
@@ -250,7 +237,7 @@ function escapeMrkdwnUrl(url: string): string {
     .replaceAll('|', '%7C')
 }
 
-function formatMrkdwnLink(url: string, label: string): string {
+export function formatMrkdwnLink(url: string, label: string): string {
   if (!isAbsoluteUrl(url)) {
     return escapeMrkdwn(label)
   }

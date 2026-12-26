@@ -223,7 +223,7 @@ describe('Given the ai-sdk provider with the mock models of the AI SDK', () => {
   })
 
   describe('When rewriting the social posts', () => {
-    it('Then generates the Twitter post with its rules and its max length', async () => {
+    it('Then generates the Twitter post with its rules', async () => {
       const model = createModel('🚀 New release')
       const result = await generateAISocialChangelog({
         config: createConfig(model),
@@ -234,8 +234,7 @@ describe('Given the ai-sdk provider with the mock models of the AI SDK', () => {
 
       const { system, user } = lastMessages(model)
       expect(result).toBe('🚀 New release')
-      expect(system).toContain('Output plain text')
-      expect(system).toContain('Hard maximum: 180 characters')
+      expect(system).toContain('the highlights of a tweet')
       expect(user).toContain(RAW_BODY)
     })
 

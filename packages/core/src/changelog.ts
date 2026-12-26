@@ -180,8 +180,8 @@ export interface RenderChangelogOptions extends ChangelogBodyOptions, ChangelogA
   include?: ChangelogInclude
   /** Short changelog: no compare link, contributors, references nor commit body */
   minify?: boolean
-  /** Called with the sections of the commits before the assembly, e.g. to rewrite them */
-  transformBody?: (body: string) => Promise<string> | string
+  /** Called with the sections of the commits and the commits they list before the assembly, e.g. to rewrite them */
+  transformBody?: (body: string, commits: GitCommit[]) => Promise<string> | string
   /** Called before the lookups of the contributors on GitHub, which can take a while */
   onProgress?: (message: string) => void
 }
@@ -205,7 +205,7 @@ function renderBody({ commits, types, repo, includeCommitBody, minify, transform
   })
 
   return transformBody && body
-    ? transformBody(body)
+    ? transformBody(body, commits)
     : body
 }
 

@@ -502,6 +502,62 @@ describe('Given lintCommitMessage function', () => {
     })
   })
 
+  describe('When several packages share a scope', () => {
+    const packages: WorkspacePackage[] = [
+      {
+        name: '@acme/docs-components',
+        path: 'docs/components',
+        scopes: ['docs-components', '@acme/docs-components', 'components'],
+        released: false,
+      },
+      {
+        name: 'components',
+        path: 'packages/components',
+        scopes: ['components'],
+        released: true,
+      },
+      {
+        name: '@acme/theme',
+        path: 'packages/theme',
+        scopes: ['theme', '@acme/theme'],
+        released: true,
+      },
+    ]
+
+    it.each(['packages/components/index.ts', 'docs/components/index.md'])('Then accepts the scope on %s, a file of one of them', async (file) => {
+      expect(await rulesOf('fix(components): correct the modal focus', {
+        files: [file],
+        packages,
+      })).toEqual([])
+    })
+
+    it('Then fails when the commit touches none of them, the released package first', async () => {
+      expect(await messagesOf('fix(components): correct the modal focus', {
+        files: ['packages/theme/index.ts'],
+        packages,
+      })).toEqual(['The scope "components" designates packages/components or docs/components, but it touches @acme/theme'])
+    })
+
+    it('Then fails with the scope of another package', async () => {
+      expect(await rulesOf('fix(theme): correct the modal focus', {
+        files: ['packages/components/index.ts'],
+        packages,
+      })).toEqual(['scope-matches-files'])
+    })
+
+    it('Then asks for the scope of the touched package', async () => {
+      expect(await problemsOf('fix: correct the modal focus', {
+        files: ['packages/components/index.ts'],
+        packages,
+      })).toEqual([
+        {
+          message: 'The scope is missing on a patch commit touching components',
+          fix: 'add the scope of the package: "fix(components): correct the modal focus"',
+        },
+      ])
+    })
+  })
+
   describe('When matching the scope with the files', () => {
     it('Then fails when the scope designates an untouched package', async () => {
       const result = await lint('fix(nuxt): correct the options', {

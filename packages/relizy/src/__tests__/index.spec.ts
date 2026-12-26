@@ -27,8 +27,11 @@ describe('Given the public API of relizy', () => {
         'providerRelease',
         'publish',
         'release',
+        'releaseNotes',
         'social',
+        'stage',
         'sync',
+        'trust',
       ])
     })
   })

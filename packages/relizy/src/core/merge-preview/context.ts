@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs'
 import process from 'node:process'
 import { logger } from '@maz-ui/node'
-import { clearGitCache, isAncestor, isInCI, RELIZY_BOT_IDENTITY, runGitSync, tryGitSync } from '@relizy/core'
+import { clearGitCache, getGitFetchArgs, isAncestor, isInCI, RELIZY_BOT_IDENTITY, runGitSync, tryGitSync } from '@relizy/core'
 
 type Env = NodeJS.ProcessEnv
 
@@ -22,6 +22,10 @@ export interface MergePreviewPullRequest {
   body?: string
   /** Branch the pull request merges into */
   targetBranch: string
+  /** Branch of the pull request */
+  sourceBranch?: string
+  /** Owner of the branch of the pull request, on GitHub */
+  sourceOwner?: string
   /** Last commit of the pull request, when the CI gives it */
   headSha?: string
 }
@@ -44,7 +48,10 @@ export interface MergePreviewContext {
   warning?: string
 }
 
-function readGitHubEvent(env: Env): Record<string, any> | undefined {
+/**
+ * The payload of the event of the GitHub Actions run (`GITHUB_EVENT_PATH`), none outside one or unreadable
+ */
+export function readGitHubEvent(env: Env): Record<string, any> | undefined {
   const eventPath = env.GITHUB_EVENT_PATH
   if (!eventPath || !existsSync(eventPath)) {
     return undefined
@@ -73,6 +80,7 @@ function getGitLabPullRequest(env: Env): MergePreviewPullRequest {
     title: env.CI_MERGE_REQUEST_TITLE?.replace(/^(?:draft:|\[draft\]|\(draft\))\s*/i, '') || undefined,
     body: env.CI_MERGE_REQUEST_DESCRIPTION || undefined,
     targetBranch: env.CI_MERGE_REQUEST_TARGET_BRANCH_NAME!,
+    sourceBranch: env.CI_MERGE_REQUEST_SOURCE_BRANCH_NAME || undefined,
     // CI_COMMIT_SHA is the merge commit of a merged results pipeline
     headSha: env.CI_MERGE_REQUEST_SOURCE_BRANCH_SHA || env.CI_COMMIT_SHA || undefined,
   }
@@ -94,6 +102,8 @@ function getGitHubPullRequest(env: Env): MergePreviewPullRequest {
     title: getString(pullRequest?.title),
     body: getString(pullRequest?.body),
     targetBranch: env.GITHUB_BASE_REF!,
+    sourceBranch: getString(pullRequest?.head?.ref) ?? getString(env.GITHUB_HEAD_REF),
+    sourceOwner: getString(pullRequest?.head?.user?.login),
     // HEAD is the merge commit of refs/pull/<number>/merge by default
     headSha: getString(pullRequest?.head?.sha),
   }
@@ -115,13 +125,12 @@ export function getMergePreviewPullRequest(env: Env = process.env): MergePreview
 }
 
 function fetchTargetBranch(branch: string, cwd: string): void {
-  if (tryGitSync([
-    'fetch',
+  if (tryGitSync(getGitFetchArgs([
     '--quiet',
     '--no-tags',
     'origin',
     `+refs/heads/${branch}:refs/remotes/origin/${branch}`,
-  ], { cwd }) !== undefined) {
+  ]), { cwd }) !== undefined) {
     clearGitCache()
   }
 }

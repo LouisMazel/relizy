@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createMockConfig } from '../../../tests/mocks'
-import { applyAIOverride, isAIRewritingVersion, isAIRunInRelease } from '../ai'
+import { applyAIOverride, isAIRewritingVersion, isAIRunInRelease, usesAIChangelog } from '../ai'
 
 describe('Given applyAIOverride function', () => {
   describe('When ai is undefined', () => {
@@ -210,5 +210,93 @@ describe('Given isAIRunInRelease function', () => {
         },
       },
     }), 'twitter')).toBe(true)
+  })
+})
+
+describe('Given the changelog target (opt-in)', () => {
+  it('When --ai is used, Then it stays as configured', () => {
+    const off = createMockConfig({
+      ai: {
+        changelog: { enabled: false },
+      },
+    })
+    const on = createMockConfig({
+      ai: {
+        changelog: { enabled: true },
+      },
+    })
+
+    applyAIOverride(off, true)
+    applyAIOverride(on, true)
+
+    expect(off.ai.changelog?.enabled).toBe(false)
+    expect(on.ai.changelog?.enabled).toBe(true)
+  })
+
+  it('When --no-ai is used, Then it is turned off', () => {
+    const config = createMockConfig({
+      ai: {
+        changelog: { enabled: true, onlyStable: false },
+      },
+    })
+
+    applyAIOverride(config, false)
+
+    expect(config.ai.changelog).toEqual({ enabled: false, onlyStable: false })
+  })
+
+  it('When --ai is used with relizy changelog, Then it is turned on', () => {
+    const config = createMockConfig({})
+
+    applyAIOverride(config, true, { changelog: true })
+
+    expect(config.ai.changelog?.enabled).toBe(true)
+  })
+
+  it('When only a version group turns it on, Then the run uses the AI if it targets the group', () => {
+    const config = createMockConfig({
+      monorepo: {
+        groups: [
+          {
+            name: 'main',
+            versionMode: 'selective',
+            packages: ['packages/*'],
+          },
+          {
+            name: 'tools',
+            versionMode: 'independent',
+            packages: ['tools/*'],
+            ai: {
+              changelog: { enabled: true },
+            },
+          },
+        ],
+      },
+    })
+
+    expect(usesAIChangelog({ config })).toBe(true)
+    expect(usesAIChangelog({
+      config,
+      groups: ['main'],
+    })).toBe(false)
+    expect(usesAIChangelog({ config, ai: false })).toBe(false)
+  })
+
+  it('When every version is a prerelease, Then the run does not use the AI', () => {
+    const config = createMockConfig({
+      ai: {
+        onlyStable: true,
+        changelog: { enabled: true },
+      },
+    })
+
+    expect(usesAIChangelog({
+      config,
+      versions: ['2.0.0-beta.0'],
+    })).toBe(false)
+    expect(usesAIChangelog({
+      config,
+      versions: ['2.0.0'],
+    })).toBe(true)
   })
 })

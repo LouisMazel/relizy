@@ -22,6 +22,10 @@ spec:
     args:
       default: ''
       description: More arguments for relizy release, e.g. "--tag beta --preid beta"
+    report-status:
+      type: boolean
+      default: false
+      description: Set the commit status relizy/release on the released commit, to follow the release while it runs (GitLab shows its first step and its end), needs GITLAB_TOKEN with the api scope (the job token cannot set statuses). Off by default, a job killed while it runs leaves the pipeline running
     skip-commit:
       default: '^chore\(release\): '
       description: Regular expression of the release commit message, which does not run the job again
@@ -48,6 +52,7 @@ release:
     RELIZY_INPUT_RELEASE_TYPE: '$[[ inputs.release-type ]]'
     RELIZY_INPUT_PROFILE: '$[[ inputs.profile ]]'
     RELIZY_INPUT_ARGS: '$[[ inputs.args ]]'
+    RELIZY_INPUT_REPORT_STATUS: '$[[ inputs.report-status ]]'
     RELIZY_INPUT_SETUP: '$[[ inputs.setup ]]'
     RELIZY_INPUT_PACKAGE_MANAGER: '$[[ inputs.package-manager ]]'
     RELIZY_INPUT_VERSION: '$[[ inputs.relizy-version ]]'
@@ -93,9 +98,9 @@ release:
         esac
       fi
     - |
-      # npm trusted publishing (OIDC) needs npm 11.5.1 or later
-      if [ -n "$NPM_ID_TOKEN" ] && ! node -e "const [a, b, c] = process.argv[1].split('.').map(Number); process.exit(a > 11 || (a === 11 && (b > 5 || (b === 5 && c >= 1))) ? 0 : 1)" "$(npm --version)"; then
-        npm install -g npm@latest
+      # npm trusted publishing (OIDC) needs npm 11.5.1 or later, staged publishing 11.15.0: npm 11 runs on the Node of every project
+      if ! node -e "const [a, b] = process.argv[1].split('.').map(Number); process.exit(a > 11 || (a === 11 && b >= 15) ? 0 : 1)" "$(npm --version)"; then
+        npm install -g npm@11 || echo "Could not update npm to 11: staged publishing needs npm 11.15.0 or later"
       fi
       # The claude-code provider of the AI rewrites runs the claude CLI
       if [ -n "${RELIZY_CLAUDE_CODE_OAUTH_TOKEN:-$CLAUDE_CODE_OAUTH_TOKEN}" ] && ! command -v claude > /dev/null; then
@@ -128,6 +133,15 @@ release:
         case "$RELIZY_COMPONENT_VERSION" in
           [0-9]*) relizy="npx --yes relizy@$RELIZY_COMPONENT_VERSION" ;;
           *) relizy="npx --yes relizy@latest" ;;
+        esac
+      fi
+      # The commit status relizy/release, when the relizy run knows the flag (an older one would fail on it)
+      if [ "$RELIZY_INPUT_REPORT_STATUS" = "true" ]; then
+        help=$($relizy release --help 2> /dev/null || true)
+        # No pipe: grep -q ending a pipe early would fail it with pipefail
+        case "$help" in
+          *--report-status*) flag="$flag --report-status" ;;
+          *) echo "report-status skipped: this relizy does not know --report-status, upgrade it to follow the release with the commit status relizy/release" ;;
         esac
       fi
       $relizy release --yes $flag $RELIZY_INPUT_ARGS --report-dotenv "$CI_PROJECT_DIR/relizy.env"

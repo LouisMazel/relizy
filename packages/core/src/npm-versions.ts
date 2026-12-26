@@ -1,6 +1,6 @@
 import type { CoreLogger, PackageManager, ReadPackage, RegistryTarget } from './types'
 import { execPromise } from '@maz-ui/node'
-import { getNpmRegistry, withRegistryNpmrc } from './registry'
+import { getNpmRegistry, getPackageScope, withReadOnlyNpmrc } from './registry'
 
 /** The log level of the commands the package manager runs (the `LogLevel` of `@maz-ui/node`) */
 export type ExecLogLevel = NonNullable<Parameters<typeof execPromise>[1]>['logLevel']
@@ -23,6 +23,11 @@ export interface VersionQueryOptions {
   logLevel?: ExecLogLevel
   /** Receives debug messages about inconclusive checks */
   logger?: CoreLogger
+  /**
+   * Ask the registry over HTTP before the `view` command: faster, for a preview.
+   * Only a clear answer (the package is found) counts, `view` runs otherwise.
+   */
+  preferHttp?: boolean
 }
 
 /**
@@ -35,7 +40,8 @@ export interface VersionQueryOptions {
  * - npm public registry / verdaccio: `EPUBLISHCONFLICT`, `cannot publish over
  *   the previously published versions`, `you cannot publish over ...`;
  * - Nexus: `Repository does not allow updating assets` (HTTP 400);
- * - Artifactory/JFrog and others: `already exists` / `version already exists`;
+ * - Artifactory/JFrog and others: `Cannot modify pre-existing version` (HTTP
+ *   403), `already exists` / `version already exists`;
  * - a bare HTTP 409 Conflict from a registry that returns no message body.
  *
  * @param error - The error thrown by the publish command (any value).
@@ -62,6 +68,7 @@ export function isVersionAlreadyPublishedError(error: unknown): boolean {
     'does not allow updating assets',
     'version already exists',
     'already exists in the repository',
+    'cannot modify pre-existing version',
     'status 409',
     '409 conflict',
   ]
@@ -104,7 +111,8 @@ function isPackageNotFoundError(error: unknown): boolean {
 /**
  * Query `pkg@version` existence with the package manager's `view` command
  * (npm/pnpm only), reusing the exact same auth, scoped registry and `.npmrc`
- * environment as the publish (via withRegistryNpmrc). Returns `true`/`false`
+ * environment as the publish (via withReadOnlyNpmrc: the `.npmrc` of the project
+ * is never written). Returns `true`/`false`
  * when the registry gives a definitive answer, or `null` when the check is
  * inconclusive (auth/network/registry error, or npm not available).
  */
@@ -129,14 +137,15 @@ async function queryVersionViaView({
   const command = `${packageManager} ${args.join(' ')}`
 
   try {
-    const { stdout } = await withRegistryNpmrc({
+    const { stdout } = await withReadOnlyNpmrc({
       cwd,
+      directory: pkg.path,
       registryTarget,
       packageName: pkg.name,
       packageManager,
       logger,
-      fn: () => execPromise(command, {
-        cwd: pkg.path,
+      fn: directory => execPromise(command, {
+        cwd: directory,
         noStdout: true,
         noStderr: true,
         noSuccess: true,
@@ -270,6 +279,48 @@ async function queryVersionViaHttp({
   }
 }
 
+/** A preview does not wait long for a registry only reachable through a proxy */
+const PREFERRED_HTTP_TIMEOUT_MS = 5000
+
+/**
+ * The clear answers of the registry over HTTP: the package is found, with or
+ * without the version. Anything else is for `view`, which has the whole npm
+ * configuration: a private package without token is a 404 too.
+ */
+async function queryFoundPackageViaHttp({ pkg, version, cwd, registryTarget, timeoutMs, logger }: VersionQueryOptions): Promise<boolean | null> {
+  // The registry of a scope can be in the npm configuration
+  const registry = registryTarget.registry || (getPackageScope(pkg.name)
+    ? undefined
+    : getNpmRegistry(cwd))
+  if (!registry) {
+    return null
+  }
+
+  try {
+    const response = await fetch(buildPackumentUrl(registry, pkg.name), {
+      headers: {
+        // The abbreviated packument: the versions are enough
+        accept: 'application/vnd.npm.install-v1+json',
+        ...(registryTarget.token && { authorization: `Bearer ${registryTarget.token}` }),
+      },
+      signal: AbortSignal.timeout(Math.min(timeoutMs ?? PREFERRED_HTTP_TIMEOUT_MS, PREFERRED_HTTP_TIMEOUT_MS)),
+    })
+    const { versions } = response.ok
+      ? await response.json() as { versions?: Record<string, unknown> }
+      : {}
+
+    return versions
+      ? Object.hasOwn(versions, version)
+      : null
+  }
+  catch (error) {
+    logger?.debug?.(`Packument request for ${pkg.name} failed: ${error instanceof Error
+      ? error.message
+      : String(error)}`)
+    return null
+  }
+}
+
 /**
  * Ask the registry whether `pkg@version` already exists. This is the primary,
  * robust idempotency check: it relies on the standard registry metadata
@@ -298,6 +349,7 @@ async function queryVersionViaHttp({
  * @param options.timeoutMs - Timeout of the HTTP query in milliseconds (15000 by default).
  * @param options.logLevel - Log level of the commands run.
  * @param options.logger - Receives debug messages about inconclusive checks.
+ * @param options.preferHttp - Ask over HTTP before `view`: faster, for a preview.
  * @returns `true`, `false` or `null`, see above.
  * @example
  * ```ts
@@ -318,6 +370,13 @@ export async function isVersionPublished({
   ...options
 }: VersionQueryOptions & { packageManager: PackageManager }): Promise<boolean | null> {
   if (canQueryVersionViaView(packageManager)) {
+    const viaHttp = options.preferHttp
+      ? await queryFoundPackageViaHttp(options)
+      : null
+    if (viaHttp !== null) {
+      return viaHttp
+    }
+
     const viaView = await queryVersionViaView({ ...options, packageManager })
     if (viaView !== null) {
       return viaView

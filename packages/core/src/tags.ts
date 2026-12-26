@@ -3,9 +3,11 @@ import { readFileSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import * as semver from 'semver'
 import { formatRepoTag } from './format'
-import { runGitSync } from './git-exec'
+import { cachedGitRead } from './git-cache'
+import { runGitSync, tryGitSync } from './git-exec'
 import { getCurrentGitRef, getFirstCommit, listTags, parseNameStatus } from './git-refs'
 import { getPackageJsonHistory } from './moved-packages'
+import { readPackageAtRef } from './package-at-ref'
 import { getPosixRelativePath } from './paths'
 import { isPrerelease, isTagVersionCompatibleWithCurrent, shouldFilterPrereleaseTags } from './version'
 
@@ -236,6 +238,7 @@ function selectPreviousTag({
   currentVersion,
   maxVersion,
   onlyStable,
+  released = false,
   label,
   logger,
 }: {
@@ -243,12 +246,19 @@ function selectPreviousTag({
   currentVersion: string
   maxVersion: string
   onlyStable: boolean
+  /** The current version is released: its tag is not the previous one */
+  released?: boolean
   label: string
   logger?: CoreLogger
 }): string | null {
   const candidates = tags.filter(({ tag, version }) => {
     if (!isTagVersionCompatibleWithCurrent(version, currentVersion)) {
       logger?.debug?.(`Skipping tag ${tag}: version ${version} has higher major than current ${currentVersion}`)
+      return false
+    }
+
+    if (released && semver.gte(version, currentVersion)) {
+      logger?.debug?.(`Skipping tag ${tag}: not before ${currentVersion}`)
       return false
     }
 
@@ -315,12 +325,43 @@ function warnUnrecognizedTags({ tags, tagBody, cwd, logger }: { tags: string[], 
 }
 
 /**
+ * The first stable version of what only had prereleases: the prereleases are
+ * not a release to start at, its commits are all of them. Not a stable version
+ * with prerelease tags only (the push of its tags failed): see `selectPreviousTag`.
+ */
+function isFirstStable({ previousVersion, pkg, graduating, released = false, releaseTag, cwd }: {
+  /** The version of the previous tag */
+  previousVersion: string | null
+  pkg: ReadPackage
+  graduating: boolean
+  released?: boolean
+  /** The tag of the version, read when it is released */
+  releaseTag: string
+  cwd: string
+}): boolean {
+  if (!previousVersion || !semver.valid(previousVersion) || !isPrerelease(previousVersion)) {
+    return false
+  }
+  if (released) {
+    const { major, minor, patch } = semver.parse(previousVersion)!
+    const before = readPackageAtRef({ name: pkg.name, ref: `${releaseTag}~1`, cwd })?.version
+
+    // The version can be higher than the one of its prereleases (a breaking change since)
+    return !isPrerelease(pkg.version)
+      && (pkg.version === `${major}.${minor}.${patch}` || Boolean(before && isPrerelease(before)))
+  }
+
+  return graduating && isPrerelease(pkg.version)
+}
+
+/**
  * Gets the tag of the previous repository release: the repository tags (see
  * `getRepoTags`) are filtered and picked by `selectPreviousTag`.
  */
 async function getLastRepoTagWithFiltering({
   pkg,
   onlyStable,
+  released,
   tagBody,
   maxVersion,
   cwd,
@@ -328,6 +369,7 @@ async function getLastRepoTagWithFiltering({
 }: {
   pkg: ReadPackage
   onlyStable: boolean
+  released?: boolean
   tagBody?: string
   maxVersion: string
   cwd?: string
@@ -351,6 +393,7 @@ async function getLastRepoTagWithFiltering({
     currentVersion: pkg.version,
     maxVersion,
     onlyStable,
+    released,
     label: 'repo',
     logger,
   })
@@ -363,11 +406,13 @@ async function getLastRepoTagWithFiltering({
 async function getLastPackageTagWithFiltering({
   pkg,
   onlyStable,
+  released,
   cwd,
   logger,
 }: {
   pkg: ReadPackage
   onlyStable: boolean
+  released?: boolean
   cwd?: string
   logger?: CoreLogger
 }): Promise<string | null> {
@@ -383,6 +428,7 @@ async function getLastPackageTagWithFiltering({
     currentVersion: pkg.version,
     maxVersion: pkg.version,
     onlyStable,
+    released,
     label: `${pkg.name} package`,
     logger,
   })
@@ -526,10 +572,97 @@ function getVersionCommitRef({ hash, pkg, cwd, tagBody }: { hash: string, pkg: R
     ?? hash
 }
 
+/** The tags of the history of HEAD */
+function getMergedTags(cwd: string): Set<string> {
+  const output = cachedGitRead({
+    key: ['merged-tags'],
+    cwd,
+    read: () => tryGitSync(['tag', '--merged', 'HEAD'], { cwd }) ?? '',
+  })
+
+  return new Set(output.split('\n').map(tag => tag.trim()).filter(Boolean))
+}
+
+/**
+ * The last release a package had with the repository (its tag, `v1.2.3`), later
+ * than its last own tag: before it joined an `independent` group, or while it
+ * was moved on a branch, where its history does not tell. Undefined when no
+ * repository release gave it its version.
+ */
+async function getLastRepoReleaseOfPackage({ pkg, lastPackageTag, onlyStable, released, tagBody, cwd }: {
+  pkg: ReadPackage
+  lastPackageTag: string | null
+  onlyStable: boolean
+  released?: boolean
+  tagBody?: string
+  cwd: string
+}): Promise<string | undefined> {
+  const { tags } = await getRepoTags({ tagBody, cwd })
+  const lastVersion = lastPackageTag
+    ? semver.valid(lastPackageTag.slice(`${pkg.name}@`.length))
+    : null
+  // Without stable release of its own, the last tag is the one of the prereleases to leave out
+  const minVersion = lastVersion && !(onlyStable && isPrerelease(lastVersion))
+    ? lastVersion
+    : null
+  const mergedTags = getMergedTags(cwd)
+  const candidates = tags.filter(({ tag, version }) => mergedTags.has(tag)
+    && (!onlyStable || !isPrerelease(version))
+    && (!minVersion || semver.gt(version, minVersion)))
+  const latestTag = selectPreviousTag({
+    tags: candidates,
+    currentVersion: pkg.version,
+    maxVersion: pkg.version,
+    onlyStable: false,
+    released,
+    label: `repository release of ${pkg.name}`,
+  })
+  const latest = candidates.find(({ tag }) => tag === latestTag)
+  const version = latest && readPackageAtRef({ name: pkg.name, ref: latest.tag, cwd })?.version
+
+  if (!latest || !version) {
+    return undefined
+  }
+  if (version === latest.version) {
+    return latest.tag
+  }
+
+  // Not released by the last one: the version it had then is the one of its own release
+  const release = candidates.find(candidate => candidate.version === version)
+
+  return release && readPackageAtRef({ name: pkg.name, ref: release.tag, cwd })?.version === version
+    ? release.tag
+    : undefined
+}
+
+/** The release of the current version of a package, read from its history (see `findVersionCommit`) */
+function getVersionRef({ pkg, cwd, tagBody, movedPackages }: { pkg: ReadPackage, cwd: string, tagBody?: string, movedPackages?: Record<string, string> }): string | null {
+  const path = getPosixRelativePath(cwd, pkg.path)
+  const hash = path
+    ? findVersionCommit({
+        name: pkg.name,
+        version: pkg.version,
+        path,
+        cwd,
+        movedPackages,
+      })
+    : null
+
+  return hash && hash !== NEW_PACKAGE_MARKER
+    ? getVersionCommitRef({
+        hash,
+        pkg,
+        cwd,
+        tagBody,
+      })
+    : hash
+}
+
 async function resolveFromTagIndependent({
   cwd,
   pkg,
   graduating,
+  released,
   movedPackages,
   tagBody,
   logger,
@@ -537,6 +670,7 @@ async function resolveFromTagIndependent({
   cwd: string
   pkg: ReadPackage
   graduating: boolean
+  released?: boolean
   movedPackages?: Record<string, string>
   tagBody?: string
   logger?: CoreLogger
@@ -548,47 +682,57 @@ async function resolveFromTagIndependent({
   const lastPackageTag = await getLastPackageTagWithFiltering({
     pkg,
     onlyStable,
+    released,
     cwd,
     logger,
   })
 
   // A graduation starts at the last stable release, never at the prerelease of the current version
-  const startsAtCurrentVersion = !(onlyStable && isPrerelease(pkg.version))
+  const startsAtCurrentVersion = !released && !(onlyStable && isPrerelease(pkg.version))
 
-  if (startsAtCurrentVersion && lastPackageTag !== getIndependentTag({ name: pkg.name, version: pkg.version })) {
-    const packagePath = getPosixRelativePath(cwd, pkg.path)
-    const versionCommit = packagePath
-      ? findVersionCommit({
-          name: pkg.name,
-          version: pkg.version,
-          path: packagePath,
-          cwd,
-          movedPackages,
-        })
-      : null
-
-    if (versionCommit === NEW_PACKAGE_MARKER) {
-      logger?.debug?.(`${pkg.name} was created at ${pkg.version} and never tagged, marking as new package`)
-      return NEW_PACKAGE_MARKER
-    }
-
-    if (versionCommit) {
-      const ref = getVersionCommitRef({
-        hash: versionCommit,
+  const isAtOwnTag = startsAtCurrentVersion && lastPackageTag === getIndependentTag({ name: pkg.name, version: pkg.version })
+  const versionRef = startsAtCurrentVersion && !isAtOwnTag
+    ? getVersionRef({
         pkg,
         cwd,
         tagBody,
+        movedPackages,
       })
-      logger?.debug?.(`No ${getIndependentTag({ name: pkg.name, version: pkg.version })} tag, ${pkg.name} starts at the release of its version: ${ref}`)
-      return ref
+    : null
+
+  if (versionRef && versionRef !== NEW_PACKAGE_MARKER) {
+    logger?.debug?.(`No ${getIndependentTag({ name: pkg.name, version: pkg.version })} tag, ${pkg.name} starts at the release of its version: ${versionRef}`)
+    return versionRef
+  }
+
+  if (!isAtOwnTag) {
+    const repoRelease = await getLastRepoReleaseOfPackage({
+      pkg,
+      lastPackageTag,
+      onlyStable,
+      released,
+      tagBody,
+      cwd,
+    })
+
+    if (repoRelease) {
+      logger?.debug?.(`${pkg.name} starts at its last release with the repository: ${repoRelease}`)
+      return repoRelease
     }
   }
 
-  if (!lastPackageTag) {
+  if (versionRef === NEW_PACKAGE_MARKER || !lastPackageTag || isFirstStable({
+    previousVersion: lastPackageTag.slice(`${pkg.name}@`.length),
+    pkg,
+    graduating,
+    released,
+    releaseTag: getIndependentTag({ name: pkg.name, version: pkg.version }),
+    cwd,
+  })) {
     // For new packages without any tags, return a marker instead of the first commit.
     // This prevents ENOBUFS errors when getGitDiff tries to analyze all commits
     // from the beginning of a large repository.
-    logger?.debug?.(`No tag found for package ${pkg.name}, marking as new package`)
+    logger?.debug?.(`No release found for package ${pkg.name}, marking as new package`)
     return NEW_PACKAGE_MARKER
   }
 
@@ -624,12 +768,14 @@ async function resolveFromTagUnified({
   cwd,
   pkg,
   graduating,
+  released,
   tagBody,
   logger,
 }: {
   cwd: string
   pkg: ReadPackage
   graduating: boolean
+  released?: boolean
   tagBody?: string
   logger?: CoreLogger
 }): Promise<string> {
@@ -640,6 +786,7 @@ async function resolveFromTagUnified({
   const lastRepoTag = await getLastRepoTagWithFiltering({
     pkg,
     onlyStable,
+    released,
     tagBody,
     // Version before the bump, when higher than `pkg.version` (e.g. the root version for a sub-package)
     maxVersion: getRepoCurrentVersion({ cwd, pkg, logger }),
@@ -647,7 +794,18 @@ async function resolveFromTagUnified({
     logger,
   })
 
-  if (lastRepoTag) {
+  const previousVersion = lastRepoTag && ((tagBody && extractVersionFromRepoTag(lastRepoTag, tagBody)) || extractVersionFromLegacyRepoTag(lastRepoTag))
+
+  if (lastRepoTag && !isFirstStable({
+    previousVersion: previousVersion || null,
+    pkg,
+    graduating,
+    released,
+    releaseTag: tagBody
+      ? formatRepoTag(tagBody, pkg.version)
+      : `v${pkg.version}`,
+    cwd,
+  })) {
     return lastRepoTag
   }
 
@@ -691,6 +849,7 @@ async function resolveFromTagUnified({
  * @param options.pkg - The package, its current version is the upper bound of the tags considered.
  * @param options.independent - The packages are tagged independently, not the repository.
  * @param options.graduating - The package graduates from a prerelease to a stable version.
+ * @param options.released - The current version is already tagged: gives the release before it.
  * @param options.tagBody - Template of the tags of the repository, with `{{newVersion}}` for the version.
  * @param options.movedPackages - Packages moved from a directory to another, `old path: new path`.
  * @param options.logger - Receives debug and info messages about the tag choice.
@@ -714,6 +873,7 @@ export async function resolveFromTag({
   pkg,
   independent,
   graduating,
+  released,
   tagBody,
   movedPackages,
   logger,
@@ -725,6 +885,8 @@ export async function resolveFromTag({
   independent: boolean
   /** The package graduates from a prerelease to a stable version */
   graduating: boolean
+  /** The current version is already tagged: gives the release before it */
+  released?: boolean
   /** Template of the tags of the repository, with `{{newVersion}}` for the version (`v{{newVersion}}`) */
   tagBody?: string
   /** Packages moved from a directory to another, `old path: new path`, for the moves git does not detect */
@@ -740,6 +902,7 @@ export async function resolveFromTag({
       cwd,
       pkg,
       graduating,
+      released,
       movedPackages,
       tagBody,
       logger,
@@ -750,6 +913,7 @@ export async function resolveFromTag({
     cwd,
     pkg,
     graduating,
+    released,
     tagBody,
     logger,
   })

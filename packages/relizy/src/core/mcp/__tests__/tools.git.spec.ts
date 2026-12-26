@@ -199,6 +199,9 @@ describe('Given preview_release on a standalone package', () => {
       expect(text).toContain('npm_***wxyz')
       expect(text).not.toContain('npm_abcdefghijklmnopqrstuvwxyz')
       expect(text).not.toContain('touch hooked')
+      // Not configured: no step to tell
+      expect(text).toMatch(/Steps of `relizy release`:\*\* .*changelog on/)
+      expect(text).not.toMatch(/Steps of `relizy release`:\*\* .*releaseNotes/)
       expect(text).toContain('The agents of this project have no relizy rules')
     })
 

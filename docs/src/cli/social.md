@@ -16,7 +16,7 @@ tags: [cli, social, twitter, slack, teams]
 relizy social [options]
 ```
 
-Posts the release once per enabled platform (`social.<platform>.enabled`): the versions of the `package.json` files and their changelog since the previous tags. `relizy release` runs the same step with the versions it just bumped. Setup of the platforms and shape of the posts: [Social Media](./../guide/social-media.md).
+Posts the last release once per enabled platform (`social.<platform>.enabled`), as the step of `relizy release` does: its versions, with their changelog since the previous tags and without the commits made since. In `independent` mode, and with version groups, only the versions of the last release are announced. Setup of the platforms and shape of the posts: [Social Media](./../guide/social-media.md).
 
 The command exits with code `1` when a post fails, after the other posts, or when it cannot prepare them (missing credentials, a failed check): the failure is shown in its output. In `relizy release`, a failed post does not stop the release.
 

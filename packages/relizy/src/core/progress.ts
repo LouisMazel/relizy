@@ -29,6 +29,10 @@ interface ProgressHandlers {
    * What a dry run generated (changelog, release notes, posts), shown under the result of the step
    */
   preview: (preview: Preview) => void
+  /**
+   * A long text to look into the step, only shown when asked
+   */
+  detail?: (title: string, content: string) => void
 }
 
 export interface Preview {
@@ -79,6 +83,19 @@ export function reportProgress(message: string, options: ProgressOptions = {}): 
 export function reportStepNote(message: string, options: ProgressOptions = {}): void {
   emitEvent({ type: 'note', message, ai: options.ai ?? false })
   handlers?.note(message, options)
+}
+
+/**
+ * A long text to look into a step (what the AI received and wrote): in the log
+ * file, and in the output with `--log-level verbose`
+ */
+export function reportDetail(title: string, content: string): void {
+  if (handlers?.detail) {
+    handlers.detail(title, content)
+    return
+  }
+
+  logger.verbose(`${title}:\n${content}`)
 }
 
 /**
