@@ -1,3 +1,4 @@
+import type { GitCommit } from '@relizy/core'
 import type { GitRepository } from '../../../../../tests/git-repository'
 import type { AIGenerateRequest } from '../ai/provider'
 import type { ResolvedRelizyConfig } from '../config'
@@ -208,6 +209,34 @@ describe('Given the changes explained to the AI', () => {
       // What the provider accepts, the changelog included
       expect((await read(100_000, { maxPromptSize: 6000, promptSize: 1000 }))!.size).toBeLessThanOrEqual(5000)
       expect(await read(100_000, { maxPromptSize: 1000, promptSize: 2000 })).toBeUndefined()
+    })
+  })
+
+  describe('When a range has many changes', () => {
+    const count = 60
+    const read = (lines: GitCommit[], ai: Partial<ResolvedRelizyConfig['ai']>) => {
+      config.ai = { ...config.ai, ...ai }
+      return getChangelogChanges({ config, changelogs: [{ lines, packagePath: repository.cwd }], promptSize: 0, maxPromptSize: 20_000 })
+    }
+    const toLine = (index: number, hash?: string) => ({ type: 'feat', description: `change ${index}`, references: [], shortHash: `${index}`, hash, body: '' }) as unknown as GitCommit
+
+    it('Then the commits take no room from the descriptions of the pull requests', async () => {
+      stubPullRequest('Why. '.repeat(100))
+      const lines = Array.from({ length: count }, (_, index) => index % 6 === 0
+        ? { ...toLine(index), pullRequest: { reference: `#${index}`, hash: 'a' }, commits: [] } as unknown as GitCommit
+        : toLine(index))
+
+      expect((await read(lines, { includeDiff: false, includePrDescription: true }))!.count).toBe(10)
+    })
+
+    it('Then the first ones have a description when there is no room for all', async () => {
+      stubPullRequest('Why. '.repeat(400))
+      const lines = Array.from({ length: count }, (_, index) => ({ ...toLine(index), pullRequest: { reference: `#${index}`, hash: 'a' }, commits: [] }) as unknown as GitCommit)
+      const changes = (await read(lines, { includeDiff: false, includePrDescription: true }))!
+
+      expect(changes.text).toContain('title="change 0"')
+      expect(changes.count).toBeGreaterThan(20)
+      expect(changes.size).toBeLessThanOrEqual(20_000)
     })
   })
 

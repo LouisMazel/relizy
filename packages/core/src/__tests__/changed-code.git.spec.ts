@@ -56,6 +56,14 @@ describe('Given the code changed by commits', () => {
       })!.files).toEqual(['src/a.ts'])
     })
 
+    it('Then reads one directory, or several', () => {
+      repository.commit('feat: a', { 'packages/a/a.ts': 'a', 'packages/b/b.ts': 'b', 'packages/c/c.ts': 'c' })
+
+      expect(read({ path: 'packages/a' })!.files).toEqual(['packages/a/a.ts'])
+      expect(read({ path: ['packages/a', 'packages/c'] })!.files).toEqual(['packages/a/a.ts', 'packages/c/c.ts'])
+      expect(read({ path: [] })!.files).toHaveLength(3)
+    })
+
     it('Then masks the known formats of secrets', () => {
       repository.commit('feat: a', {
         'src/a.ts': [

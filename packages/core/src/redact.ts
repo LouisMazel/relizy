@@ -93,7 +93,8 @@ function redactValue(value: unknown, inSecretContainer: boolean, keyIsSensitive:
     return value
   }
 
-  if (!value || typeof value !== 'object') {
+  // A regular expression has no property to read: it would become `{}`
+  if (!value || typeof value !== 'object' || value instanceof RegExp) {
     return value
   }
 

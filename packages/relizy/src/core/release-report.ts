@@ -13,7 +13,7 @@ import { formatCommentCredit } from './credit'
 import { describeAIUsage } from './progress'
 import { getReleaseLines } from './release-overview'
 
-export type ReleaseStepName = 'changelog' | 'publish' | 'commit' | 'push' | 'sync' | 'providerRelease' | 'approve' | 'social' | 'prComment'
+export type ReleaseStepName = 'changelog' | 'releaseNotes' | 'publish' | 'commit' | 'push' | 'sync' | 'providerRelease' | 'approve' | 'social' | 'prComment'
 
 export interface ReleaseStepReport {
   name: ReleaseStepName
@@ -206,6 +206,7 @@ export interface ReleaseMergePreview {
 
 const STEP_LABELS: Record<ReleaseStepName, string> = {
   changelog: 'Changelog',
+  releaseNotes: 'Release notes',
   publish: 'Publish',
   commit: 'Commit and tags',
   push: 'Push',

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { logger } from '@maz-ui/node'
 import { aggregateIndependentChangelogs, extractVersionFromTag, plural, withGitCache } from '@relizy/core'
 import { assertVersionGroupsOption, executeFormatCmd, executeHook, generateChangelog, getKnownReleaseVersions, getPackagesOrBumpedPackages, getReleaseTargets, getRootPackage, loadRelizyConfig, readPackageJson, resolveTags, writeChangelogToFile } from '../core'
-import { aiSafetyCheck, applyAIOverride, generateAIChangelogBody, isAIChangelogEnabled, isAIRewritingVersion, usesAIChangelog } from '../core/ai'
+import { aiSafetyCheck, applyAIOverride, generateAIChangelogBody, isAIChangelogEnabled, isAIRewritingVersion, isChangelogSelected, usesAIChangelog, warnUnknownChangelogPackages } from '../core/ai'
 import { runWithEvents } from '../core/events'
 import { relativePath } from '../core/package-sets'
 import { showPreview } from '../core/progress'
@@ -15,9 +15,11 @@ import { runCommand } from './run-command'
 /**
  * The AI rewrite of the changes of a changelog (`ai.changelog`), undefined when the AI does not write it
  */
-function getAIRewrite({ config, isRoot = false, packageName, packagePath, project, version, previousVersion, dryRun }: {
+function getAIRewrite({ config, isRoot = false, isSelected, packageName, packagePath, project, version, previousVersion, dryRun }: {
   config: ResolvedRelizyConfig
   isRoot?: boolean
+  /** The changelog is one of `ai.changelog.root` and `ai.changelog.packages` */
+  isSelected: boolean
   packageName: string
   packagePath: string
   project: string
@@ -25,7 +27,7 @@ function getAIRewrite({ config, isRoot = false, packageName, packagePath, projec
   previousVersion?: string
   dryRun: boolean
 }): ((body: string, lines: GitCommit[]) => Promise<string>) | undefined {
-  if (!isAIChangelogEnabled(config)) {
+  if (!isAIChangelogEnabled(config) || !isSelected) {
     return undefined
   }
 
@@ -96,7 +98,7 @@ async function generateIndependentRootChangelog({
   config: ResolvedRelizyConfig
   dryRun: boolean
   rootWrites: RootWrites
-  /** The changelog of a package, generated once for its file and the root one */
+  /** The section of a package, the text of its file when both are rewritten or raw */
   getPackageChangelog: (pkg: PackageBase) => Promise<string>
 }): Promise<string | undefined> {
   if (!config.changelog?.rootChangelog) {
@@ -204,6 +206,7 @@ async function generateSimpleRootChangelog({
     transformBody: getAIRewrite({
       config,
       isRoot: true,
+      isSelected: isChangelogSelected(config, { isRoot: true }),
       packageName: rootPackage.name,
       packagePath: rootPackage.path,
       project: config.projectName || rootPackage.name,
@@ -262,18 +265,22 @@ async function generateChangelogs({
     dryRun,
   })
 
-  // Generated once per package: the generate:changelog hook (an AI rewrite) runs once
+  // Generated once per package, and twice when the root one and its file differ (`ai.changelog.root` and
+  // `packages`): the generate:changelog hook runs once per text
   const changelogs = new Map<string, Promise<string>>()
-  const getPackageChangelog = (pkg: PackageBase): Promise<string> => {
-    if (!changelogs.has(pkg.name)) {
-      const newVersion = bumpResult?.bumpedPackages?.find(p => p.name === pkg.name)?.newVersion || pkg.newVersion || pkg.version
-      changelogs.set(pkg.name, generateChangelog({
+  const getPackageChangelog = (pkg: PackageBase, isSelected: boolean): Promise<string> => {
+    const newVersion = bumpResult?.bumpedPackages?.find(p => p.name === pkg.name)?.newVersion || pkg.newVersion || pkg.version
+    const isRewritten = isSelected && isAIChangelogEnabled(config) && isAIRewritingVersion(config, 'changelog', newVersion)
+    const key = JSON.stringify([pkg.name, isRewritten])
+    if (!changelogs.has(key)) {
+      changelogs.set(key, generateChangelog({
         pkg,
         config,
         dryRun,
         newVersion,
         transformBody: getAIRewrite({
           config,
+          isSelected,
           packageName: pkg.name,
           packagePath: pkg.path,
           project: pkg.name,
@@ -284,7 +291,7 @@ async function generateChangelogs({
       }))
     }
 
-    return changelogs.get(pkg.name)!
+    return changelogs.get(key)!
   }
 
   let rootChangelogPath: string | undefined
@@ -296,7 +303,7 @@ async function generateChangelogs({
           config,
           dryRun,
           rootWrites,
-          getPackageChangelog,
+          getPackageChangelog: pkg => getPackageChangelog(pkg, isChangelogSelected(config, { isRoot: true })),
         })
       : await generateSimpleRootChangelog({
           config,
@@ -322,7 +329,7 @@ async function generateChangelogs({
   for await (const pkg of packages) {
     logger.debug(`Processing ${pkg.name}`)
 
-    const changelog = await getPackageChangelog(pkg)
+    const changelog = await getPackageChangelog(pkg, isChangelogSelected(config, { isRoot: false, packageName: pkg.name }))
 
     written.push(writeChangelog({
       config,
@@ -433,6 +440,7 @@ async function writeChangelogs({ config, options, dryRun }: {
   clearChangelogFiles()
 
   assertVersionGroupsOption({ config, groups: options.groups })
+  warnUnknownChangelogPackages(config, options.ai)
 
   const written: string[] = []
 

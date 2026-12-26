@@ -29,7 +29,7 @@ const MAX_REMOVED_LINKS = 10
 const MAX_SOURCE_LENGTH = 20_000
 
 /** The nodes in the order of the text, without recursion: a message can nest thousands of quotes */
-function getNodes(tree: Root): Nodes[] {
+export function getNodes(tree: Root): Nodes[] {
   const nodes: Nodes[] = []
   const left: Nodes[] = [tree]
 

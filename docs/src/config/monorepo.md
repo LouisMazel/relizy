@@ -53,7 +53,7 @@ Sets of packages released together in a single run, each with its own version mo
 | `bump`        | `{ capZeroMajor?, dependencyTypes?, dependents? }`     | Overrides [`bump.capZeroMajor`](./bump.md#capzeromajor), [`bump.dependencyTypes`](./bump.md#dependencytypes) and [`bump.dependents`](./bump.md#dependents)                                   |
 | `changelog`   | `{ rootChangelog?, includeCommitBody?, groupByPr? }`   | Overrides [`changelog.rootChangelog`](./changelog.md#rootchangelog), [`changelog.includeCommitBody`](./changelog.md#includecommitbody) and [`changelog.groupByPr`](./changelog.md#groupbypr) |
 | `release`     | `{ providerRelease?, social? }`                        | `providerRelease: false`: no provider release for its packages; `social: false`: left out of the social posts                                                                                |
-| `ai`          | `{ changelog?, providerRelease? }`                     | Overrides [`ai.changelog` and `ai.providerRelease`](./ai.md) (`enabled`, `onlyStable`), e.g. `{ enabled: false }` to limit the AI calls of an `independent` group                            |
+| `ai`          | `{ changelog?, providerRelease? }`                     | Replaces [`ai.changelog` and `ai.providerRelease`](./ai.md) (`enabled`, `onlyStable`, `root`, `packages`, these two kept if left out), e.g. `{ enabled: false }` in an `independent` group   |
 
 ```ts
 export default defineConfig({

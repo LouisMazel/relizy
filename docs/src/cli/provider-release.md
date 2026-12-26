@@ -30,6 +30,8 @@ The provider is `--provider`, else [`repo.provider`](./../config/overview.md#rep
 | `--token <token>`       | Token of the git provider                                                      | [`tokens`](./../config/overview.md#tokens) |
 | `--ai`, `--no-ai`       | Force or disable the AI rewrite of the release notes                           | [AI](./../config/ai.md)                    |
 
+A [release note](./../guide/release-notes.md#on-github-and-gitlab) with `providerRelease` replaces the changelog: its file is read again, without AI.
+
 Without `--token`, the token comes from the config or the environment (`GITHUB_TOKEN`, `GITLAB_TOKEN`...), see [Tokens](./../config/overview.md#tokens). See [AI-Enhanced Changelogs](./../guide/ai-changelog.md) for the AI release notes.
 
 ## Examples

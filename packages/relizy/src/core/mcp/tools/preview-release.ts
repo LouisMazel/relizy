@@ -15,6 +15,7 @@ const MAX_PREVIEW_LENGTH = 75_000
 /** What each step of `relizy release` after the bump does, in its order: it publishes before the release commit */
 const STEP_TEXTS: Partial<Record<ReleasePreview['steps'][number]['name'], string>> = {
   'changelog': 'write the changelogs',
+  'release-notes': 'write the release notes',
   'publish': 'publish to npm',
   'commit-and-tag': 'commit',
   'push': 'push',

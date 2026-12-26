@@ -37,6 +37,8 @@ interface AIEntryText {
   simulated?: boolean
   /** Written empty on purpose (the guidelines of the project ask it): the change is left out */
   omitted?: boolean
+  /** Left out too: this change, which is written, tells it */
+  sameAs?: GitCommit
 }
 
 /** The body of a commit, as its author wrote it */
@@ -68,12 +70,14 @@ function getCommitMessages(line: GitCommit, config: ResolvedRelizyConfig): strin
     : ''
 }
 
-function formatEntry({ line, id, config, commitsSize, explanation }: {
+function formatEntry({ line, id, config, commitsSize, explanation, isSummaryOnly, isMergeable }: {
   line: GitCommit
   id: number
   config: ResolvedRelizyConfig
   commitsSize: number
   explanation: string
+  isSummaryOnly?: boolean
+  isMergeable?: boolean
 }): string {
   const body = getBody(line, config)
   const commits = cut(getCommitMessages(line, config), commitsSize)
@@ -82,6 +86,8 @@ function formatEntry({ line, id, config, commitsSize, explanation }: {
     `type="${escapeAttribute(line.type)}"`,
     line.scope && `scope="${escapeAttribute(line.scope)}"`,
     line.isBreaking && 'breaking="true"',
+    isSummaryOnly && 'points="none"',
+    isMergeable && 'commit="true"',
   ].filter(Boolean).join(' ')
 
   return [
@@ -95,10 +101,14 @@ function formatEntry({ line, id, config, commitsSize, explanation }: {
 }
 
 /** The prompt of the lines of a changelog, with what explains them */
-export async function buildEntriesPrompt({ config, lines, packagePath, context, maxPromptSize }: AIChangelogLines & {
+export async function buildEntriesPrompt({ config, lines, packagePath, codePaths, context, maxPromptSize, isSummaryOnly, isMergeable }: AIChangelogLines & {
   config: ResolvedRelizyConfig
   context?: AIReleaseContext
   maxPromptSize?: number
+  /** The lines written without points */
+  isSummaryOnly?: (line: GitCommit) => boolean
+  /** The lines the model can tell with another one */
+  isMergeable?: (line: GitCommit) => boolean
 }): Promise<{ prompt: string, changes?: AIChanges }> {
   const commitsSize = Math.min(MAX_COMMITS_SIZE, Math.floor(MAX_ALL_COMMITS_SIZE / Math.max(1, lines.length)))
   const wrap = (entries: string[]) => `${formatReleaseContext(context)}<changes>\n${entries.join('\n')}\n</changes>\n\nWrite each change again per the rules in the system prompt: one <change id="..."> element per change, ids 1 to ${lines.length}, each with its <summary> then its <point> elements if any, nothing else.`
@@ -108,11 +118,13 @@ export async function buildEntriesPrompt({ config, lines, packagePath, context, 
     config,
     commitsSize,
     explanation,
+    isSummaryOnly: isSummaryOnly?.(line),
+    isMergeable: isMergeable?.(line),
   })
   const explained = await explainLines({
     config,
     changelogs: [
-      { lines, packagePath },
+      { lines, packagePath, codePaths },
     ],
     maxPromptSize,
     promptSize: Buffer.byteLength(wrap(lines.map((line, index) => format(line, index)))),
@@ -276,8 +288,53 @@ export function parseEntries({ output, prompt, lines, config, canOmit = false }:
   }))
 }
 
+/**
+ * The changes the model tells with another one (`<change id="3" same="1"/>`),
+ * by line. Only between two lines that can be, of the same type or a repair told by
+ * its feature, when the other one is written; undefined when what the model
+ * answered is not one of these.
+ */
+export function parseSameEntries({ output, lines, texts, isMergeable }: {
+  output: string
+  lines: GitCommit[]
+  texts: Map<GitCommit, AIEntryText>
+  isMergeable: (line: GitCommit) => boolean
+}): Map<GitCommit, GitCommit | undefined> {
+  const targets = new Map<GitCommit, GitCommit | undefined>()
+  const seen = new Set<string>()
+  for (const [tag, id] of output.matchAll(/<change\s+id="(\d+)"[^>]*>/g)) {
+    // Whatever is in it: `same="#1"` names no change, it is not one left out
+    const same = /\ssame\s*=\s*["']?([^"'\s>]*)/.exec(tag)?.[1]
+    const line = lines[Number(id) - 1]
+    if (same !== undefined && line && !seen.has(id!) && texts.get(line)?.omitted) {
+      targets.set(line, lines[Number(same) - 1])
+    }
+    seen.add(id!)
+  }
+
+  return new Map([...targets.keys()].map((line) => {
+    // The third one says the second one, which says the first one
+    const visited = new Set([line])
+    let target = targets.get(line)
+    while (target && targets.has(target) && !visited.has(target)) {
+      visited.add(target)
+      target = targets.get(target)
+    }
+    const isValid = target !== undefined
+      && !visited.has(target)
+      && [line, target].every(isMergeable)
+      && (target.type === line.type || (line.type === 'fix' && target.type === 'feat'))
+      && texts.has(target)
+      && !texts.get(target)!.omitted
+
+    return [line, isValid
+      ? target
+      : undefined]
+  }))
+}
+
 /** The line as rendered: its summary, then its points and the code blocks of its body */
-function applyText(line: GitCommit, { summary, points }: AIEntryText, body: string): GitCommit {
+export function applyText(line: GitCommit, { summary, points }: AIEntryText, body: string): GitCommit {
   const blocks = body.match(CODE_BLOCK_REGEX) ?? []
 
   return {

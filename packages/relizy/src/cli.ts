@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import { AGENT_TARGETS, logger, printBanner } from '@maz-ui/node'
 import { getCIName, isInCI } from '@relizy/core'
 import { Command, InvalidArgumentError, Option } from 'commander'
-import { bump, changelog, commitlint, init, INIT_STEPS, mcpInit, mcpUpdate, mergePreview, prComment, providerRelease, publish, release, social, stage, sync, trust } from './commands'
+import { bump, changelog, commitlint, init, INIT_STEPS, mcpInit, mcpUpdate, mergePreview, prComment, providerRelease, publish, release, releaseNotes, social, stage, sync, trust } from './commands'
 import { isErrorReported, isRelizyCancelError } from './core/errors'
 import { setDryRunOptions } from './core/progress'
 import { enableCliUi, moveCliUiToStderr } from './core/release-ui'
@@ -276,6 +276,43 @@ program
     }
     catch (error) {
       exitWithError('Failed to generate changelog -', error)
+    }
+  })
+
+program
+  .command('release-notes')
+  .description('Write the release notes of the current versions (releaseNotes), for the users of the product')
+  .option('--from <ref>', 'Start commit reference (default: the previous release)')
+  .option('--to <ref>', 'End commit reference: the notes have the version and the date of this ref')
+  .option('--note <name...>', 'Only write these notes, by name')
+  .option('--overwrite', 'Replace the file of a version already written, kept otherwise')
+  .option('--format-cmd <cmd>', 'Command formatting the notes once written, {{files}} replaced by their paths (e.g. "eslint --fix {{files}}")')
+  .option('--no-format-cmd', 'Do not format the notes (no formatter detected)')
+  .addOption(privatePackagesOption())
+  .option('--ai', 'Force-enable AI for the release notes')
+  .option('--no-ai', 'Force-disable AI for the release notes')
+  .action(async (options) => {
+    try {
+      await releaseNotes({
+        from: options.from,
+        to: options.to,
+        notes: options.note,
+        overwrite: options.overwrite,
+        formatCmd: options.formatCmd,
+        dryRun: program.opts().dryRun,
+        logLevel: program.opts().logLevel,
+        configName: program.opts().config,
+        profile: program.opts().profile,
+        safetyCheck: hasCliFlag('--no-safety-check')
+          ? false
+          : undefined,
+        ai: getCliSwitch('ai'),
+        groups: program.opts().group,
+        privatePackages: options.privatePackages,
+      })
+    }
+    catch (error) {
+      exitWithError('Failed to write the release notes -', error)
     }
   })
 
@@ -821,6 +858,7 @@ program
   .option('--no-commit', 'Skip commit and tag')
   .option('--no-git-tag', 'Skip tag creation')
   .option('--no-changelog', 'Skip changelog generation files')
+  .option('--no-release-notes', 'Do not write the release notes (releaseNotes)')
   .option('--provider <provider>', 'Git provider (github or gitlab)')
   .option('--no-social', 'Skip social media posting')
   .option('--no-pr-comment', 'Skip PR comment posting')
@@ -860,6 +898,7 @@ program
         changelog: hasCliFlag('--no-changelog')
           ? false
           : undefined,
+        releaseNotes: getCliSwitch('release-notes'),
         commit: hasCliFlag('--no-commit')
           ? false
           : undefined,

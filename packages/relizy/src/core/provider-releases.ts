@@ -8,6 +8,7 @@ import { generateChangelog } from './changelog'
 import { loadRelizyConfig } from './config'
 import { addReleaseCredit } from './credit'
 import { reportProgress, showPreview } from './progress'
+import { getProviderNote } from './release-notes/provider'
 import { getReleasedConfig, getReleasedPackages, getReleasedRoot } from './released'
 import { getPrivatePackagesMode, getRootPackage, readPackageJson } from './repo'
 import { getReleaseUrl } from './social'
@@ -110,6 +111,19 @@ async function postPackageRelease({
 
   const from = config.from || pkg.fromTag
   const to = getIndependentTag({ version: newVersion, name: pkg.name })
+
+  // The release note of the product, instead of the changelog
+  const note = getProviderNote({ isRoot: false, packageName: pkg.name })
+  if (note) {
+    const prerelease = isPrerelease(newVersion)
+    await postRelease({
+      provider,
+      config,
+      release: { tag: to, notes: note, prerelease },
+      dryRun,
+    })
+    return { name: pkg.name, tag: to, version: newVersion, prerelease }
+  }
 
   if (!from) {
     logger.warn(`No from tag found for ${pkg.name}, skipping release`)
@@ -258,7 +272,8 @@ async function postRootRelease({
   const from = config.from || rootPackage.fromTag || getFirstCommit(config.cwd)
 
   reportProgress(`Writing the notes of ${to}`)
-  const notes = await generateChangelog({
+  // The release note of the product, instead of the changelog
+  const notes = getProviderNote({ isRoot: true }) ?? await generateChangelog({
     pkg: { ...rootPackage, fromTag: from },
     config,
     dryRun,

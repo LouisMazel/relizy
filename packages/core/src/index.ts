@@ -45,7 +45,7 @@ export type { GitlabMergeRequest, GitlabMergeRequestInput, GitlabRelease, Gitlab
 export { getGitlabAuthHeader, GITLAB_JOB_TOKEN_MR_COMMENT_WARNING, isGitlabJobToken } from './gitlab-auth'
 export { getGlabCliToken } from './glab-cli'
 export { GLOB_IGNORE } from './glob'
-export { buildChangelogBody, buildCompareLink, buildContributors, collectContributorNames } from './markdown'
+export { buildChangelogBody, buildCompareLink, buildContributors, collectContributorNames, formatChangelogEntry } from './markdown'
 export type { ChangelogAuthorsOptions, ChangelogBodyOptions } from './markdown'
 export { getDetectedPackageMoves, getPackageJsonHistory, getPreviousPackagePaths } from './moved-packages'
 export type { PackageMove } from './moved-packages'

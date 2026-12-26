@@ -1281,6 +1281,182 @@ export interface ReleaseReportConfig {
   status?: boolean | 'auto'
 }
 
+/**
+ * A release note: the text of one product, whatever its packages and their version groups
+ */
+export interface ReleaseNote {
+  /**
+   * Identifier of the note, unique: in its path (`{{name}}`), the logs and `--note`
+   */
+  name: string
+  /**
+   * The packages the note tells about, by name or glob (`*` for every package, the scoped ones
+   * included). A note can gather packages of several version groups, a package can be in several notes.
+   */
+  packages: string[]
+  /**
+   * Name of the package whose version is the one of the note, one of `packages`. The note is only
+   * written when this package is released, with every change of `packages` since its previous release.
+   * Without it, the version is the one the released packages share, else the note is dated.
+   */
+  version?: string
+  /**
+   * Path of the file, instead of `releaseNotes.output`
+   */
+  output?: string
+  /**
+   * Title of the note, instead of `releaseNotes.title`
+   */
+  title?: string
+  /**
+   * The GitHub or GitLab release of the version takes the text of the note instead of the changelog:
+   * the release of the root for a `unified` or `selective` package, the one of the package that gives
+   * its version for an `independent` one
+   * @default false
+   */
+  providerRelease?: boolean
+}
+
+/**
+ * Release notes for the users of a product, next to the changelogs: one entry per pull request, without
+ * the internal details
+ */
+export interface ReleaseNotesConfig {
+  /**
+   * The notes to write
+   * @default one note with every package
+   */
+  notes?: ReleaseNote[]
+  /**
+   * Path of the files, relative to the root: `{{version}}` (required) and `{{name}}` are replaced
+   * @default 'release-notes/{{version}}.md', or 'release-notes/{{name}}/{{version}}.md' with several notes
+   */
+  output?: string
+  /**
+   * Title of the notes: `{{version}}`, `{{date}}` and `{{name}}` are replaced. A note without version has its date only.
+   * @default '{{version}} - {{date}}'
+   */
+  title?: string
+  /**
+   * Write `version`, `date` and `name` in a YAML frontmatter instead of the title, for a static site
+   * @default false
+   */
+  frontmatter?: boolean
+  /**
+   * The commit types kept, in this order. An object also gives the title of their section
+   * (`{ feat: 'New' }`), the one of `types` otherwise. A breaking change is always kept.
+   * @default ['feat', 'fix', 'perf']
+   */
+  types?: string[] | Record<string, string>
+  /**
+   * The types whose entries keep their details, the others have one line. A breaking change always keeps them.
+   * @default ['feat']
+   */
+  details?: string[]
+  /**
+   * Show the scope before each entry
+   * @default false
+   */
+  scopes?: boolean
+  /**
+   * Show the numbers and links of the pull requests and the hashes, and keep the links to the repository
+   * @default false
+   */
+  references?: boolean
+  /**
+   * List the dependency updates (scope `deps`) in a last section, even the ones of a type turned off
+   * (`chore: false`). They are left out otherwise, except the breaking ones.
+   * @default false
+   */
+  dependencies?: boolean
+  /**
+   * Also write a note for each prerelease
+   * @default true
+   */
+  prereleases?: boolean
+  /**
+   * Terms that must never be in a note: a string is a whole word, whatever its case, a regular
+   * expression is used as is. The release stops before anything is published when one is found.
+   * @default []
+   */
+  forbidden?: (string | RegExp)[]
+}
+
+/**
+ * Options of `releaseNotes()`, the ones of `relizy release-notes`
+ */
+export interface ReleaseNotesOptions {
+  /**
+   * Start of the changes, for every note
+   * @default the previous release
+   */
+  from?: string
+  /**
+   * End of the changes: the version and the date of the notes are the ones of this ref
+   * @default the current versions
+   */
+  to?: string
+  /**
+   * Only these notes, by name
+   */
+  notes?: string[]
+  /**
+   * Replace the file of a version already written, kept otherwise
+   * @default false
+   */
+  overwrite?: boolean
+  /**
+   * Command formatting the notes once written, instead of `changelog.formatCmd`; `false` not to format them
+   */
+  formatCmd?: string | false
+  /**
+   * Turn the AI on or off, instead of `ai.releaseNotes.enabled`
+   */
+  ai?: boolean
+  /**
+   * Run without side effects
+   * @default false
+   */
+  dryRun?: boolean
+  /**
+   * Set log level
+   */
+  logLevel?: RelizyLogLevel
+  /**
+   * Config already loaded
+   */
+  config?: ResolvedRelizyConfig
+  /**
+   * Name or path of the config file
+   */
+  configName?: string
+  /**
+   * Profile of the config to apply
+   */
+  profile?: string
+  /**
+   * Result of the bump, in a release
+   */
+  bumpResult?: BumpResultTruthy
+  /**
+   * Only the packages of these version groups count as released
+   */
+  groups?: string[]
+  /**
+   * What to do with the private packages, instead of `monorepo.privatePackages`
+   */
+  privatePackages?: PrivatePackages
+  /**
+   * Check the AI provider before writing
+   * @default true
+   */
+  safetyCheck?: boolean
+  /**
+   * Called with each event of the command
+   */
+  onProgress?: RelizyEventListener
+}
+
 export interface ReleaseConfig {
   /**
    * Publish a canary release from the current commit, as `--canary`: a prerelease
@@ -1305,6 +1481,11 @@ export interface ReleaseConfig {
    * @default true
    */
   changelog?: boolean
+  /**
+   * Write the release notes, when `releaseNotes` is set
+   * @default true
+   */
+  releaseNotes?: boolean
   /**
    * Publish release to your repository (github or gitlab)
    * @default true
@@ -1827,7 +2008,7 @@ export interface AiSdkProviderOptions {
   reasoning?: CallSettings['reasoning']
 }
 
-export type AIPromptTarget = 'changelog' | 'providerRelease' | 'twitter' | 'slack' | 'teams'
+export type AIPromptTarget = 'changelog' | 'providerRelease' | 'releaseNotes' | 'twitter' | 'slack' | 'teams'
 export type AISystemPromptOverrides = Partial<Record<AIPromptTarget, string>>
 
 export interface AIExtraGuidelines extends Partial<Record<AIPromptTarget, string>> {
@@ -1849,6 +2030,23 @@ export interface AITargetConfig {
    * @default ai.onlyStable
    */
   onlyStable?: boolean
+}
+
+export interface AIChangelogConfig extends AITargetConfig {
+  /**
+   * Rewrite the root `CHANGELOG.md` of a monorepo. The one of an `independent` release gathers the
+   * changelogs of its packages: each of its sections is then rewritten, even the one of a package left
+   * out of `packages`. No effect on a single package.
+   * @default true
+   */
+  root?: boolean
+  /**
+   * Rewrite the `CHANGELOG.md` of the packages: all of them (`true`), none (`false`), or the ones whose
+   * name is in the list (names or globs, `*` for every package). No effect on a single package.
+   * @default true
+   * @example ['maz-ui', '@maz-ui/*']
+   */
+  packages?: boolean | string[]
 }
 
 export interface AIDiffOptions {
@@ -1941,13 +2139,20 @@ export interface AIConfig {
   /**
    * Enable AI rewriting for the `CHANGELOG.md` files. In a release, the notes of
    * the GitHub/GitLab releases with the same changes reuse the same text.
-   * `--ai` of `relizy release` does not turn it on.
+   * `--ai` of `relizy release` does not turn it on. `root` and `packages` choose the
+   * changelogs rewritten, all of them by default.
    */
-  changelog?: AITargetConfig
+  changelog?: AIChangelogConfig
   /**
    * Enable AI rewriting for GitHub/GitLab release notes.
    */
   providerRelease?: AITargetConfig
+  /**
+   * Let the AI write the entries of the release notes (`releaseNotes`), for the users
+   * of the product: one call per note, whatever `changelog` says. `--ai` of
+   * `relizy release` does not turn it on.
+   */
+  releaseNotes?: AITargetConfig
   /**
    * Enable AI rewriting for social media posts.
    */
@@ -2243,7 +2448,7 @@ export interface TemplatesConfig {
 }
 
 export type HookType = 'before' | 'success' | 'error'
-export type HookStep = 'bump' | 'changelog' | 'commit-and-tag' | 'provider-release' | 'publish' | 'push' | 'release' | 'social' | 'sync' | 'twitter' | 'slack' | 'teams'
+export type HookStep = 'bump' | 'changelog' | 'release-notes' | 'commit-and-tag' | 'provider-release' | 'publish' | 'push' | 'release' | 'social' | 'sync' | 'twitter' | 'slack' | 'teams'
 
 /**
  * API tokens configuration
@@ -2449,6 +2654,10 @@ export interface RelizyProfile {
    */
   sync?: SyncConfig
   /**
+   * Release notes options of the profile
+   */
+  releaseNotes?: boolean | ReleaseNotesConfig
+  /**
    * AI options of the profile
    */
   ai?: AIConfig
@@ -2595,6 +2804,12 @@ export interface RelizyConfig {
    * API tokens configuration
    */
   tokens?: TokensConfig
+  /**
+   * Release notes for the users of a product, next to the changelogs. `true` writes one note for the
+   * whole project, with the defaults.
+   * @default false
+   */
+  releaseNotes?: boolean | ReleaseNotesConfig
   /**
    * AI-powered changelog and release notes configuration
    */

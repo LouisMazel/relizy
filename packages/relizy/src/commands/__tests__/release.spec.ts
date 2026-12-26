@@ -127,6 +127,7 @@ describe('Given release command', () => {
       release: {
         commit: true,
         changelog: true,
+        releaseNotes: true,
         publish: true,
         push: true,
         providerRelease: true,
@@ -314,6 +315,7 @@ describe('Given release command', () => {
         canary: false,
         commit: true,
         changelog: false,
+        releaseNotes: true,
         publish: true,
         push: true,
         providerRelease: true,
@@ -339,6 +341,7 @@ describe('Given release command', () => {
         canary: false,
         commit: true,
         changelog: true,
+        releaseNotes: true,
         publish: false,
         push: true,
         providerRelease: true,
@@ -364,6 +367,7 @@ describe('Given release command', () => {
         canary: false,
         commit: true,
         changelog: true,
+        releaseNotes: true,
         publish: true,
         push: true,
         providerRelease: false,
@@ -389,6 +393,7 @@ describe('Given release command', () => {
         canary: false,
         commit: true,
         changelog: true,
+        releaseNotes: true,
         publish: true,
         push: true,
         providerRelease: true,
@@ -414,6 +419,7 @@ describe('Given release command', () => {
         canary: false,
         commit: true,
         changelog: true,
+        releaseNotes: true,
         publish: true,
         push: true,
         providerRelease: true,
@@ -440,6 +446,7 @@ describe('Given release command', () => {
         release: {
           commit: false,
           changelog: false,
+          releaseNotes: true,
           publish: false,
           push: false,
           providerRelease: false,
@@ -701,6 +708,7 @@ describe('Given release command', () => {
         release: {
           commit: true,
           changelog: true,
+          releaseNotes: true,
           publish: true,
           push: true,
           providerRelease: true,
@@ -1001,6 +1009,7 @@ describe('Given release command', () => {
           canary: true,
           commit: false,
           changelog: false,
+          releaseNotes: true,
           publish: true,
           push: false,
           providerRelease: false,
@@ -1164,6 +1173,7 @@ describe('Given the report of release', () => {
       release: {
         commit: true,
         changelog: true,
+        releaseNotes: true,
         publish: true,
         push: true,
         providerRelease: true,
@@ -1457,6 +1467,7 @@ describe('Given the output of release in CI', () => {
       release: {
         commit: true,
         changelog: true,
+        releaseNotes: true,
         publish: true,
         push: true,
         providerRelease: true,
@@ -1663,6 +1674,7 @@ describe('Given the output of release in CI', () => {
       release: {
         commit: true,
         changelog: true,
+        releaseNotes: true,
         publish: false,
         push: false,
         providerRelease: false,
@@ -1703,6 +1715,7 @@ describe('Given the output of release in CI', () => {
       release: {
         commit: true,
         changelog: true,
+        releaseNotes: true,
         publish: false,
         push: false,
         providerRelease: true,

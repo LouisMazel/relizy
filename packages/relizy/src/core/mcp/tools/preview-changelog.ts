@@ -2,8 +2,8 @@ import type { ServerContext } from '../context'
 import type { ReleasePlanArgs } from './release-plan'
 
 import { z } from 'zod'
-import { previewChangelog as previewNextChangelog, UnreleasedPackageError } from '../../release-preview'
-import { codeList } from '../markdown'
+import { previewChangelog as previewNextChangelog, previewReleaseNotes, UnreleasedPackageError } from '../../release-preview'
+import { code, codeList } from '../markdown'
 import { formatNotes, withCapturedLogs } from '../runtime'
 import { releasePlanSchema, toPreviewOptions, toToolError } from './release-plan'
 import { defineTool, ToolInputError } from './types'
@@ -14,6 +14,38 @@ export const MAX_CHANGELOGS_CHARS = 60_000
 export interface PreviewChangelogArgs extends ReleasePlanArgs {
   package?: string
   contributors?: boolean
+}
+
+/** The release notes of the release, with `releaseNotes` */
+async function describeReleaseNotes(context: ServerContext, args: PreviewChangelogArgs, maxSize: number): Promise<string[]> {
+  const { value: { notes, forbidden } } = await withCapturedLogs(() => previewReleaseNotes(toPreviewOptions(context, args)).catch((error: unknown) => {
+    throw toToolError(error)
+  }))
+  if (notes.length === 0) {
+    return []
+  }
+
+  let size = 0
+  const shown = notes.filter(({ content }) => {
+    size += content.length
+    return size <= maxSize
+  })
+
+  return [
+    '',
+    '# Release notes preview',
+    '',
+    ...shown.map(({ name, file, content, kept }) => `## ${name} → ${code(file)}${kept
+      ? ' (already written, kept as it is)'
+      : ''}\n\n${content}`),
+    ...(shown.length < notes.length
+      ? [`${notes.length - shown.length} other notes are cut: \`relizy release-notes --dry-run\` shows them.`]
+      : []),
+    'For the users of the product (`releaseNotes`), without the AI (`ai.releaseNotes`) here.',
+    ...(forbidden.length > 0
+      ? [`Forbidden terms (\`releaseNotes.forbidden\`), the release would stop:\n${forbidden.join('\n')}`]
+      : []),
+  ]
 }
 
 export async function previewChangelog(context: ServerContext, args: PreviewChangelogArgs): Promise<string> {
@@ -60,6 +92,10 @@ export async function previewChangelog(context: ServerContext, args: PreviewChan
 
   lines.push('These entries are added at the top of each file by the release. The `generate:changelog` hook and the AI rewrite (`ai.changelog`) do not run here.')
 
+  if (!args.package) {
+    lines.push(...await describeReleaseNotes(context, args, MAX_CHANGELOGS_CHARS - size))
+  }
+
   const notes = formatNotes(logs)
 
   return notes
@@ -70,7 +106,7 @@ export async function previewChangelog(context: ServerContext, args: PreviewChan
 export const previewChangelogTool = defineTool({
   name: 'preview_changelog',
   title: 'Preview the changelogs of the next release',
-  description: 'Generate the changelog entries the next release would write (root CHANGELOG.md and the CHANGELOG.md of each released package), without writing anything. Same arguments as `preview_release`, plus `package` for a single package ("root" for the root changelog). Contributors are left out unless `contributors: true` (it may query the GitHub API).',
+  description: 'Generate the changelog entries the next release would write (root CHANGELOG.md and the CHANGELOG.md of each released package) and its release notes (releaseNotes), without writing anything. Same arguments as `preview_release`, plus `package` for a single package ("root" for the root changelog). Contributors are left out unless `contributors: true` (it may query the GitHub API, as the release notes for the titles of the pull requests).',
   inputSchema: {
     ...releasePlanSchema,
     package: z.string().optional().describe('Only the changelog of this package name, or "root"'),

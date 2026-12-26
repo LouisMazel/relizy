@@ -2,11 +2,12 @@ import type { ResolvedRelizyConfig } from '../core'
 import type { BumpResultTruthy, GitProvider, PostedRelease, ProviderReleaseOptions, ProviderReleaseResult } from '../types'
 import { logger } from '@maz-ui/node'
 import { detectGitProvider, withGitCache } from '@relizy/core'
-import { assertVersionGroupsOption, executeHook, getKnownReleaseVersions, getReleaseTargets, github, gitlab, hasVersionGroups, isStepLeftOutByEveryGroup, loadRelizyConfig } from '../core'
+import { assertVersionGroupsOption, executeHook, getKnownReleaseVersions, getReleaseTargets, github, gitlab, hasVersionGroups, isStepLeftOutByEveryGroup, loadRelizyConfig, resolveVersionGroups } from '../core'
 import { aiSafetyCheck, applyAIOverride, isAIProviderReleaseEnabled, isAIRunInRelease } from '../core/ai'
 import { runWithEvents } from '../core/events'
 import { reportProgress } from '../core/progress'
 import { getProviderReleaseLinks } from '../core/release-facts'
+import { isCoveredByNotes, loadProviderNotes } from '../core/release-notes/provider'
 import { getProviderReleaseStepData } from '../core/step-data'
 import { runCommand } from './run-command'
 
@@ -16,29 +17,28 @@ import { runCommand } from './run-command'
  * and of the version groups that create their releases. Never when every
  * version is a prerelease with `onlyStable`.
  */
-function usesAIProviderRelease(config: ResolvedRelizyConfig, ai?: boolean, versions?: string[]): boolean {
+function usesAIProviderRelease(config: ResolvedRelizyConfig, ai?: boolean, versions?: string[], hasNotes = false): boolean {
+  const isCovered = (targetConfig: ResolvedRelizyConfig) => isCoveredByNotes({ config, targetConfig, isWritten: hasNotes })
   if (ai !== undefined) {
-    return ai && isAIRunInRelease(config, 'providerRelease', versions)
+    const targets = hasVersionGroups(config)
+      ? resolveVersionGroups({ config }).map(target => target.config).filter(target => target.release.providerRelease !== false)
+      : [config]
+    return ai && !targets.every(isCovered) && isAIRunInRelease(config, 'providerRelease', versions)
   }
 
-  const usesAI = (targetConfig: ResolvedRelizyConfig) => isAIProviderReleaseEnabled(targetConfig) && isAIRunInRelease(targetConfig, 'providerRelease', versions)
+  const usesAI = (targetConfig: ResolvedRelizyConfig) => isAIProviderReleaseEnabled(targetConfig) && !isCovered(targetConfig) && isAIRunInRelease(targetConfig, 'providerRelease', versions)
 
   if (!hasVersionGroups(config)) {
     return usesAI(config)
   }
 
   // The groups that create their releases, with their own AI options
-  const groups = config.monorepo!.groups!.filter(group => group.release?.providerRelease !== false)
-  return groups.some(group => usesAI({
-    ...config,
-    ai: {
-      ...config.ai,
-      ...group.ai,
-    },
-  }))
+  return resolveVersionGroups({ config })
+    .filter(group => group.config.release.providerRelease !== false)
+    .some(group => usesAI(group.config))
 }
 
-export async function providerReleaseSafetyCheck({ config, provider, ai, versions }: {
+export async function providerReleaseSafetyCheck({ config, provider, ai, versions, hasNotes }: {
   config: ResolvedRelizyConfig
   provider?: GitProvider | null
   /**
@@ -49,6 +49,8 @@ export async function providerReleaseSafetyCheck({ config, provider, ai, version
    * The versions released, when known before the run (`getKnownReleaseVersions`)
    */
   versions?: string[]
+  /** The release notes that replace the changelogs are read (`loadProviderNotes`) */
+  hasNotes?: boolean
 }) {
   if (!config.safetyCheck || !config.release.providerRelease) {
     logger.debug('Safety check disabled or provider release disabled')
@@ -89,7 +91,7 @@ export async function providerReleaseSafetyCheck({ config, provider, ai, version
       : 'Please refer to the documentation:'} https://relizy.dev/config/overview#tokens`)
   }
 
-  if (usesAIProviderRelease(config, ai, versions)) {
+  if (usesAIProviderRelease(config, ai, versions, hasNotes)) {
     await aiSafetyCheck({ config })
   }
 
@@ -236,11 +238,14 @@ function runProviderRelease(
         run: async (): Promise<ProviderReleaseResult> => {
           detectedProvider = options.provider || config.repo?.provider || detectGitProvider(config.cwd)
           reportProgress('Checking the release')
+          // With the config of the project: a note can gather several version groups
+          loadProviderNotes({ config, bumpResult: options.bumpResult })
           await providerReleaseSafetyCheck({
             config,
             provider: detectedProvider,
             ai: options.ai,
             versions: getKnownReleaseVersions({ config, bumpResult: options.bumpResult }),
+            hasNotes: true,
           })
 
           await executeHook('before:provider-release', config, dryRun, hookContext)

@@ -3,13 +3,15 @@
  * `success:commit-and-tag`...): the names of the progress events and of the
  * steps of the release preview.
  */
-export type ReleaseStepId = 'checks' | 'bump' | 'changelog' | 'publish' | 'commit-and-tag' | 'push' | 'sync' | 'provider-release' | 'approve' | 'social' | 'pr-comment'
+export type ReleaseStepId = 'checks' | 'bump' | 'changelog' | 'release-notes' | 'publish' | 'commit-and-tag' | 'push' | 'sync' | 'provider-release' | 'approve' | 'social' | 'pr-comment'
 
 /** Every step, in the order of the release, checked by the type: a new step must be listed here */
 const STEP_ORDER: Record<ReleaseStepId, true> = {
   'checks': true,
   'bump': true,
   'changelog': true,
+  // Only with releaseNotes
+  'release-notes': true,
   'publish': true,
   'commit-and-tag': true,
   'push': true,
@@ -30,6 +32,7 @@ export const RELEASE_STEP_LABELS: Record<ReleaseStepId, string> = {
   'checks': 'Safety checks',
   'bump': 'Bump the versions',
   'changelog': 'Write the changelogs',
+  'release-notes': 'Write the release notes',
   'publish': 'Publish to the registry',
   'commit-and-tag': 'Commit and tag',
   'push': 'Push',

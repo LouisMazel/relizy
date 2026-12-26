@@ -6,7 +6,7 @@ import process from 'node:process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGitRepository } from '../../../../../tests/git-repository'
 import * as gitExec from '../../../../core/src/git-exec'
-import { previewRelease } from '../release-preview'
+import { previewRelease, previewReleaseNotes } from '../release-preview'
 
 // The setup file mocks execPromise: these tests run the real git commands against a temporary repository
 vi.mock('@maz-ui/node', importActual => importActual())
@@ -53,6 +53,13 @@ monorepo: { versionMode: 'selective', packages: ['packages/*'] },
     expect(preview.released).toBe(true)
     expect(logs.length).toBeGreaterThan(0)
     expect(new Set(logs).size).toBe(logs.length)
+  })
+
+  it('When the project has no release notes, Then previewing them reads no commit', async () => {
+    vi.mocked(gitExec.runGitSync).mockClear()
+
+    expect(await previewReleaseNotes({ fetchTags: true })).toEqual({ notes: [], forbidden: [] })
+    expect(vi.mocked(gitExec.runGitSync).mock.calls.filter(([args]) => args.includes('log'))).toEqual([])
   })
 
   it('When the tags are fetched, Then the preview sees them, and the next one sees the new commits', async () => {

@@ -73,7 +73,7 @@ jobs:
 - **AI rewrites**: the `claude` CLI, installed with `claude-code-oauth-token`.
 - **Relizy**: the version of your `package.json`, else the version of the action (`relizy-version` forces one).
 - **Release**: `relizy release --yes`, with the release type, the tokens and the `args` you give, and the [outputs](#outputs-and-summary) of the release.
-- **Other commands**: `command` runs another command of the CLI with the same setup and tokens: `merge-preview`, `commitlint`, `bump`, `changelog`, `publish`, `provider-release`, `social`, `sync` or `pr-comment`, with its options in `args`. `release-type` applies to `release`, `bump` and `merge-preview` only, `profile` to every command, the outputs to `release` only.
+- **Other commands**: `command` runs another command of the CLI with the same setup and tokens: `merge-preview`, `commitlint`, `bump`, `changelog`, `release-notes`, `publish`, `provider-release`, `social`, `sync` or `pr-comment`, with its options in `args`. `release-type` applies to `release`, `bump` and `merge-preview` only, `profile` to every command, the outputs to `release` only.
 
 | Input                                                                                              | Default                                | Description                                                                                                                                                             |
 | -------------------------------------------------------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
