@@ -93,12 +93,12 @@
     "commander": "^15.1.0",
     "defu": "6.1.7",
     "fast-glob": "^3.3.3",
-    "magicast": "^0.5.5",
+    "magicast": "^0.6.0",
     "mdast-util-from-markdown": "^2.1.0",
     "mdast-util-gfm": "^3.1.0",
     "micromark-extension-gfm": "^3.0.0",
     "micromatch": "^4.0.8",
-    "oxc-parser": "^0.163.0",
+    "oxc-parser": "^0.164.0",
     "semver": "^7.8.6"
   },
   "devDependencies": {
