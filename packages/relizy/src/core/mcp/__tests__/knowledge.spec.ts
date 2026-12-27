@@ -38,14 +38,15 @@ function citedDocIds(): string[] {
   ]
 }
 
-/** The `https://relizy.dev/<page>#<anchor>` links of the code, outside the tests */
+/** The `https://relizy.dev/<page>#<anchor>` links of the code, outside the tests and the files of the site (`/logo.svg`) */
 function citedDocUrls(): { file: string, id: string, anchor?: string }[] {
   const files = listFiles(join(ROOT_DIR, 'src')).filter(file => file.endsWith('.ts') && !file.includes('__tests__'))
 
   return files.flatMap(file => [
-    ...readFileSync(file, 'utf8').matchAll(/https:\/\/relizy\.dev\/([a-z0-9/-]+)(?:#([a-z0-9-]+))?/g),
+    ...readFileSync(file, 'utf8').matchAll(/https:\/\/relizy\.dev\/([a-z0-9/-]+)(\.[a-z]+)?(?:#([a-z0-9-]+))?/g),
   ]
-    .map(([, path, anchor]) => ({
+    .filter(([, , extension]) => !extension)
+    .map(([, path, , anchor]) => ({
       file: file.slice(ROOT_DIR.length + 1),
       id: path!.endsWith('/')
         ? `${path}index`
@@ -299,7 +300,7 @@ describe('Given the docs bundle generated from the sources', () => {
     it('Then it has its page in the docs', () => {
       const commands = [
         // `program.command('bump')`, and the groups of commands: `const mcp = program.command('mcp')`
-        ...readFileSync(join(ROOT_DIR, 'src/cli.ts'), 'utf8').matchAll(/^(?:const \w+ = )?program\n {2}\.command\('([a-z-]+)'/gm),
+        ...readFileSync(join(ROOT_DIR, 'src/cli.ts'), 'utf8').matchAll(/^(?:const \w+ = )?program\n {2}\.command\('([a-z-]+)[' ]/gm),
       ].map(match => match[1]!)
       const pages = commands.map(command => command === 'commitlint'
         ? 'commitlint/cli'
@@ -339,8 +340,10 @@ describe('Given the docs bundle generated from the sources', () => {
 function getCliFlags(): Record<string, string[]> {
   const source = readFileSync(join(ROOT_DIR, 'src/cli.ts'), 'utf8')
   const commands = [
-    ...source.matchAll(/\.command\('([a-z-]+)'/g),
+    ...source.matchAll(/\.command\('([a-z-]+)[' ]/g),
   ]
+  // The subcommands of relizy stage
+  const STAGE_SUBCOMMANDS = new Set(['list', 'approve', 'reject'])
   // The options shared by several commands: `function slackFormatOption() { return new Option('--slack-format...`
   const sharedOptions = [
     ...source.matchAll(/function (\w+Option)\(\) \{\n {2}return new Option\('(--[a-z-]+)/g),
@@ -372,7 +375,9 @@ function getCliFlags(): Record<string, string[]> {
         // The subcommands of relizy merge-preview: run (the default one) and init
         : name === 'run' || previous === 'run'
           ? 'cli/merge-preview'
-          : `cli/${name}`
+          : STAGE_SUBCOMMANDS.has(name) && (previous === 'stage' || STAGE_SUBCOMMANDS.has(previous ?? ''))
+            ? 'cli/stage'
+            : `cli/${name}`
 
     pages[page] = [
       ...new Set([

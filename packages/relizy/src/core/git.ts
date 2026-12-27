@@ -1,10 +1,12 @@
 import type { BumpResultTruthy, GroupBumpResult } from '../types'
 import type { ResolvedRelizyConfig } from './config'
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
-import { logger } from '@maz-ui/node'
-import { createGitCommit, createGitTags, formatRepoTag, getGitStatus, getHeadCommit, getIndependentTag, hasLernaJson, isInCI, parseGitStatus, pushGitChanges, runGitSync } from '@relizy/core'
+import { join, resolve } from 'node:path'
+import { logger, redactSecrets } from '@maz-ui/node'
+import { clearGitCache, createGitCommit, createGitTags, formatRepoTag, getGitStatus, getHeadCommit, getIndependentTag, hasLernaJson, isInCI, parseGitStatus, pushGitChanges, runGitSync, tryGitSync } from '@relizy/core'
 import { ensurePushAccess } from './ci'
+import { addCoAuthorToBody, getCoAuthorTrailer } from './co-author'
+import { limitOutputLines } from './command-output'
 import { loadRelizyConfig } from './config'
 import { RelizyCancelError } from './errors'
 import { DEFAULT_RELEASE_COMMIT_MESSAGES } from './format'
@@ -217,9 +219,114 @@ function createReleaseTags({ config, releaseTags, dryRun }: {
   })
 }
 
+/** The hooks `--no-verify` skips */
+const SKIPPABLE_HOOKS = ['pre-commit', 'commit-msg']
+
+interface StagedRelease {
+  root: string
+  tree: string
+  /** The files to put back, relative to the root: not the ones changed since they were staged */
+  files: string[]
+}
+
+/** The staged files, to commit them again without the hooks: none when there is no hook, or nothing staged */
+function readStagedRelease(cwd: string): StagedRelease | undefined {
+  const hooks = tryGitSync(['rev-parse', '--git-path', 'hooks'], { cwd })
+  const root = tryGitSync(['rev-parse', '--show-toplevel'], { cwd })
+  const tree = tryGitSync(['write-tree'], { cwd })
+
+  if (!hooks || !root || !tree || !SKIPPABLE_HOOKS.some(hook => existsSync(resolve(cwd, hooks, hook))) || tree === tryGitSync(['rev-parse', 'HEAD^{tree}'], { cwd })) {
+    return undefined
+  }
+
+  const list = (args: string[]) => (tryGitSync([
+    ...args,
+    '-z',
+    '--name-only',
+    '--no-renames',
+  ], { cwd: root, trim: false }) ?? '').split('\0').filter(Boolean)
+  const changed = new Set(list(['diff']))
+
+  return {
+    root,
+    tree,
+    files: list([
+      'diff-tree',
+      '-r',
+      '--diff-filter=d',
+      'HEAD',
+      tree,
+    ]).filter(file => !changed.has(file)),
+  }
+}
+
+/** Put back the files of the release as they were staged: a hook may have changed them before it failed */
+function restoreStagedRelease({ root, tree, files }: StagedRelease): void {
+  runGitSync(['read-tree', tree], { cwd: root })
+  runGitSync([
+    'checkout-index',
+    '--force',
+    '-z',
+    '--stdin',
+  ], {
+    cwd: root,
+    input: files.map(file => `${file}\0`).join(''),
+  })
+}
+
+/**
+ * Create the release commit. With `onHooksSkipped`, a commit a git hook refuses
+ * is made again without the hooks: the packages are already published, a
+ * release without its commit loses their versions.
+ */
+async function createReleaseCommit({ onHooksSkipped, ...commit }: {
+  message: string
+  body?: string
+  noVerify: boolean
+  dryRun?: boolean
+  cwd: string
+  onHooksSkipped?: () => void
+}): Promise<void> {
+  const { cwd } = commit
+  const canRetry = onHooksSkipped && !commit.noVerify && !commit.dryRun
+  const staged = canRetry
+    ? readStagedRelease(cwd)
+    : undefined
+  const head = getHeadCommit(cwd)
+
+  try {
+    await createGitCommit({ ...commit, logger })
+  }
+  catch (error) {
+    clearGitCache()
+    if (!staged || getHeadCommit(cwd) !== head) {
+      throw error
+    }
+
+    try {
+      restoreStagedRelease(staged)
+      await createGitCommit({ ...commit, noVerify: true, logger })
+    }
+    catch {
+      // Not the hooks (the identity, the signature...): the first error tells why
+      throw error
+    }
+
+    onHooksSkipped?.()
+    const { stderr, stdout } = error as { stderr?: string, stdout?: string }
+    logger.warn([
+      'A git hook refused the release commit',
+      'The packages are already published: the commit is made without the hooks.',
+      'Fix the hook, or set release.noVerify. What it said:',
+      ...limitOutputLines(redactSecrets(`${stdout ?? ''}\n${stderr ?? ''}`).split('\n'), 'end'),
+    ].join('\n'))
+  }
+}
+
 export async function createCommitAndTags({
   config,
   noVerify,
+  onHooksSkipped,
   bumpedPackages,
   newVersion,
   groups,
@@ -227,6 +334,11 @@ export async function createCommitAndTags({
 }: {
   config: ResolvedRelizyConfig
   noVerify: boolean
+  /**
+   * Makes a commit refused by a git hook again without the hooks, then called:
+   * for a release already published
+   */
+  onHooksSkipped?: () => void
   bumpedPackages: BumpResultTruthy['bumpedPackages']
   newVersion?: string
   /**
@@ -256,21 +368,22 @@ export async function createCommitAndTags({
 
     newVersion = newVersion || rootPackage.version
 
-    const { message: commitMessage, body: commitBody } = getReleaseCommitMessage({
+    const { message: commitMessage, body } = getReleaseCommitMessage({
       config: internalConfig,
       bumpedPackages,
       newVersion,
       rootVersion: rootPackage.version,
       groups,
     })
+    const commitBody = addCoAuthorToBody(internalConfig, body)
 
-    await createGitCommit({
+    await createReleaseCommit({
       message: commitMessage,
       body: commitBody,
       noVerify,
       dryRun,
       cwd: internalConfig.cwd,
-      logger,
+      onHooksSkipped,
     })
 
     recordReleaseCommit({
@@ -327,12 +440,17 @@ export async function pushCommitAndTags({
 }) {
   logger.start('Start push changes and tags')
 
+  const trailer = getCoAuthorTrailer(config)
+
   await pushGitChanges({
     cwd,
     followTags: config.release.gitTag,
     noVerify: config.release.noVerify,
     dryRun,
     tags,
+    mergeTrailers: trailer
+      ? [trailer]
+      : undefined,
     // Checked before publishing by the safety checks, unless disabled: the GitLab token may be needed to push
     beforePush: () => ensurePushAccess({ config }),
     logger,

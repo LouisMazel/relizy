@@ -18,6 +18,7 @@ tags: [guide, social, twitter, x, slack, teams, webhook, announcements, notifica
 - A release is announced in **one** post per platform, even when it ships several versions (see [Releases of Several Versions](#releases-of-several-versions)). Teams posts one card per version by default (see [Microsoft Teams](#microsoft-teams)).
 - With `onlyStable` (the default of Slack and Teams), the prereleases are not announced.
 - Before the bump, the safety check of `relizy release` checks the credentials, the dependencies and the AI provider of the enabled platforms: a missing one fails the release before anything is written. `--no-safety-check` skips it.
+- With [staged publishing](./staged-publishing.md), the posts wait for the approval: while versions still await it, `relizy release` skips the step and tells to run `relizy social` once they are approved. The posts are made as usual once the `approve` step approved them all.
 - A failed post does not stop the release: the error is in the logs and in the summary, the `social` step is in the [`failed_steps` output](./../config/release.md#report), and the next steps run.
 
 The options are listed in [Social Configuration](./../config/social.md), the variables of the templates in [Template Variables](./../config/social.md#template-variables).
@@ -152,7 +153,8 @@ Without template, the message is made of Slack blocks, in this order:
 2. the changelog, converted from markdown to Slack mrkdwn (bold, links as `<url|text>`, bullets as `•`, headings in bold);
 3. **📦 Packages**: each released package with its old and new versions, except the packages a section of the changelog already lists (hidden by [`noPackages`](./../config/social.md#slack-nopackages));
 4. **❤️ Contributors**: the names of the authors of the commits, without bots nor AI tools (hidden by `noAuthors`, globally or in [`social.slack.noAuthors`](./../config/social.md#slack-noauthors));
-5. the buttons **📦 View Release** and **📋 Full Changelog**, when the release URL and [`social.changelogUrl`](./../config/social.md#changelogurl) are known.
+5. the buttons **📦 View Release** and **📋 Full Changelog**, when the release URL and [`social.changelogUrl`](./../config/social.md#changelogurl) are known;
+6. the [credit](./../config/overview.md#credit), a small link (`Released with relizy`), when the message has room left for it.
 
 [`changelog`](./../config/social.md#slack-changelog) sets how much of the changelog is shown (`none` or `false` shows none):
 
@@ -249,7 +251,8 @@ A card announces a version:
 2. the [`title`](./../config/social.md#teams-title), <code v-pre>{{name}} {{newVersion}}</code> by default, and the [`message`](./../config/social.md#teams-message), in markdown;
 3. the version and the date ([`locale`](./../config/social.md#teams-locale) sets its format);
 4. with [`changelog: 'summary'`](./../config/social.md#teams-changelog), the titles of the commits, with `'full'` the whole changelog, cut between two changes to fit in the card;
-5. the buttons **📖 Release notes** (the GitHub/GitLab release of the version) and **📝 Changelog** (the `CHANGELOG.md` of the version at its tag, else [`social.changelogUrl`](./../config/social.md#changelogurl)), then the [`links`](./../config/social.md#teams-links).
+5. the buttons **📖 Release notes** (the GitHub/GitLab release of the version) and **📝 Changelog** (the `CHANGELOG.md` of the version at its tag, else [`social.changelogUrl`](./../config/social.md#changelogurl)), then the [`links`](./../config/social.md#teams-links);
+6. the [credit](./../config/overview.md#credit), a small link (`Released with relizy`), on the last card and when it has room left for it.
 
 [`cards`](./../config/social.md#teams-cards) sets how a release is posted:
 
@@ -315,7 +318,7 @@ A release ships several versions with [version groups](./version-groups.md), or 
 **Twitter**: the tweet is filled by priority, so that it never exceeds `postMaxLength`:
 
 1. the version line of every section. When the packages of an `independent` group do not fit, the group is collapsed to `<title>: N packages`, the last groups first;
-2. the highlights of the changes, the first sections first: the bullets of a `unified`/`selective` group, the first change of each package of an `independent` group.
+2. the highlights of the changes, one per section (cut when they are too long), then the next ones: the bullets of a `unified`/`selective` group, the first change of each package of an `independent` group.
 
 An `independent` release of two packages, without version groups:
 
@@ -332,7 +335,7 @@ With `onlyStable`, the prereleases are left out of the post, and nothing is post
 
 ## AI-Written Posts
 
-With [`ai.social`](./../config/ai.md#social), the AI rewrites the changelog of each enabled platform: plain sentences for Twitter, standard markdown for Slack (converted to mrkdwn by Relizy), short bullets for the Teams cards (with `changelog: 'summary'`). The titles, the versions and the links stay as Relizy computes them. A release of several versions is rewritten in **one** call per platform. Setup, preview in dry run and tuning: [AI-Enhanced Changelogs](./ai-changelog.md).
+With [`ai.social`](./../config/ai.md#social), the AI rewrites the changelog of each enabled platform: short highlights for Twitter, standard markdown for Slack (converted to mrkdwn by Relizy), short bullets for the Teams cards (with `changelog: 'summary'`). The titles, the versions and the links stay as Relizy computes them. A release of several versions is rewritten in **one** call per platform. Setup, preview in dry run and tuning: [AI-Enhanced Changelogs](./ai-changelog.md).
 
 ```ts
 export default defineConfig({

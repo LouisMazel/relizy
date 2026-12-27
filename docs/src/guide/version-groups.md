@@ -70,7 +70,7 @@ Each group has a `name`, a `versionMode` and its `packages` (globs of package di
 `relizy release` runs [its steps](./../cli/release.md#steps) once, for every group:
 
 1. **Bump**: each group is bumped with its own version mode and options, after a single confirmation for every group. The packages of the other groups are ignored by a group, so a commit touching only the packages of the `header` group never bumps the root version of the `main` group (a breaking change there no longer bumps the whole repository). The packages depending on packages of another group are bumped when their published range rejects the new version, see [Dependencies Between Groups](#dependencies-between-groups).
-2. **Changelog**: each group generates its changelogs. Set `changelog.rootChangelog: false` on a group to keep it out of the root `CHANGELOG.md`.
+2. **Changelog**: each group generates its changelogs. The root `CHANGELOG.md` has a section per group, in their declaration order: declare the main one first. Set `changelog.rootChangelog: false` on a group to keep it out of the root `CHANGELOG.md`.
 3. **Publish**: the packages of every group are published in a single order, each package after the internal packages it depends on (`dependencies`, `peerDependencies` and `optionalDependencies`), whatever their group.
 4. **Commit and tags**: a single release commit, with the tags of every group.
 5. **Provider releases**: one per tag, as each group would do on its own (one for the `unified`/`selective` group, one per package of an `independent` group). Set `release.providerRelease: false` on a group to leave it out, or `ai.providerRelease.enabled: false` to create its provider releases without AI.
@@ -99,7 +99,7 @@ https://github.com/LouisMazel/maz-ui/releases/tag/v5.2.1
 https://maz-ui.com/changelog
 ```
 
-The post never exceeds the limits of the platform: on Twitter, the version line of every group comes first (an `independent` group is collapsed to `Tooling: 3 packages` when its packages do not fit), then the highlights; on Slack, the budget of the message is shared between the groups, each one keeping at least its title and version lines. With AI ([`ai.social`](./../config/ai.md)), each platform makes **one** call for the whole release. See [Social Media](./social-media.md) for the templates and the limits.
+The post never exceeds the limits of the platform: on Twitter, the version line of every group comes first (an `independent` group is collapsed to `Tooling: 3 packages` when its packages do not fit), then one highlight per version, then the next ones; on Slack, the budget of the message is shared between the groups, each one keeping at least its title and version lines. With AI ([`ai.social`](./../config/ai.md)), each platform makes **one** call for the whole release. See [Social Media](./social-media.md) for the templates and the limits.
 
 ### Releasing a Single Group
 

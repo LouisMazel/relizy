@@ -179,7 +179,7 @@ describe('Given a release with version groups on a real git repository', () => {
       expect(readVersion('packages/components')).toBe('6.19.1')
       expect(readVersion('shared/nav')).toBe('2.0.0')
       expect(releaseRepo.publishedPackages.map(pkg => pkg.name)).toEqual(['@scope/nav'])
-      expect(git('log', '-1', '--format=%B')).toBe('chore(release): bump 1 packages\n\n@scope/nav@2.0.0')
+      expect(git('log', '-1', '--format=%B')).toBe('chore(release): bump 1 packages\n\n@scope/nav@2.0.0\n\nCo-authored-by: relizy[bot] <noreply@relizy.dev>')
       expect(git('tag', '--points-at', 'HEAD')).toBe('@scope/nav@2.0.0')
     })
   })

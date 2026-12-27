@@ -1,6 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { clearGitCache, withGitCache } from '../git-cache'
 import { runGitSync } from '../git-exec'
 import { getDetectedPackageMoves, getPackageJsonHistory, getPreviousPackagePaths } from '../moved-packages'
 
@@ -83,6 +84,36 @@ describe('Given getDetectedPackageMoves', () => {
       mockPackageNames({ 'abc1234:packages/ui/package.json': '@scope/ui' })
 
       expect(getDetectedPackageMoves(commits, cwd)).toEqual([])
+    })
+
+    it('Then each package.json is read once inside withGitCache, and each time outside', () => {
+      mockPackageNames({ 'abc1234^:packages/components/package.json': '@scope/ui', 'abc1234:packages/ui/package.json': '@scope/ui' })
+
+      const [first, second] = withGitCache(() => [
+        getDetectedPackageMoves(commits, cwd),
+        getDetectedPackageMoves(commits, cwd),
+      ])
+
+      expect(first).toHaveLength(1)
+      expect(second).toEqual(first)
+      expect(runGitSync).toHaveBeenCalledTimes(2)
+
+      vi.mocked(runGitSync).mockClear()
+      getDetectedPackageMoves(commits, cwd)
+      getDetectedPackageMoves(commits, cwd)
+
+      expect(runGitSync).toHaveBeenCalledTimes(4)
+    })
+
+    it('Then a package.json that could not be read is read again', () => {
+      withGitCache(() => {
+        mockPackageNames({})
+        expect(getDetectedPackageMoves(commits, cwd)).toEqual([])
+
+        clearGitCache()
+        mockPackageNames({ 'abc1234^:packages/components/package.json': '@scope/ui', 'abc1234:packages/ui/package.json': '@scope/ui' })
+        expect(getDetectedPackageMoves(commits, cwd)).toHaveLength(1)
+      })
     })
 
     it('Then it is not a move without the hash of the commit', () => {

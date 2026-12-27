@@ -1,12 +1,15 @@
+import type { PackageBase } from '../../types'
 import type { ResolvedRelizyConfig } from '../config'
 import type { MergePreviewContext } from './context'
 import type { MergePreviewOutcome, MergePreviewPlan } from './plan'
-import { getCommitsInRange, getWorkspacePackages, parseGitCommit, tryGit } from '@relizy/core'
+import { logger } from '@maz-ui/node'
+import { getCommitsInRange, getWorkspacePackages, isNpmjsRegistry, listStagedVersions, parseGitCommit, tryGit } from '@relizy/core'
+import { getApprovalBlocker } from '../approve'
 import { getTitleMode, hasRelizyCommitMsgHook, lintCommitMessage } from '../commitlint'
 import { isSetInUserConfig } from '../config'
 import { getReleaseTagNames } from '../git'
-import { resolveRegistryTargetsForPackage } from '../npm-registry'
-import { isVersionPublished } from '../npm-versions'
+import { getNpmRegistry, resolveRegistryTargetsForPackages } from '../npm-registry'
+import { getVersionsToPublish } from '../published-versions'
 
 /**
  * What would make the release of the merge fail, or release a broken result.
@@ -55,29 +58,55 @@ async function checkPublishedVersions(config: ResolvedRelizyConfig, outcome: Mer
   }
 
   const packages = outcome.bumpResult.bumpedPackages.filter(pkg => !pkg.private && pkg.newVersion)
-  await Promise.all(packages.flatMap((pkg) => {
-    const registryTargets = resolveRegistryTargetsForPackage(pkg, config)
-    return registryTargets.map(async (registryTarget) => {
-      const version = pkg.newVersion!
-      const published = await isVersionPublished({
-        pkg,
-        version,
-        config,
-        packageManager: config.publish.packageManager,
-        registryTarget,
+
+  for (const { tag, registry, published } of await getVersionsToPublish({ config, packages })) {
+    if (published) {
+      checks.problems.push({ kind: 'version-taken', message: `${tag} is already published${registry}: the publish would fail. Check the versions in the package.json files, they are behind the latest release` })
+    }
+    else if (published === null) {
+      checks.warnings.push(`Could not check whether ${tag} is already published${registry}`)
+    }
+  }
+
+  await checkStagedVersions(config, packages, checks)
+}
+
+/**
+ * A planned version already staged takes its number too (staged and published
+ * versions share one index): for a project that stages, outside a CI and
+ * trusted publishing, where the npm login of the person can read the staging
+ * area. Never fails the preview.
+ */
+async function checkStagedVersions(config: ResolvedRelizyConfig, packages: PackageBase[], checks: MergePreviewChecks): Promise<void> {
+  if (packages.length === 0 || !config.publish.staged || getApprovalBlocker()) {
+    return
+  }
+
+  const registries = [
+    ...new Set(resolveRegistryTargetsForPackages(packages, config).map(target => target.registry || getNpmRegistry(config.cwd)).filter(isNpmjsRegistry)),
+  ]
+  for (const registry of registries) {
+    try {
+      const staged = await listStagedVersions({
+        cwd: config.cwd,
+        registry,
+        packageNames: packages.map(pkg => pkg.name),
+        timeoutMs: config.publish.safetyCheckTimeout ?? 15000,
+        logger,
       })
-      // The registry is only named when the package is published to several ones, as the publish does
-      const registry = registryTargets.length > 1
-        ? ` (${registryTarget.name ?? registryTarget.registry ?? 'default'})`
-        : ''
-      if (published) {
-        checks.problems.push({ kind: 'version-taken', message: `${pkg.name}@${version} is already published${registry}: the publish would fail. Check the versions in the package.json files, they are behind the latest release` })
+      for (const pkg of packages) {
+        const entry = staged.find(candidate => candidate.name === pkg.name && candidate.version === pkg.newVersion)
+        if (entry) {
+          checks.problems.push({ kind: 'version-taken', message: `${pkg.name}@${pkg.newVersion} is already staged (stage ${entry.stageId}), awaiting approval: the publish would fail. Approve it with "relizy stage approve ${pkg.name}" or reject it with "relizy stage reject ${pkg.name}"` })
+        }
       }
-      else if (published === null) {
-        checks.warnings.push(`Could not check whether ${pkg.name}@${version} is already published${registry}`)
-      }
-    })
-  }))
+    }
+    catch (error) {
+      logger.debug(`Staged versions not readable for the merge preview: ${error instanceof Error
+        ? error.message
+        : String(error)}`)
+    }
+  }
 }
 
 async function checkRemoteTags(config: ResolvedRelizyConfig, outcome: MergePreviewOutcome, checks: MergePreviewChecks): Promise<void> {
@@ -197,6 +226,12 @@ async function checkCommitlint({ config, plan, context, option, checks }: {
       packages,
       files: entry.files,
       hash: entry.hash,
+      // The squash commit holds the changes of the whole pull request
+      ...(entry.squash
+        ? {
+            catalogs: { from: context.targetSha, to: context.headSha },
+          }
+        : {}),
       suggest: false,
     })
     const errors = result.problems.filter(problem => problem.severity === 'error')

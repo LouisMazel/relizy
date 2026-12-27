@@ -25,6 +25,7 @@ export const CONFIG_DOC_IDS: Record<string, string> = {
   monorepo: 'config/monorepo',
   bump: 'config/bump',
   changelog: 'config/changelog',
+  releaseNotes: 'config/release-notes',
   publish: 'config/publish',
   profiles: 'config/profiles',
   release: 'config/release',

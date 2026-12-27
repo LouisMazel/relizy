@@ -1,5 +1,7 @@
 import type { BumpResultTruthy } from '../types'
+import type { ResolvedRelizyConfig } from './config'
 import { extractVersionFromTag } from '@relizy/core'
+import { isFirstStableRelease } from './release-overview'
 
 /**
  * A package entry as consumed by release-summary renderers (PR comments, Slack messages, etc.).
@@ -28,7 +30,10 @@ export interface PackageBumpEntry {
 export function collectPackageBumps({
   bumpedPackages,
   packages,
+  config,
 }: {
+  /** To tell a first stable release */
+  config?: ResolvedRelizyConfig
   bumpedPackages?: BumpResultTruthy['bumpedPackages']
   packages?: Array<{ name: string, version: string }>
 }): PackageBumpEntry[] {
@@ -41,7 +46,9 @@ export function collectPackageBumps({
       // for graduations, last prerelease tag for prerelease-to-prerelease). This
       // mirrors the changelog compare link / title. Fall back to `oldVersion`
       // when `fromTag` is not a version (new package marker, first-commit SHA).
-      const displayOldVersion = extractVersionFromTag(pkg.fromTag, pkg.name) || pkg.oldVersion
+      const displayOldVersion = (config && isFirstStableRelease(pkg, config)
+        ? pkg.newVersion
+        : extractVersionFromTag(pkg.fromTag, pkg.name)) || pkg.oldVersion
       const hasTransition = Boolean(pkg.newVersion && displayOldVersion !== pkg.newVersion)
       return {
         name: pkg.name,

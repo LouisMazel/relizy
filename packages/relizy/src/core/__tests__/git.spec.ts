@@ -152,6 +152,7 @@ describe('Given createCommitAndTags function', () => {
       commit: true,
       publish: true,
       changelog: true,
+      releaseNotes: true,
       push: true,
       clean: true,
       providerRelease: true,
@@ -161,6 +162,7 @@ describe('Given createCommitAndTags function', () => {
       sync: true,
     }
     config.signTags = false
+    config.coAuthor = false
     bumpedPackages = []
 
     vi.mocked(executeHook).mockResolvedValue(undefined)
@@ -787,6 +789,7 @@ describe('Given pushCommitAndTags function', () => {
       commit: true,
       publish: true,
       changelog: true,
+      releaseNotes: true,
       push: true,
       clean: true,
       providerRelease: true,
@@ -799,14 +802,14 @@ describe('Given pushCommitAndTags function', () => {
   })
 
   describe('When pushing with gitTag enabled', () => {
-    it('Then uses git push --follow-tags', async () => {
+    it('Then uses git push --atomic --follow-tags', async () => {
       await pushCommitAndTags({
         config,
         dryRun: false,
         cwd: '/project',
       })
 
-      expect(runGit).toHaveBeenCalledWith(['push', '--follow-tags'], { cwd: '/project' })
+      expect(runGit).toHaveBeenCalledWith(['push', '--atomic', '--follow-tags'], { cwd: '/project' })
     })
 
     it('Then makes sure the release can be pushed first (the GitLab token may be needed), not in dry-run', async () => {
@@ -856,7 +859,7 @@ describe('Given pushCommitAndTags function', () => {
         cwd: '/project',
       })
 
-      expect(loggerSpy).toHaveBeenCalledWith('[dry-run] git push --follow-tags')
+      expect(loggerSpy).toHaveBeenCalledWith('[dry-run] git push --atomic --follow-tags')
       expect(runGit).not.toHaveBeenCalled()
     })
 

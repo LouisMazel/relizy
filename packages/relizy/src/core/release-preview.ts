@@ -1,24 +1,29 @@
 import type { GitCommit } from '@relizy/core'
 import type { BumpResult, BumpResultTruthy, PackageBase, ReleaseOptions, VersionMode } from '../types'
 import type { ResolvedRelizyConfig } from './config'
+import type { ReleaseNotesStepData } from './events'
 import type { MergePreviewProblem } from './merge-preview'
 import type { PackageSet } from './package-sets'
 import type { ReleaseStepId } from './steps'
 import { logger } from '@maz-ui/node'
-import { aggregateIndependentChangelogs, fetchGitTags } from '@relizy/core'
+import { aggregateIndependentChangelogs, fetchGitTags, getPublishTag, isInCI, withGitCache } from '@relizy/core'
 import * as semver from 'semver'
 import { planBumps } from '../commands/bump'
 import { CANARY_OFF_OPTIONS, getReleaseConfig } from '../commands/release'
+import { getSocialStepSkip } from '../commands/social'
 import { getSyncSource, getSyncTargets } from './branch-sync'
 import { generateChangelog } from './changelog'
 import { getReleaseTags } from './git'
 import { keepLogLevel, withLogCapture } from './log-capture'
 import { checkMergePreview } from './merge-preview/problems'
 import { readPackageSets, relativePath } from './package-sets'
+import { assertReleaseNotePackages, describeForbiddenTerms, getReleaseNotes, writeReleaseNotes } from './release-notes'
 import { getReleaseOverview } from './release-overview'
 import { readPackageJson } from './repo'
 import { resetRewrittenTagCache } from './rewritten-tags'
+import { getStagingShare } from './staging'
 import { RELEASE_STEP_LABELS } from './steps'
+import { getKnownReleaseVersions } from './version'
 
 /** A commit that explains a bump */
 export interface PreviewCommit {
@@ -66,6 +71,8 @@ export interface PreviewPackage {
   }
   /** A peer dependency making a breaking change that the published range of the package rejects */
   breakingPeerDependency?: string
+  /** With `publish.staged`: the dist-tag of the version and whether it is staged (awaiting approval) or published directly */
+  publish?: { distTag: string, staged: boolean }
 }
 
 export interface PreviewSet {
@@ -97,6 +104,8 @@ export interface PreviewStep {
   enabled: boolean
   /** The option turning the step off, when it is off: `release.social`, `release.canary` */
   disabledBy?: string
+  /** Why the step does nothing when its option is on, as the release says it: `no platform enabled` for `social` */
+  reason?: string
 }
 
 export interface PreviewChangelog {
@@ -177,8 +186,8 @@ interface ReleasePlan {
   sets: { set: PackageSet, result: BumpResult }[]
 }
 
-async function planRelease(options: PreviewReleaseOptions): Promise<ReleasePlan> {
-  const config = await getReleaseConfig({
+function loadPreviewConfig(options: PreviewReleaseOptions): Promise<ResolvedRelizyConfig> {
+  return getReleaseConfig({
     configName: options.configName,
     config: options.config,
     profile: options.profile,
@@ -199,6 +208,10 @@ async function planRelease(options: PreviewReleaseOptions): Promise<ReleasePlan>
       ...options.overrides,
     },
   })
+}
+
+async function planRelease(options: PreviewReleaseOptions): Promise<ReleasePlan> {
+  const config = await loadPreviewConfig(options)
   config.hooks = {}
   resetRewrittenTagCache()
 
@@ -306,6 +319,19 @@ function toPreviewPackage({ pkg, plan, set, tag }: {
       : {}),
     reason,
     commits: commits.map(toPreviewCommit),
+    ...(plan.config.publish.staged && !pkg.private
+      ? {
+          publish: {
+            distTag: getPublishTag(newVersion, plan.config.publish.tag),
+            staged: getStagingShare({
+              config: plan.config,
+              packages: [
+                { ...pkg, newVersion },
+              ],
+            }) !== 'none',
+          },
+        }
+      : {}),
     ...(reason === 'dependency'
       ? {
           dependency: {
@@ -413,7 +439,7 @@ function collectTags(plan: ReleasePlan): Map<string, string> {
 }
 
 /** The steps of `relizy release` in its order, and what turns each one off */
-function getSteps(config: ResolvedRelizyConfig, { syncs }: { syncs: boolean }): PreviewStep[] {
+function getSteps(config: ResolvedRelizyConfig, { syncs, socialSkip }: { syncs: boolean, socialSkip?: { reason: string, disabledBy?: string } }): PreviewStep[] {
   const { release } = config
   const state = (key: keyof typeof release, ...needs: (keyof typeof release)[]): Pick<PreviewStep, 'enabled' | 'disabledBy'> => {
     const off = [key, ...needs].find(option => release[option] === false)
@@ -430,6 +456,28 @@ function getSteps(config: ResolvedRelizyConfig, { syncs }: { syncs: boolean }): 
     }
   }
 
+  // With publish.staged only: every release of today keeps its steps
+  const approve: PreviewStep[] = config.publish.staged
+    ? [
+        {
+          name: 'approve',
+          label: RELEASE_STEP_LABELS.approve,
+          ...(release.publish === false
+            ? state('publish')
+            : config.publish.approve === false
+              ? { enabled: false, disabledBy: 'publish.approve' }
+              : { enabled: true }),
+        },
+      ]
+    : []
+  // A canary has no push: its approval comes right after the publish
+  const afterPublish = release.canary
+    ? approve
+    : []
+  const afterProviderRelease = release.canary
+    ? []
+    : approve
+
   return [
     { name: 'bump', label: RELEASE_STEP_LABELS.bump, enabled: true },
     {
@@ -437,11 +485,22 @@ function getSteps(config: ResolvedRelizyConfig, { syncs }: { syncs: boolean }): 
       label: RELEASE_STEP_LABELS.changelog,
       ...state('changelog'),
     },
+    // With releaseNotes only: every other release keeps its steps
+    ...(config.releaseNotes
+      ? [
+          {
+            name: 'release-notes' as const,
+            label: RELEASE_STEP_LABELS['release-notes'],
+            ...state('releaseNotes'),
+          },
+        ]
+      : []),
     {
       name: 'publish',
       label: RELEASE_STEP_LABELS.publish,
       ...state('publish'),
     },
+    ...afterPublish,
     {
       name: 'commit-and-tag',
       label: RELEASE_STEP_LABELS['commit-and-tag'],
@@ -465,10 +524,14 @@ function getSteps(config: ResolvedRelizyConfig, { syncs }: { syncs: boolean }): 
       label: RELEASE_STEP_LABELS['provider-release'],
       ...state('providerRelease'),
     },
+    ...afterProviderRelease,
     {
       name: 'social',
       label: RELEASE_STEP_LABELS.social,
-      ...state('social'),
+      // As the release: on, but nothing to post without platform, with versions awaiting approval or prereleases only
+      ...(release.social && socialSkip
+        ? { enabled: false, ...socialSkip }
+        : state('social')),
     },
     {
       name: 'pr-comment',
@@ -476,6 +539,16 @@ function getSteps(config: ResolvedRelizyConfig, { syncs }: { syncs: boolean }): 
       ...state('prComment'),
     },
   ]
+}
+
+/**
+ * Whether versions of the release stay staged after it: the approval step
+ * does not run (`publish.approve: false`, or in CI, where npm never approves)
+ */
+function isApprovalPending(config: ResolvedRelizyConfig, sets: PreviewSet[]): boolean {
+  const staged = sets.some(set => set.packages.some(pkg => pkg.publish?.staged))
+
+  return staged && config.release.publish !== false && (config.publish.approve === false || isInCI())
 }
 
 function getVersionModeOf(plan: ReleasePlan): ReleasePreview['versionMode'] {
@@ -499,7 +572,12 @@ function getVersionModeOf(plan: ReleasePlan): ReleasePreview['versionMode'] {
  *   console.log(set.title, set.oldVersion, '->', set.newVersion)
  * }
  */
-export async function previewRelease(options: PreviewReleaseOptions = {}): Promise<ReleasePreview> {
+export function previewRelease(options: PreviewReleaseOptions = {}): Promise<ReleasePreview> {
+  // The same refs and ranges are read for each package
+  return withGitCache(() => runPreviewRelease(options))
+}
+
+async function runPreviewRelease(options: PreviewReleaseOptions): Promise<ReleasePreview> {
   const { value, warnings } = await captureWarnings(async () => {
     const plan = await planRelease(options)
     const tags = collectTags(plan)
@@ -539,6 +617,12 @@ export async function previewRelease(options: PreviewReleaseOptions = {}): Promi
         : [],
       steps: getSteps(plan.config, {
         syncs: getSyncTargets(plan.config, await getSyncSource(plan.config.cwd)).length > 0,
+        socialSkip: getSocialStepSkip(plan.config, {
+          awaitingApproval: isApprovalPending(plan.config, sets),
+          versions: bumpResult.bumped
+            ? getKnownReleaseVersions({ config: plan.config, bumpResult })
+            : undefined,
+        }),
       }),
       problems: checks.problems,
       changelogs,
@@ -652,7 +736,45 @@ async function generateChangelogs(plan: ReleasePlan, { package: only, contributo
  * const changelogs = await previewChangelog({ profile: 'beta', package: 'root' })
  * console.log(changelogs[0].content)
  */
-export async function previewChangelog(options: PreviewChangelogOptions = {}): Promise<PreviewChangelog[]> {
+export function previewChangelog(options: PreviewChangelogOptions = {}): Promise<PreviewChangelog[]> {
+  return withGitCache(() => runPreviewChangelog(options))
+}
+
+/** The release notes the next release would write (`releaseNotes`), without AI, and the forbidden terms they have */
+export function previewReleaseNotes(options: PreviewReleaseOptions = {}): Promise<{ notes: ReleaseNotesStepData['notes'], forbidden: string[] }> {
+  return withGitCache(async () => {
+    // Without notes, nothing is planned a second time
+    const config = await loadPreviewConfig(options)
+    const notesOptions = getReleaseNotes(config)
+    if (!notesOptions || config.release.releaseNotes === false) {
+      return { notes: [], forbidden: [] }
+    }
+
+    const plan = await planRelease(options)
+    const bumpedPackages = plan.sets.flatMap(({ result }) => result.bumped
+      ? result.bumpedPackages
+      : [])
+    if (bumpedPackages.length === 0) {
+      return { notes: [], forbidden: [] }
+    }
+
+    assertReleaseNotePackages({ config: plan.config, options: notesOptions })
+    const notes = await writeReleaseNotes({
+      config: {
+        ...plan.config,
+        releaseNotes: { ...(typeof plan.config.releaseNotes === 'object' && plan.config.releaseNotes), forbidden: [] },
+        ai: { ...plan.config.ai, releaseNotes: { enabled: false } },
+      },
+      bumpResult: { bumped: true, bumpedPackages },
+      dryRun: true,
+      hasPreview: false,
+    })
+
+    return { notes, forbidden: describeForbiddenTerms(notes, notesOptions).map(({ message }) => message) }
+  })
+}
+
+async function runPreviewChangelog(options: PreviewChangelogOptions): Promise<PreviewChangelog[]> {
   const { package: only, contributors, ...rest } = options
   const { value } = await captureWarnings(async () => generateChangelogs(await planRelease(rest), { package: only, contributors }))
 

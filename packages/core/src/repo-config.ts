@@ -52,11 +52,11 @@ function baseUrl(config: RepoConfig) {
  *
  * @param ref - The reference, its type picks the path (`commit`, `issues`, `pull` or `merge_requests`, `pull-requests` on Bitbucket)
  * @param repo - The repository, the raw value is returned without it or without a known provider
- * @returns The markdown link, the leading `#` of the value is kept in the text and dropped in the URL
+ * @returns The markdown link, the leading `#` (or `!`) of the value is kept in the text and dropped in the URL
  * @example
  * ```ts
- * formatReference({ type: 'issue', value: '#12' }, { provider: 'github', domain: 'github.com', repo: 'maz-ui/relizy' })
- * // '[#12](https://github.com/maz-ui/relizy/issues/12)'
+ * formatReference({ type: 'issue', value: '#12' }, { provider: 'github', domain: 'github.com', repo: 'LouisMazel/relizy' })
+ * // '[#12](https://github.com/LouisMazel/relizy/issues/12)'
  * ```
  */
 export function formatReference(ref: Reference, repo?: RepoConfig): string {
@@ -64,7 +64,7 @@ export function formatReference(ref: Reference, repo?: RepoConfig): string {
     return ref.value
   }
   const refSpec = providerToRefSpec[repo.provider!]
-  return `[${ref.value}](${baseUrl(repo)}/${refSpec[ref.type]}/${ref.value.replace(/^#/, '')})`
+  return `[${ref.value}](${baseUrl(repo)}/${refSpec[ref.type]}/${ref.value.replace(/^[#!]/, '')})`
 }
 
 /**
@@ -80,7 +80,7 @@ export function formatReference(ref: Reference, repo?: RepoConfig): string {
  * @example
  * ```ts
  * formatCompareChanges('v1.1.0', { repo, from: 'v1.0.0', to: 'HEAD' })
- * // '[compare changes](https://github.com/maz-ui/relizy/compare/v1.0.0...v1.1.0)'
+ * // '[compare changes](https://github.com/LouisMazel/relizy/compare/v1.0.0...v1.1.0)'
  * ```
  */
 export function formatCompareChanges(
@@ -153,7 +153,7 @@ function parseFoundRepoUrl(url: string, source: string, logger?: CoreLogger): Re
  * @example
  * ```ts
  * const repo = await resolveRepoConfig(process.cwd())
- * // { provider: 'github', repo: 'maz-ui/relizy', domain: 'github.com' }
+ * // { provider: 'github', repo: 'LouisMazel/relizy', domain: 'github.com' }
  * ```
  */
 // Async for the callers of the public API
@@ -201,8 +201,8 @@ export async function resolveRepoConfig(cwd: string, { logger }: { logger?: Core
  * ```ts
  * getRepoConfig('git@gitlab.com:group/project.git')
  * // { provider: 'gitlab', repo: 'group/project', domain: 'gitlab.com' }
- * getRepoConfig('maz-ui/relizy')
- * // { provider: 'github', repo: 'maz-ui/relizy', domain: 'github.com' }
+ * getRepoConfig('LouisMazel/relizy')
+ * // { provider: 'github', repo: 'LouisMazel/relizy', domain: 'github.com' }
  * ```
  */
 export function getRepoConfig(repoUrl = ''): RepoConfig {

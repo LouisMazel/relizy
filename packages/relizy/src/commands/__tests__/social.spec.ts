@@ -1077,7 +1077,13 @@ describe('Given social command', () => {
       expect(call.maxLength).toBeGreaterThan(0)
       expect(call.maxLength).toBeLessThan(280)
       expect(postReleaseToTwitter).toHaveBeenCalledWith(
-        expect.objectContaining({ changelog: 'AI rewritten tweet' }),
+        expect.objectContaining({
+          changelog: [
+            {
+              highlights: ['AI rewritten tweet'],
+            },
+          ],
+        }),
       )
     })
   })
@@ -1769,15 +1775,23 @@ describe('Given social command with version groups', () => {
       releases: [
         {
           id: '1',
+          version: '7.0.0',
           title: 'Maz UI 7.0.0',
           body: '### 🚀 Features\n\n- **menu:** Add a menu',
-          highlights: 3,
+          changelog: expect.objectContaining({
+            packagePath: expect.any(String),
+          }),
+          highlights: 6,
         },
         {
           id: '2',
+          version: '1.3.0',
           title: '@scope/nav 1.3.0',
           body: '### 🚀 Features\n\n- **menu:** Add a menu',
-          highlights: 1,
+          changelog: expect.objectContaining({
+            packagePath: expect.any(String),
+          }),
+          highlights: 6,
         },
       ],
     }))
@@ -1840,7 +1854,13 @@ describe('Given social command with version groups', () => {
     expect(generateAISocialReleases).toHaveBeenCalledWith(expect.objectContaining({
       platform: 'slack',
       releases: [
-        { id: '1', title: 'Maz UI 7.0.0', body: '### 🚀 Features\n\n- **menu:** Add a menu' },
+        {
+          id: '1',
+          version: '7.0.0',
+          title: 'Maz UI 7.0.0',
+          body: '### 🚀 Features\n\n- **menu:** Add a menu',
+          changelog: expect.objectContaining({ packagePath: '/root' }),
+        },
       ],
     }))
     expect(postReleaseToSlack).toHaveBeenCalledWith(expect.objectContaining({

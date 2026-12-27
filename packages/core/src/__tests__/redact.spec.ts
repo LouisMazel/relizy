@@ -154,6 +154,12 @@ describe('Given redactSecrets function', () => {
     })
   })
 
+  describe('When a value is a regular expression', () => {
+    it('Then keeps it', () => {
+      expect(redactSecrets({ forbidden: [/a/g], token: 'secret' })).toMatchObject({ forbidden: [/a/g] })
+    })
+  })
+
   describe('When empty or nullish values are present', () => {
     it('Then keeps them as-is', () => {
       const result = redactSecrets({

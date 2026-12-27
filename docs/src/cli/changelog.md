@@ -30,6 +30,7 @@ See [Changelog](./../guide/changelog.md) for the content of the entries.
 | `--no-format-cmd`           | Do not format the changelogs (no formatter detected)                                           | [`changelog.formatCmd: false`](./../config/changelog.md#formatcmd)    |
 | `--no-root-changelog`       | Do not write the root `CHANGELOG.md` of a monorepo                                             | [`changelog.rootChangelog`](./../config/changelog.md#rootchangelog)   |
 | `--private-packages <mode>` | `release`: write the changelogs of the private packages too, `ignore`: leave them out          | [`monorepo.privatePackages`](./../config/monorepo.md#privatepackages) |
+| `--ai`, `--no-ai`           | Force or disable the AI rewrite of the changelogs                                              | [`ai.changelog`](./../config/ai.md#changelog)                         |
 
 ## Examples
 

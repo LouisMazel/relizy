@@ -1,11 +1,13 @@
+import type { CommitlintResult } from '@relizy/core'
 import type { GitRepository } from '../../../../../tests/git-repository'
 import type { ResolvedRelizyConfig } from '../config'
 import { join } from 'node:path'
 import process from 'node:process'
-import { getCatalogName, getChangedCatalogEntries, getCommitCatalogChanges, prefetchCatalogChanges, readCatalogEntries, readFilesAtCommits, referencesCatalogEntries, resetCatalogCache } from '@relizy/core'
+import { getCatalogName, getChangedCatalogEntries, getCommitCatalogChanges, getCommitsInRange, getStagedFiles, prefetchCatalogChanges, readCatalogEntries, readFilesAtCommits, referencesCatalogEntries, resetCatalogCache } from '@relizy/core'
 import { createGitRepository } from '../../../../../tests/git-repository'
 import { createMockConfig } from '../../../tests/mocks'
 import { bump } from '../../commands/bump'
+import { lintCommitMessage } from '../commitlint/lint'
 import { getPackageCommits } from '../repo'
 
 // The setup file mocks execPromise: these tests run the real git commands against a temporary repository
@@ -435,5 +437,156 @@ describe('Given a bump in selective mode after a commit that only updates a cata
       ['@acme/ui', '1.0.1'],
     ])
     expect(git('status', '--porcelain')).toBe('')
+  })
+})
+
+describe('Given the commitlint on a commit changing a catalog entry', () => {
+  let repository: GitRepository
+  let config: ResolvedRelizyConfig
+
+  const git = (...args: string[]) => repository.git(...args)
+  const workspace = (vue: string) => `packages:\n  - packages/*\ncatalog:\n  vue: ${vue}\n`
+
+  beforeEach(() => {
+    repository = createGitRepository('relizy-catalogs-commitlint-')
+    repository.writeJson('.', { name: 'mono', version: '1.0.0', private: true })
+    repository.writeJson('packages/ui', {
+      name: '@acme/ui',
+      version: '1.0.0',
+      devDependencies: { vue: 'catalog:' },
+    })
+    repository.writeJson('packages/utils', { name: '@acme/utils', version: '1.0.0' })
+    repository.commit('chore: init', {
+      'pnpm-workspace.yaml': workspace('^3.4.0'),
+    })
+
+    config = createMockConfig({
+      monorepo: {
+        versionMode: 'independent',
+        packages: ['packages/*'],
+      },
+    })
+    config.cwd = repository.cwd
+    config.logLevel = 'silent'
+  })
+
+  afterEach(() => {
+    repository.remove()
+    resetCatalogCache()
+  })
+
+  function stage() {
+    repository.write('pnpm-workspace.yaml', workspace('^4.0.0'))
+    repository.write('packages/utils/index.js', 'export default 1\n')
+    git('add', '-A')
+  }
+
+  function problemsOf(result: CommitlintResult) {
+    return result.problems.filter(problem => problem.rule === 'single-package')
+  }
+
+  describe('When the changes are staged', () => {
+    it('Then the package using the entry is touched, and a breaking commit on another package fails single-package', async () => {
+      stage()
+
+      const result = await lintCommitMessage('feat(utils)!: support vue 4', {
+        config,
+        files: getStagedFiles(repository.cwd),
+      })
+
+      expect(result.commit.packages).toEqual(['@acme/ui', '@acme/utils'])
+      expect(result.commit.catalogPackages).toEqual(['@acme/ui'])
+      expect(problemsOf(result)).toEqual([
+        expect.objectContaining({
+          message: 'The major commit releases 2 packages: @acme/ui, @acme/utils (@acme/ui through the catalog entry it changes)',
+          fix: expect.stringContaining('commit the catalog change apart first'),
+        }),
+      ])
+    })
+
+    it('Then a catalog change committed apart, without bump, passes', async () => {
+      repository.write('pnpm-workspace.yaml', workspace('^4.0.0'))
+      git('add', '-A')
+
+      const result = await lintCommitMessage('chore(deps): update vue to 4', {
+        config,
+        files: getStagedFiles(repository.cwd),
+      })
+
+      expect(result.commit.packages).toEqual(['@acme/ui'])
+      expect(problemsOf(result)).toEqual([])
+    })
+
+    it('Then a package touched by its files is not counted as reached through the catalog', async () => {
+      stage()
+      repository.write('packages/ui/index.js', 'export default 2\n')
+      git('add', '-A')
+
+      const result = await lintCommitMessage('fix(ui): support vue 4', {
+        config,
+        files: getStagedFiles(repository.cwd),
+      })
+
+      expect(result.commit.packages).toEqual(['@acme/ui', '@acme/utils'])
+      expect(result.commit.catalogPackages).toBeUndefined()
+      expect(problemsOf(result)[0]?.fix).toContain('split the commit per package')
+    })
+
+    it('Then a workspace file change without a catalog entry touches no package', async () => {
+      repository.write('pnpm-workspace.yaml', `${workspace('^3.4.0')}onlyBuiltDependencies:\n  - esbuild\n`)
+      git('add', '-A')
+
+      const result = await lintCommitMessage('feat!: allow esbuild', {
+        config,
+        files: getStagedFiles(repository.cwd),
+      })
+
+      expect(result.commit.packages).toEqual([])
+    })
+  })
+
+  describe('When the commits are linted in a range', () => {
+    it('Then each commit is compared with its parent, and the squash commit between the bounds of the range', async () => {
+      const from = git('rev-parse', 'HEAD')
+      stage()
+      git('commit', '-m', 'feat(utils)!: support vue 4')
+      repository.commit('fix(utils): follow up', { 'packages/utils/index.js': 'export default 3\n' })
+      const commits = getCommitsInRange({ from, cwd: repository.cwd })
+
+      const breaking = commits.find(commit => commit.message.startsWith('feat'))!
+      const followUp = commits.find(commit => commit.message.startsWith('fix'))!
+      expect((await lintCommitMessage(breaking.message, { config, files: breaking.files, hash: breaking.hash })).commit.catalogPackages).toEqual(['@acme/ui'])
+      expect((await lintCommitMessage(followUp.message, { config, files: followUp.files, hash: followUp.hash })).commit.packages).toEqual(['@acme/utils'])
+
+      const files = [
+        ...new Set(commits.flatMap(commit => commit.files)),
+      ]
+      const squash = await lintCommitMessage('feat(utils)!: support vue 4', {
+        config,
+        files,
+        catalogs: { from, to: 'HEAD' },
+      })
+      expect(squash.commit.catalogPackages).toEqual(['@acme/ui'])
+      expect((await lintCommitMessage('feat(utils)!: support vue 4', { config, files, catalogs: false })).commit.packages).toEqual(['@acme/utils'])
+    })
+
+    it('Then the squash commit only counts the catalog changes of the branch, not the ones of a target branch that moved on', async () => {
+      const base = git('rev-parse', 'HEAD')
+      repository.commit('fix(deps): update vue to 4', {
+        'pnpm-workspace.yaml': workspace('^4.0.0'),
+      })
+      const target = git('rev-parse', 'HEAD')
+      git('checkout', '-q', '-b', 'feature', base)
+      repository.commit('feat(utils)!: add zod', { 'pnpm-workspace.yaml': `${workspace('^3.4.0')}  zod: ^4.0.0\n`, 'packages/utils/index.js': 'export default 4\n' })
+      const files = getCommitsInRange({ from: target, cwd: repository.cwd }).flatMap(commit => commit.files)
+
+      const squash = await lintCommitMessage('feat(utils)!: add zod', {
+        config,
+        files,
+        catalogs: { from: target, to: 'HEAD' },
+      })
+
+      expect(squash.commit.packages).toEqual(['@acme/utils'])
+    })
   })
 })

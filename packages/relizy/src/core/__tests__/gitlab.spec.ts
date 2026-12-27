@@ -6,6 +6,12 @@ import { getPackagesOrBumpedPackages, getRootPackage, loadRelizyConfig, readPack
 import { generateAIProviderReleaseBody } from '../ai'
 import { createGitlabRelease, gitlab } from '../gitlab'
 
+// Not tagged yet: see provider-release-changelog.git.spec.ts
+vi.mock('../released', () => ({
+  getReleasedConfig: vi.fn(config => config),
+  getReleasedPackages: vi.fn(),
+  getReleasedRoot: vi.fn(),
+}))
 vi.mock('../repo', async () => {
   return {
     getPrivatePackagesMode: (await vi.importActual<typeof import('../repo')>('../repo')).getPrivatePackagesMode,
@@ -1020,7 +1026,7 @@ describe('Given gitlab function', () => {
 
       const call = vi.mocked(fetch).mock.calls[0]
       const body = JSON.parse(call[1]?.body as string)
-      expect(body.description).toBe('Release notes here\n- Feature A\n- Feature B')
+      expect(body.description).toMatch(/^Release notes here\n- Feature A\n- Feature B\n\n---\n\nReleased with <a href="https:\/\/relizy\.dev">.+ <b>relizy<\/b><\/a>$/)
     })
   })
 
@@ -1046,7 +1052,14 @@ describe('Given gitlab function', () => {
       expect(generateAIProviderReleaseBody).toHaveBeenCalledWith({
         config,
         rawBody: '### Features\n\n- Original feature',
+        changelog: {
+          lines: [
+            expect.objectContaining({ description: 'feature' }),
+          ],
+          packagePath: '/root',
+        },
         label: 'v1.0.0',
+        tag: 'v1.0.0',
         // What the model knows of the release, besides its changelog
         context: { project: 'test', version: '1.0.0', previousVersion: '0.9.0' },
         dryRun: false,

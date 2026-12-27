@@ -92,6 +92,51 @@ Run `relizy merge-preview`, with the options of the release job, in the pipeline
 relizy merge-preview
 ```
 
+### Outside the Pipeline
+
+From a terminal or an app, `--pr-number` (`prNumber` of [`mergePreview()`](./../api/merge-preview.md)) previews a pull request without its pipeline. It only prints the preview; `--comment` (`comment: true`) also posts it:
+
+```bash
+# Print what the merge of the pull request 42 releases
+relizy merge-preview --pr-number 42
+
+# Print it and post it on the pull request
+relizy merge-preview --pr-number 42 --comment
+```
+
+- Relizy reads the pull request from the API of GitHub or GitLab (target branch, last commit, title) and computes the merge on the current checkout.
+- `--comment` replaces the comment relizy already posted, never adds a second one. `--check` sets the commit status. `mergePreview.comment` and `mergePreview.check` of the config only apply in the pipeline.
+- The checkout must be the last commit of the pull request. Otherwise, nothing is posted and the preview is the next release of the current branch.
+- The token is the one of the config, else the one of the logged-in `gh` or `glab` (see [Tokens](./../config/overview.md#tokens)).
+
+When nothing is posted, the report says why in `mergePreview.posted.reason`: not asked (no `--comment`), or, with a warning of the command, no token, forge unknown (`repo.provider`), pull request not found or closed, checkout not its last commit, refused by the API.
+
+### Pull Requests That Do Not Release
+
+The merge of a pull request into a branch that does not release (`develop`, when `main` releases) changes the next release all the same. Run the merge preview on these pull requests too, with `--next-release`: the comment is titled `The next release` instead of `If you merge this pull request`, and shows the versions of the next release with the pull request. The pull requests into the branch that releases keep the preview of their merge.
+
+```yaml
+on:
+  pull_request:
+    branches: [main, develop]
+    types: [opened, synchronize, reopened, edited]
+
+jobs:
+  merge-preview:
+    # the rest of the job as above
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: relizy/action@v2
+        with:
+          command: merge-preview
+          # The merge of a pull request into develop does not release
+          args: ${{ github.base_ref != 'main' && '--next-release' || '' }}
+```
+
+The versions are the ones of the release job, computed on the target branch with the pull request: give the options of the job that releases. The job fails as well when the next release would fail.
+
 ## How the Merge Is Computed
 
 The preview is the real release of the merge: the commits of the target branch not released yet, plus the ones of the pull request. Each released package tells what the pull request brings to it (`this PR: 1 feature`) and what comes from the target branch (`main: 1 fix`).
@@ -107,7 +152,7 @@ When only the merge will tell (several methods allowed), the preview computes bo
 
 The check fails, and the job exits with an error, only when the release of the merge would fail, or release a broken result. A major bump or a merge that releases nothing are normal outcomes: they never fail it.
 
-- **A version already published**: the new version of a package is already on its registry, the publish would fail. The registry is checked with the token of the job; when it cannot tell (a private registry without token), the preview only warns.
+- **A version already published**: the new version of a package is already on its registry, the publish would fail. The registry is checked with the token of the job; when it cannot tell (a private registry without token), the preview only warns. With [`publish.staged`](./../config/publish.md#staged), a planned version already staged and awaiting approval counts as taken too, and the problem names the fix: `relizy stage approve` or `relizy stage reject`. The staged versions are read with your npm login, so only outside a CI and without trusted publishing (a local preview, an application); in a CI the publish error stays the safety net, and a stage list that cannot be read never fails the preview.
 - **A tag already taken**: a tag of the release already exists on the remote, the push would fail.
 - **A squash commit that is not a Conventional Commit**: the release would ignore the changes of the pull request. Write its title as `type(scope): subject`.
 - **An error**: an invalid config, or a bump that cannot be computed.
@@ -147,7 +192,7 @@ relizy releases **2 packages** from `main`, published with the dist-tag `latest`
 | maz-ui      | `5.2.0` → `5.3.0` | this PR: 1 feature |
 | @maz-ui/mcp | `5.2.0` → `5.3.0` | `main`: 1 fix      |
 
-<sub>Computed on `main@abc1234` + this pull request `@def5678` · commits kept: the repository does not allow squash merges · by relizy</sub>
+<sub>Computed on `main@abc1234` + this pull request `@def5678` · commits kept: the repository does not allow squash merges · by <a href="https://relizy.dev">relizy</a></sub>
 ```
 
 The footer tells the commit of the target branch the preview was computed on: the preview runs at each push of the pull request, not when the target branch moves on. The release of the merge always computes the versions again.

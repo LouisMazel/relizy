@@ -12,6 +12,12 @@ export interface LintCommitMessageOptions {
   /** Changed files of the commit, relative to the repository root */
   files?: string[]
   hash?: string
+  /**
+   * The revisions the catalogs are compared between, for a change that is not
+   * one commit (the squash commit of a pull request): by default `<hash>^` and
+   * `<hash>` with a `hash`, else `HEAD` and the staged files. `false` skips the catalogs
+   */
+  catalogs?: { from?: string, to?: string } | false
   /** Workspace packages, read from the config when not given */
   packages?: WorkspacePackage[]
   /**
@@ -70,7 +76,7 @@ export function getWorkspacePackages(config: ResolvedRelizyConfig): WorkspacePac
  * release, the workspace packages for the scopes, the changelog rendering for the body.
  */
 export function lintCommitMessage(message: string, options: LintCommitMessageOptions): Promise<CommitlintResult> {
-  const { config, files, hash, suggest } = options
+  const { config, files, hash, suggest, catalogs = {} } = options
 
   return lintMessage(message, {
     types: config.types,
@@ -104,6 +110,12 @@ export function lintCommitMessage(message: string, options: LintCommitMessageOpt
     },
     files,
     hash,
+    // A commit changing a catalog entry counts for the packages using it, as in the release
+    ...(catalogs
+      ? {
+          catalogs: { ...catalogs, cwd: config.cwd },
+        }
+      : {}),
     suggest,
     logger,
   })

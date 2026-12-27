@@ -2,19 +2,18 @@
   "mcpServers": {
     "maz-ui": {
       "type": "stdio",
-      "command": "npx",
+      "command": "pnpm",
       "args": [
-        "-y",
-        "@maz-ui/mcp@latest"
+        "exec",
+        "maz-ui-mcp"
       ]
     },
     "relizy": {
       "type": "stdio",
-      "command": "npx",
+      "command": "sh",
       "args": [
-        "-y",
-        "relizy@2.2.1",
-        "mcp"
+        "-c",
+        "pnpm nx run relizy:generate:agent-docs >&2 && exec pnpm exec tsx packages/relizy/src/cli.ts mcp"
       ]
     }
   }

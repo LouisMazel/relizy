@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import process from 'node:process'
 import { clearGitCache } from '../git-cache'
-import { runGitSync, tryGitSync } from '../git-exec'
+import { getGitFetchArgs, runGitSync, tryGitSync } from '../git-exec'
 import { listTags } from '../git-refs'
 
 /**
@@ -162,8 +162,7 @@ function fetchHistory(cwd: string, { refspecs = [], tags = false, logger }: { re
   if (!shallow && refspecs.length === 0 && !tags) {
     return false
   }
-  const args = [
-    'fetch',
+  const args = getGitFetchArgs([
     '--quiet',
     ...(tags
       ? ['--tags']
@@ -173,7 +172,7 @@ function fetchHistory(cwd: string, { refspecs = [], tags = false, logger }: { re
       : []),
     'origin',
     ...refspecs,
-  ]
+  ])
   logger?.debug?.(`commitlint: git ${args.join(' ')}`)
   try {
     runGitSync(args, { cwd })

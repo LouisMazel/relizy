@@ -240,6 +240,21 @@ export function assignPackagesToGroups({ cwd, groups, ignored }: { cwd: string, 
   return pathsByGroup
 }
 
+/** The `ai` options of a group replace the global ones, target by target: only which changelogs the AI rewrites stays the one of the project */
+export function mergeGroupAI(config: ResolvedRelizyConfig, group: VersionGroup): ResolvedRelizyConfig['ai'] {
+  return {
+    ...config.ai,
+    ...group.ai,
+    ...(group.ai?.changelog && {
+      changelog: {
+        root: config.ai?.changelog?.root,
+        packages: config.ai?.changelog?.packages,
+        ...group.ai.changelog,
+      },
+    }),
+  }
+}
+
 function deriveGroupConfig({
   config,
   group,
@@ -278,10 +293,7 @@ function deriveGroupConfig({
       ...config.release,
       ...group.release,
     },
-    ai: {
-      ...config.ai,
-      ...group.ai,
-    },
+    ai: mergeGroupAI(config, group),
   } as ResolvedRelizyConfig
 
   return markVersionGroupConfig(groupConfig, group.name)
