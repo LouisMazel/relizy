@@ -85,7 +85,7 @@
     }
   },
   "dependencies": {
-    "@clack/prompts": "^1.9.0",
+    "@clack/prompts": "^1.9.1",
     "@maz-ui/node": "5.8.0-beta.2",
     "@maz-ui/utils": "5.9.0-beta.7",
     "@relizy/core": "workspace:^",
