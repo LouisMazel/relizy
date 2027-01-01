@@ -32,12 +32,12 @@
     "@tailwindcss/vite": "^4.3.5",
     "tailwindcss": "^4.3.5",
     "typedoc": "^0.28.20",
-    "typedoc-plugin-markdown": "^4.14.1",
+    "typedoc-plugin-markdown": "^4.14.2",
     "typedoc-vitepress-theme": "^1.1.4",
     "vitepress": "2.0.0-alpha.21",
-    "vitepress-plugin-llms": "^1.15.0",
-    "vue-router": "^5.7.6",
-    "vue-tsc": "^3.4.4"
+    "vitepress-plugin-llms": "^1.16.0",
+    "vue-router": "^5.7.7",
+    "vue-tsc": "^3.4.5"
   },
   "lint-staged": {
     "*.{js,jsx,ts,tsx,mjs,mts,cjs,md,yml,json}": [
